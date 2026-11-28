@@ -280,6 +280,52 @@ func TestVerifyManifestSignature_AnOlderManifestIsAReplay(t *testing.T) {
 	assert.Equal(t, []string{fingerprintOf(t, f.compromised)}, rec.Revoked)
 }
 
+// doctor applies the record the way update does, over the tool's embedded keys,
+// so a record update refuses fails the check too.
+func TestCheckRotationRecord_AppliesTheRecordToTheEmbeddedKeys(t *testing.T) {
+	t.Parallel()
+
+	f := newRotationFixture(t)
+	tool := props.Tool{Name: "testtool", Signing: props.SigningConfig{
+		EmbeddedKeys:          [][]byte{f.compromised.armoredPub},
+		RotationAuthorityKeys: []string{f.authority.public},
+	}}
+	recordPath := filepath.Join(ConfigDir(tool), rotationStoreFilename)
+
+	cases := map[string]struct {
+		record string
+		want   error
+	}{
+		"no record": {"", nil},
+		"a record that leaves a key that may sign": {
+			fmt.Sprintf(`{"epoch":1,"added":[%q]}`, string(f.replacement.armoredPub)), nil,
+		},
+		"a record that revokes every key that may sign": {
+			fmt.Sprintf(`{"epoch":1,"revoked":[%q]}`, fingerprintOf(t, f.compromised)), trust.ErrRotationRefused,
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fs := afero.NewMemMapFs()
+			if tc.record != "" {
+				require.NoError(t, afero.WriteFile(fs, recordPath, []byte(tc.record), filePermTrust))
+			}
+
+			err := CheckRotationRecord(context.Background(), fs, tool)
+			if tc.want == nil {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.ErrorIs(t, err, tc.want)
+		})
+	}
+}
+
 // scheduledManifest signs a scheduled manifest at epoch that adds add and
 // revokes each of revoke.
 func scheduledManifest(t *testing.T, authority rotationAuthority, epoch uint64, add testSigningKey, revoke ...testSigningKey) (manifest, sig []byte) {
@@ -421,6 +467,14 @@ func TestVerifyManifestSignature_AStoredRecordThatFailsIsAlwaysFatal(t *testing.
 		"not JSON":                         {writeRecord("{not json"), ErrRotationStoreCorrupt},
 		"unreadable":                       {unreadableFs{writeRecord("{}")}, ErrRotationStoreCorrupt},
 		"a stored key that does not parse": {writeRecord(`{"epoch":1,"added":["garbage"]}`), ErrRotationStoreCorrupt},
+		"revokes at epoch 0": {
+			writeRecord(fmt.Sprintf(`{"revoked":[%q]}`, fingerprintOf(t, f.compromised))),
+			ErrRotationStoreCorrupt,
+		},
+		"adds at epoch 0": {
+			writeRecord(fmt.Sprintf(`{"epoch":0,"added":[%q]}`, string(f.replacement.armoredPub))),
+			ErrRotationStoreCorrupt,
+		},
 		"a stored revoke too short for a fingerprint": {writeRecord(`{"epoch":1,"revoked":["ABCD"]}`), ErrRotationStoreCorrupt},
 		"a stored revoke that is not hex": {
 			writeRecord(`{"epoch":1,"revoked":["` + strings.Repeat("Z", 40) + `"]}`),

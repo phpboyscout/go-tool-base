@@ -23,11 +23,12 @@ import (
 // in the tool's config directory (spec 0101 D11).
 const rotationStoreFilename = "rotation.json"
 
-// ErrRotationStoreCorrupt is a rotation record that cannot be read, or that
-// holds a key that does not parse. It is never treated as empty, because the
-// empty record forgets every revoke.
+// ErrRotationStoreCorrupt is a rotation record that cannot be read, holds a key
+// that does not parse or a revoke that is not a fingerprint, or holds keys at
+// epoch 0, which signing-trust ignores. It is never treated as empty, because
+// the empty record forgets every revoke.
 var ErrRotationStoreCorrupt = errors.NewSentinel("gtb.setup.rotation_store_corrupt",
-	"the rotation record cannot be read, or holds a key that does not parse")
+	"the rotation record cannot be read, or holds keys that cannot apply")
 
 // ErrRotationRecordNotKept is a config directory the applied rotation record
 // cannot be kept in, so a key a manifest revoked is trusted again when a release carries no manifest.
@@ -71,9 +72,36 @@ func newRotationStore(fs afero.Fs, dir string) trust.RotationStore {
 }
 
 // CheckRotationRecord loads the applied rotation record the updater would load
-// for tool, so doctor reports a corrupt one before an update refuses on it.
+// for tool and applies it to the tool's embedded keys, so doctor reports a
+// record an update would refuse. A tool with no embedded keys has only the
+// load checked, because its trust set comes over the network.
 func CheckRotationRecord(ctx context.Context, fs afero.Fs, tool props.Tool) error {
-	_, err := newRotationStore(fs, ConfigDir(tool)).Load(ctx)
+	store := newRotationStore(fs, ConfigDir(tool))
+	if _, err := store.Load(ctx); err != nil {
+		return err
+	}
+
+	if len(tool.Signing.EmbeddedKeys) == 0 || len(tool.Signing.RotationAuthorityKeys) == 0 {
+		return nil
+	}
+
+	anchorOnly, err := anchorOnlyFingerprints(tool.Signing.AnchorOnlyKeys)
+	if err != nil {
+		return err
+	}
+
+	embedded, err := verify.BuildKeyResolver(verify.KeyResolverConfig{KeySource: "embedded", AnchorOnlyFingerprints: anchorOnly},
+		slices.Concat(tool.Signing.EmbeddedKeys, tool.Signing.AnchorOnlyKeys)...)
+	if err != nil {
+		return err
+	}
+
+	rotating, err := trust.NewResolver(embedded, trust.Config{AuthorityKeys: tool.Signing.RotationAuthorityKeys, Store: store})
+	if err != nil {
+		return err
+	}
+
+	_, err = rotating.Resolve(ctx)
 
 	return err
 }
@@ -148,22 +176,34 @@ func (s *fileRotationStore) read() (trust.RotationRecord, error) {
 		return trust.RotationRecord{}, s.corrupt(err)
 	}
 
-	// A key that does not parse, or a revoke that is not a fingerprint, fails
-	// rotate() at resolve time, where it would read as an ordinary resolver
-	// error and be gated by require_signature.
+	if err := checkRecord(rec); err != nil {
+		return trust.RotationRecord{}, s.corrupt(err)
+	}
+
+	return rec, nil
+}
+
+// checkRecord refuses a record signing-trust would fail on or ignore at resolve
+// time, where the failure would read as an ordinary resolver error and be gated
+// by require_signature.
+func checkRecord(rec trust.RotationRecord) error {
 	for i, key := range rec.Added {
 		if _, err := verify.LoadTrustSet([]byte(key)); err != nil {
-			return trust.RotationRecord{}, s.corrupt(errors.Wrapf(err, "stored rotation key #%d", i))
+			return errors.Wrapf(err, "stored rotation key #%d", i)
 		}
+	}
+
+	if rec.Epoch == 0 && (len(rec.Added) > 0 || len(rec.Revoked) > 0) {
+		return errors.New("keys stored at epoch 0, which no manifest applies")
 	}
 
 	for _, fp := range rec.Revoked {
 		if !isFingerprint(fp) {
-			return trust.RotationRecord{}, s.corrupt(errors.Newf("stored revoke %q is not a %d-character hex fingerprint", fp, fingerprintHexLen))
+			return errors.Newf("stored revoke %q is not a %d-character hex fingerprint", fp, fingerprintHexLen)
 		}
 	}
 
-	return rec, nil
+	return nil
 }
 
 func (s *fileRotationStore) corrupt(cause error) error {

@@ -1,12 +1,18 @@
 package doctor
 
 import (
+	"bytes"
+
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -36,11 +42,13 @@ func testCheckKeyRotation(t *testing.T, style p.ConfigDir) {
 	authority, err := minisign.NewPublicKey(pub)
 	require.NoError(t, err)
 
+	releaseKey := armoredReleaseKey(t)
+
 	withAuthority := func(yaml string) *p.Props {
 		return &p.Props{
 			Config: testutil.StoreFromYAML(t, yaml),
 			Tool: p.Tool{Name: "t", Config: p.ConfigSpec{Dir: style}, Signing: p.SigningConfig{
-				EmbeddedKeys:          [][]byte{[]byte("release key")},
+				EmbeddedKeys:          [][]byte{releaseKey},
 				RotationAuthorityKeys: []string{authority.Encode()},
 			}},
 		}
@@ -155,4 +163,20 @@ func testCheckKeyRotation(t *testing.T, style p.ConfigDir) {
 
 		assert.True(t, found, "checkKeyRotation must be a default check")
 	})
+}
+
+func armoredReleaseKey(t *testing.T) []byte {
+	t.Helper()
+
+	ent, err := openpgp.NewEntity("Release Key", "", "release@example.test", &packet.Config{Algorithm: packet.PubKeyAlgoEdDSA})
+	require.NoError(t, err)
+
+	var buf bytes.Buffer
+
+	w, err := armor.Encode(&buf, openpgp.PublicKeyType, nil)
+	require.NoError(t, err)
+	require.NoError(t, ent.Serialize(w))
+	require.NoError(t, w.Close())
+
+	return buf.Bytes()
 }
