@@ -1,5 +1,27 @@
 # Changelog
 
+## [v0.56.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.56.0)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.55.1...v0.56.0)
+
+### Notes
+
+- The go/signing/verify Default* signing variables are no longer read and a tool still setting one is refused at startup; set props.Tool.Signing.RequireSignature, KeySource, RequireExternalCrosscheck and ExternalKeyEmail instead, and regenerate to drop pkg/cmd/root/signing.go.
+
+- A rotation.json that holds keys at epoch 0 is now refused as corrupt, whatever require_signature says, rather than ignored, and doctor's Key rotation check now fails on a record that would leave no key that may sign.
+
+- Key rotation now applies through go/signing-trust (go/signing v0.16.0). A scheduled rotation manifest may revoke a key, and a stored revoke is kept even when a later manifest leaves it out. Manifests must still repeat every earlier revoke, because an install that skipped the revoking release has no stored copy of it. Copies built on gtb v0.52.0 to v0.55.1 refuse a revoke in a scheduled manifest, so while any are installed, a manifest that carries a revoke should say reason: compromise. A rotation.json holding a revoke that is not a 40-character hex fingerprint is now refused as corrupt, whatever require_signature says. A release signed by a revoked key now fails with verify.ErrSignerRevoked as well as ErrSignatureInvalid. A release signature over a hash other than SHA-256, SHA-384, SHA-512, SHA3-256 or SHA3-512 is refused. MaxSignatureSize and MaxWKDResponseSize are read from gitlab.com/phpboyscout/go/signing-openpgp/verify, so a tool that set them on go/signing/verify must set them there instead. The Default* variables stay on go/signing/verify.
+
+### Features
+
+- **signing**: move the signing defaults onto props.Tool.Signing ([62fdcce](https://gitlab.com/phpboyscout/go-tool-base/-/commit/62fdcce32c85bc8abd459f0327a9e73b4133e530))
+- **setup**: apply key rotation through go/signing-trust ([fcfed67](https://gitlab.com/phpboyscout/go-tool-base/-/commit/fcfed6793eb020eaa26a4522de3226e22873caf1))
+
+### Bug Fixes
+
+- **setup**: refuse a rotation record that holds keys at epoch 0 ([1c574d7](https://gitlab.com/phpboyscout/go-tool-base/-/commit/1c574d765fce96667bcd7081a14b92e710b6ce83))
+- **deps**: update go modules ([d1cfa39](https://gitlab.com/phpboyscout/go-tool-base/-/commit/d1cfa394ff294cd1c9f4f7a5952ca03f5c5ec05e))
+
 ## [v0.55.1](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.55.1)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.55.0...v0.55.1)
