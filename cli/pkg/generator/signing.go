@@ -595,7 +595,7 @@ func (g *Generator) refuseAKeptRootThatWeakensSigning(m Manifest) error {
 		return nil
 	}
 
-	return errors.WithHintf(errors.Newf("%w: %s lacks %s", ErrSigningPostureNotKept, signingRootPath, strings.Join(weaker, ", ")),
-		"Nothing was changed. Add each to the Signing: literal in %s by hand, or remove the rule with `gtb ignore remove %s`, and run the command again.",
+	return errors.WithHintf(errors.Newf("%w: %s needs %s", ErrSigningPostureNotKept, signingRootPath, strings.Join(weaker, ", ")),
+		"Nothing was changed. Set each to the value shown in the Signing: literal in %s by hand, or remove the rule with `gtb ignore remove %s`, and run the command again.",
 		signingRootPath, signingRootPath)
 }

@@ -194,12 +194,11 @@ Remote updates via `Update()` automatically verify the downloaded binary against
 
 **Fail-open by default, fail-closed by opt-in:**
 
-The library defaults to fail-open: a release without `checksums.txt` logs a warning and proceeds, preserving backward compatibility with legacy releases. A redirect the [static release channel](../../../reference/static-release-channel.md) refuses to follow is the exception: it stops the update either way. Tool authors who want fail-closed verification from day one set:
+The library defaults to fail-open: a release without `checksums.txt` logs a warning and proceeds, preserving backward compatibility with legacy releases. A redirect the [static release channel](../../../reference/static-release-channel.md) refuses to follow is the exception: it stops the update either way. Tool authors who want fail-closed verification from day one set it on the tool:
 
 ```go
-func main() {
-    setup.DefaultRequireChecksum = true  // refuse unverified updates
-    // ...
+tool := props.Tool{
+    Signing: props.SigningConfig{RequireChecksum: props.BoolPtr(true)}, // refuse unverified updates
 }
 ```
 
@@ -221,7 +220,7 @@ See [Secure Releases How-To](../../../how-to/secure-releases.md) for the full se
 
 #### Signature Verification (Phase 2)
 
-Phase 1 proves a download matches its manifest, but not that the manifest itself is authentic. Phase 2 adds OpenPGP signature verification of `checksums.txt` against a trust set whose anchor is diffused away from the VCS: an embedded key cross-checked against a Web Key Directory key. The verification primitives (`TrustSet`, the `KeyResolver` chain, `BuildKeyResolver`, now live in the standalone [`gitlab.com/phpboyscout/go/signing-openpgp/verify`](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify) module, key rotation in [`gitlab.com/phpboyscout/go/signing-trust`](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-trust), and the `DefaultRequireSignature` family on `gitlab.com/phpboyscout/go/signing/verify`; `SelfUpdater` consumes them, injecting an `*slog.Logger` and a hardened `*http.Client`. (`DefaultRequireChecksum` for Phase 1 stays in `pkg/setup`.) See [Signature Verification: Trust Anchors & Key Resolvers](signature-verification.md) for the minimum-strength policy and the pluggable `KeyResolver` chain (embedded, WKD, composite).
+Phase 1 proves a download matches its manifest, but not that the manifest itself is authentic. Phase 2 adds OpenPGP signature verification of `checksums.txt` against a trust set whose anchor is diffused away from the VCS: an embedded key cross-checked against a Web Key Directory key. The verification primitives (`TrustSet`, the `KeyResolver` chain, `BuildKeyResolver`, now live in the standalone [`gitlab.com/phpboyscout/go/signing-openpgp/verify`](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify) module, key rotation in [`gitlab.com/phpboyscout/go/signing-trust`](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-trust); `SelfUpdater` consumes them, injecting an `*slog.Logger` and a hardened `*http.Client`. A tool's signing baseline is a `props.Tool.Signing` field. See [Signature Verification: Trust Anchors & Key Resolvers](signature-verification.md) for the minimum-strength policy and the pluggable `KeyResolver` chain (embedded, WKD, composite).
 
 #### Release Information
 ```go

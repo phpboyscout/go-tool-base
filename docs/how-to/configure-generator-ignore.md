@@ -308,10 +308,10 @@ a key source or external key email that differs. The root is read as Go, so
 The error names each field and the value to set by hand:
 
 ```text
-a root a .gtb/ignore rule keeps would ship a weaker signing posture than the manifest asks for: pkg/cmd/root/cmd.go lacks RequireSignature: props.BoolPtr(true)
+a root a .gtb/ignore rule keeps would ship a weaker signing posture than the manifest asks for: pkg/cmd/root/cmd.go needs RequireSignature: props.BoolPtr(true)
 ```
 
-Add the fields to the kept root, or remove the rule, and run the command
+Set those fields in the kept root, or remove the rule, and run the command
 again. Disabling signing is never refused this way.
 
 Any other difference, such as a kept root that still carries the trust keys

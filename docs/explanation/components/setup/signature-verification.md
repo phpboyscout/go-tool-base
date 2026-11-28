@@ -26,15 +26,12 @@ composite), `BuildKeyResolver`, the minimum-strength policy, the sentinel
 errors and the `Max*` bounds, is the
 [`gitlab.com/phpboyscout/go/signing-openpgp/verify`](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify) package.
 Key rotation is [`gitlab.com/phpboyscout/go/signing-trust`](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-trust).
-The `Default*` package variables stay on `gitlab.com/phpboyscout/go/signing/verify`,
-which is otherwise deprecated, until gtb gives them a home of its own.
 This page covers what GTB owns: how `SelfUpdater` (`pkg/setup`) wires the
 module in, injecting an `*slog.Logger` and the hardened `*http.Client` from
 [`pkg/http`](../http.md) for WKD fetches; the `update.*` config keys and
 `Tool.Signing` fields an author and an operator set; and how to read the
-verifier's log lines. `DefaultRequireChecksum` (the Phase 1 checksum gate) is
-GTB's; only the signature-verification `Default*` variables live in the
-module.
+verifier's log lines. A tool's signing baseline, the checksum gate included,
+is a `props.Tool.Signing` field, not a package variable (spec 0225).
 
 ## Threat Model
 

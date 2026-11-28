@@ -156,8 +156,8 @@ Phase 1 defends against accidental corruption and single-asset tampering, but a 
     `SelfUpdater` (still in `pkg/setup`) consumes them, injecting an
     `*slog.Logger` and a hardened `*http.Client`. Where the snippets
     below show these symbols with a `setup.` prefix, read them as
-    `verify.`; `setup.NewUpdater` remains in `pkg/setup`, and
-    `DefaultRequireChecksum` (Phase 1) stays there too.
+    `verify.`; `setup.NewUpdater` remains in `pkg/setup`, and the
+    checksum gate (Phase 1) is `props.Tool.Signing.RequireChecksum`.
     See the [Signature Verification component reference][svdocs] and the
     [signing module docs](https://signing.go.phpboyscout.uk).
 

@@ -11,8 +11,8 @@
 // keys/*.asc alongside a .gitkeep placeholder. When no *.asc file is
 // present Keys returns nil, which leaves the embedded trust anchor unset
 // and keeps signature verification dormant
-// (setup.DefaultRequireSignature is false) until a key is added and the
-// rollout flips the default. See docs/development/phase2-signing-prep.md.
+// (props.Tool.Signing.RequireSignature is unset) until a key is added and the
+// rollout turns it on. See docs/development/phase2-signing-prep.md.
 package trustkeys
 
 import (
