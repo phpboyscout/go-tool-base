@@ -13,6 +13,7 @@ import (
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 
 	"gitlab.com/phpboyscout/go/forge"
+	forgetest "gitlab.com/phpboyscout/go/forge/test"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -548,4 +549,35 @@ func TestBuildDefaultKeyResolver_ConfigError(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "configuring update signature verification")
 	assert.Nil(t, s.keyResolver, "no resolver should be set when configuration fails")
+}
+
+// Each Tool.Signing baseline reaches the updater when config leaves it unset
+// (spec 0225 D1).
+func TestNewUpdater_TakesTheSigningPostureFromTheTool(t *testing.T) {
+	t.Parallel()
+
+	u, err := NewUpdater(context.Background(), injectProps(t, props.Tool{
+		ReleaseProvider: forgetest.New(forgetest.WithRelease("v1.0.0")),
+		Signing: props.SigningConfig{
+			RequireSignature:          props.BoolPtr(true),
+			KeySource:                 "external",
+			RequireExternalCrosscheck: props.BoolPtr(true),
+			ExternalKeyEmail:          "release@example.test",
+		},
+	}), "", false)
+	require.NoError(t, err)
+
+	assert.True(t, u.requireSignature)
+	assert.Equal(t, "external", u.keySource)
+	assert.True(t, u.requireExternalCrosscheck)
+	assert.Equal(t, "release@example.test", u.externalKeyEmail)
+}
+
+func TestWithVerificationFrom_TakesRequireSignatureFromTheTool(t *testing.T) {
+	t.Parallel()
+
+	tool := props.Tool{Signing: props.SigningConfig{RequireSignature: props.BoolPtr(true)}}
+
+	assert.True(t, NewOfflineUpdater(tool, logger.NewNoop(), nil, WithVerificationFrom(nil)).requireSignature)
+	assert.False(t, NewOfflineUpdater(props.Tool{}, logger.NewNoop(), nil, WithVerificationFrom(nil)).requireSignature)
 }
