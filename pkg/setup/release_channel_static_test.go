@@ -18,7 +18,9 @@ import (
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/forge"
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
+	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/binversion/binversiontest"
 	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
@@ -409,7 +411,7 @@ func signedStaticUpdater(t *testing.T, store *staticStore) (*SelfUpdater, string
 	s.requireChecksum = true
 	s.requireSignature = true
 	s.embeddedKeys = [][]byte{testEd25519.armoredPub}
-	s.keySource = verify.DefaultKeySource
+	s.keySource = signingdefaults.DefaultKeySource
 	require.NoError(t, s.buildDefaultKeyResolver())
 
 	return s, currentBin
@@ -568,7 +570,7 @@ func TestUpdate_OnTheStaticChannel_FollowsARotation(t *testing.T) {
 		s, currentBin := rotatingStaticUpdater(t, store, f)
 
 		_, err := s.Update(context.Background())
-		require.ErrorIs(t, err, verify.ErrRotationSignatureInvalid)
+		require.ErrorIs(t, err, trust.ErrRotationSignatureInvalid)
 
 		got, err := afero.ReadFile(s.Fs, currentBin)
 		require.NoError(t, err)
@@ -587,10 +589,10 @@ func rotatingStaticUpdater(t *testing.T, store *staticStore, f rotationFixture) 
 	s.requireChecksum = true
 	s.requireSignature = true
 	s.embeddedKeys = [][]byte{f.compromised.armoredPub}
-	s.keySource = verify.DefaultKeySource
+	s.keySource = signingdefaults.DefaultKeySource
 	s.rotationAuthorityKeys = []string{f.authority.public}
 	s.rotationEnabled = true
-	s.rotationStore = verify.NewMemoryRotationStore()
+	s.rotationStore = trust.NewMemoryRotationStore()
 	require.NoError(t, s.buildDefaultKeyResolver())
 
 	return s, currentBin

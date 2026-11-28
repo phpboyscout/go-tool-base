@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 )
 
 func TestCheckTrustKeys(t *testing.T) {

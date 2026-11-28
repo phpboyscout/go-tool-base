@@ -6,7 +6,8 @@ import (
 	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/forge"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 )
 
 // ErrRotationSignatureMissing is a release that lists a rotation manifest
@@ -30,7 +31,7 @@ func RotationEnabled(cfg config.Reader) bool {
 // manifest which cannot be fetched or does not verify fails the update,
 // whatever require_signature says (D7).
 func (s *SelfUpdater) applyRotation(ctx context.Context, rel forge.Release) error {
-	manifestAsset, listed := findAssetNamed(rel, verify.RotationManifestFile)
+	manifestAsset, listed := findAssetNamed(rel, trust.RotationManifestFile)
 	if !listed {
 		return nil
 	}
@@ -44,15 +45,15 @@ func (s *SelfUpdater) applyRotation(ctx context.Context, rel forge.Release) erro
 		return nil
 	}
 
-	manifest, err := s.downloadBoundedAsset(ctx, manifestAsset, verify.MaxRotationManifestSize, verify.ErrRotationManifestTooLarge, "rotation manifest")
+	manifest, err := s.downloadBoundedAsset(ctx, manifestAsset, trust.MaxRotationManifestSize, trust.ErrRotationManifestTooLarge, "rotation manifest")
 	if err != nil {
 		return errors.Wrapf(err, "fetching the rotation manifest of release %q", rel.GetName())
 	}
 
-	sigAsset, ok := findAssetNamed(rel, verify.RotationSignatureFile)
+	sigAsset, ok := findAssetNamed(rel, trust.RotationSignatureFile)
 	if !ok {
 		return errors.Wrapf(ErrRotationSignatureMissing, "release %q lists %s without %s",
-			rel.GetName(), verify.RotationManifestFile, verify.RotationSignatureFile)
+			rel.GetName(), trust.RotationManifestFile, trust.RotationSignatureFile)
 	}
 
 	sig, err := s.downloadBoundedAsset(ctx, sigAsset, verify.MaxSignatureSize, verify.ErrSignatureTooLarge, "rotation signature")

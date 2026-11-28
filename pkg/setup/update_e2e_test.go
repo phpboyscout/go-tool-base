@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitlab.com/phpboyscout/go/signing/verify"
+	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go/forge"
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
@@ -108,7 +108,7 @@ func TestUpdate_VerifiesSignedChecksum_HappyPath(t *testing.T) {
 	s.requireChecksum = true
 	s.requireSignature = true
 	s.embeddedKeys = [][]byte{testEd25519.armoredPub}
-	s.keySource = verify.DefaultKeySource
+	s.keySource = signingdefaults.DefaultKeySource
 	require.NoError(t, s.buildDefaultKeyResolver())
 
 	path, err := s.Update(t.Context())
@@ -139,7 +139,7 @@ func TestUpdate_AbortsOnBadSignature(t *testing.T) {
 	s.requireChecksum = true
 	s.requireSignature = true
 	s.embeddedKeys = [][]byte{testEd25519.armoredPub}
-	s.keySource = verify.DefaultKeySource
+	s.keySource = signingdefaults.DefaultKeySource
 	require.NoError(t, s.buildDefaultKeyResolver())
 
 	_, err := s.Update(t.Context())

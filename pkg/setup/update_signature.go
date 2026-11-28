@@ -7,7 +7,9 @@ import (
 	"gitlab.com/phpboyscout/go/config"
 
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
+	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go/forge"
 )
@@ -60,38 +62,38 @@ func (s *SelfUpdater) SignatureAssetName() string {
 
 // resolveRequireSignature mirrors [resolveRequireChecksum]: explicit
 // config (which Viper AutomaticEnv also pulls from a prefixed env var)
-// first, otherwise the compile-time [verify.DefaultRequireSignature].
+// first, otherwise the compile-time [signingdefaults.DefaultRequireSignature].
 func resolveRequireSignature(cfg config.Reader) bool {
 	if cfg == nil {
-		return verify.DefaultRequireSignature
+		return signingdefaults.DefaultRequireSignature
 	}
 
 	if cfg.IsSet(ConfigKeyUpdateRequireSignature) {
 		return cfg.GetBool(ConfigKeyUpdateRequireSignature)
 	}
 
-	return verify.DefaultRequireSignature
+	return signingdefaults.DefaultRequireSignature
 }
 
 // resolveRequireExternalCrosscheck applies the same precedence for the
 // WKD cross-check enforcement flag.
 func resolveRequireExternalCrosscheck(cfg config.Reader) bool {
 	if cfg == nil {
-		return verify.DefaultRequireExternalCrosscheck
+		return signingdefaults.DefaultRequireExternalCrosscheck
 	}
 
 	if cfg.IsSet(ConfigKeyUpdateRequireExternalCrosscheck) {
 		return cfg.GetBool(ConfigKeyUpdateRequireExternalCrosscheck)
 	}
 
-	return verify.DefaultRequireExternalCrosscheck
+	return signingdefaults.DefaultRequireExternalCrosscheck
 }
 
 // resolveKeySource resolves update.key_source, defaulting to
-// [verify.DefaultKeySource].
+// [signingdefaults.DefaultKeySource].
 func resolveKeySource(cfg config.Reader) string {
 	if cfg == nil {
-		return verify.DefaultKeySource
+		return signingdefaults.DefaultKeySource
 	}
 
 	if cfg.IsSet(ConfigKeyUpdateKeySource) {
@@ -100,14 +102,14 @@ func resolveKeySource(cfg config.Reader) string {
 		}
 	}
 
-	return verify.DefaultKeySource
+	return signingdefaults.DefaultKeySource
 }
 
 // resolveExternalKeyEmail resolves update.external_key_email, defaulting
-// to [verify.DefaultExternalKeyEmail].
+// to [signingdefaults.DefaultExternalKeyEmail].
 func resolveExternalKeyEmail(cfg config.Reader) string {
 	if cfg == nil {
-		return verify.DefaultExternalKeyEmail
+		return signingdefaults.DefaultExternalKeyEmail
 	}
 
 	if cfg.IsSet(ConfigKeyUpdateExternalKeyEmail) {
@@ -116,7 +118,7 @@ func resolveExternalKeyEmail(cfg config.Reader) string {
 		}
 	}
 
-	return verify.DefaultExternalKeyEmail
+	return signingdefaults.DefaultExternalKeyEmail
 }
 
 // verifyManifestSignature resolves the trust set, fetches the detached
@@ -165,7 +167,7 @@ func (s *SelfUpdater) verifyManifestSignature(ctx context.Context, rel forge.Rel
 // holds (spec 0101 D11).
 func (s *SelfUpdater) handleResolveError(err error) error {
 	if errors.Is(err, verify.ErrKeyResolverMismatch) || errors.Is(err, ErrRotationStoreCorrupt) ||
-		errors.Is(err, verify.ErrRotationRefused) {
+		errors.Is(err, trust.ErrRotationRefused) {
 		return err
 	}
 

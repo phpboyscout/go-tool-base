@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
@@ -30,7 +30,7 @@ func checkKeyRotation(ctx context.Context, props *p.Props) CheckResult {
 
 // rotationPosture is the state of a tool that rotation applies to.
 func rotationPosture(ctx context.Context, props *p.Props, name string) CheckResult {
-	if _, err := verify.NewRotationAuthority(props.Tool.Signing.RotationAuthorityKeys...); err != nil {
+	if _, err := trust.NewRotationAuthority(props.Tool.Signing.RotationAuthorityKeys...); err != nil {
 		return CheckResult{Name: name, Status: CheckFail, Message: "an authority key does not parse, so update refuses to run: " + err.Error()}
 	}
 

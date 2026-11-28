@@ -78,7 +78,10 @@ instead and that gap is called out.
 | Module | What it does | What GTB uses it for | Docs |
 |---|---|---|---|
 | `credentials` | Storage-mode abstraction for user-supplied secrets: env-var reference, OS keychain, or literal, with a pluggable backend and an auditable keychain opt-out | The setup wizard's storage-mode selector, `pkg/vcs`'s and `pkg/chat`'s credential resolution, and the `credentials.no-literal` doctor check | [credentials.go.phpboyscout.uk](https://credentials.go.phpboyscout.uk) |
-| `signing` (+ `signing/openpgpkey`, `signing/verify`, `signing/local` subpackages) | OpenPGP/WKD release signing and verification: a backend registry, trust-set and key-resolver primitives, and OpenPGP packet assembly from any `crypto.Signer` | Phase 2 self-update signature verification in `pkg/setup` (the `sign` and `keys` commands that sit over it now live in sigillum) | [signing.go.phpboyscout.uk](https://signing.go.phpboyscout.uk) |
+| `signing-openpgp` | OpenPGP verification: trust sets, the embedded, WKD and composite key resolvers, the minimum-strength policy, key minting and WKD | Phase 2 self-update signature verification in `pkg/setup` | [pkg.go.dev](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify) |
+| `signing-trust` | Key rotation: verifying and applying a signed rotation manifest, and the rotating resolver over a trust set | The updater's rotation in `pkg/setup`, and `doctor`'s Key rotation check | [pkg.go.dev](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-trust) |
+| `signing-minisign` | minisign keys and signatures, the format a rotation manifest is signed in | Tests that sign rotation manifests | [pkg.go.dev](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-minisign) |
+| `signing` | The backend registry and OpenPGP packet assembly from any `crypto.Signer`. Its `verify`, `openpgpkey` and `minisign` packages are deprecated forwarders to the three modules above | The four `Default*` signing enforcement variables, which stay on `signing/verify` until gtb gives them a home | [signing.go.phpboyscout.uk](https://signing.go.phpboyscout.uk) |
 
 `signing-aws-kms` and `signing-cli` are no longer GTB dependencies. The `sign` and `keys` commands and the signing backends moved to [sigillum](https://sigillum.phpboyscout.uk) (sigillum spec 0007 D6), and the `gtb` binary links no signing backend.
 

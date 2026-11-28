@@ -404,10 +404,13 @@ Don't sign a release with the rotation authority to bridge the gap. It's
 there to vouch for a new key set, not to sign releases, and your tool refuses a
 release signed by it.
 
-Once any key has been revoked, every later manifest has to repeat the revoke.
-For now it has to say `--reason compromise` too, even for a scheduled change,
-because the updater in today's copies refuses a revoke in a scheduled manifest.
-See [the rotation outcomes](../explanation/components/setup/signature-verification.md#key-rotation).
+Once any key has been revoked, every later manifest repeats the revoke, whatever
+its reason. An install that skipped the release that revoked it has no copy of
+the revoke, and learns it only from the next manifest. `--previous` makes
+`keys rotate` carry the earlier revokes forward. Copies built on gtb v0.52.0 to
+v0.55.1 refuse a revoke in a scheduled manifest, so while any are installed, a
+manifest that carries a revoke says `--reason compromise`. See
+[the rotation outcomes](../explanation/components/setup/signature-verification.md#key-rotation).
 
 Keep the rotation authority's private half offline: an encrypted USB stick
 and a printed copy, kept apart, with the printed copy typed back in once to

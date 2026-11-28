@@ -133,7 +133,7 @@ commonly returns. Full catalogue on the
 | `ErrConfigSourceOverrideUndeclared` | override for an undeclared config source | `OverrideConfigSource` names a slot the tool does not declare. It is refused so a stale override cannot add a layer; remove it or declare the slot. |
 
 `ErrSignatureInvalid`, `ErrSignatureMissing`, `ErrWeakKey` and the other
-key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing/verify`;
+key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/verify`, and the rotation sentinels in `gitlab.com/phpboyscout/go/signing-trust`;
 `SelfUpdater` re-surfaces them during `Update()`. Full list on the
 [module's reference](https://signing.go.phpboyscout.uk/reference/).
 

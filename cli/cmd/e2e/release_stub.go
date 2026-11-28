@@ -11,7 +11,7 @@ import (
 
 	"gitlab.com/phpboyscout/go/forge"
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	pkgversion "gitlab.com/phpboyscout/go-tool-base/pkg/version"
@@ -84,7 +84,7 @@ func applyReleaseStub(p *props.Props) {
 
 	if scenario == "unsigned" {
 		// This binary leaves the default off. A shipped one sets it (cli/pkg/cmd/root/signing.go).
-		verify.DefaultRequireSignature = true
+		signingdefaults.DefaultRequireSignature = true
 	}
 
 	provider, keys := buildReleaseScenario(scenario, p.Tool.Name)
@@ -225,7 +225,7 @@ func applyStaticTrust(p *props.Props, releaseKey, authority string) {
 		os.Exit(exitBrokenScenario)
 	}
 
-	verify.DefaultRequireSignature = true
+	signingdefaults.DefaultRequireSignature = true
 	p.Tool.Signing.EmbeddedKeys = [][]byte{[]byte(releaseKey)}
 	p.Tool.Signing.RotationAuthorityKeys = []string{authority}
 }

@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitlab.com/phpboyscout/go/signing/minisign"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	minisign "gitlab.com/phpboyscout/go/signing-minisign"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/release/static"
 )
@@ -497,7 +497,7 @@ func TestCheckRotation(t *testing.T) {
 
 		signer, _ := authority(t)
 		_, otherKeys := authority(t)
-		require.ErrorIs(t, checkRotation(staged(t, signer, now.AddDate(1, 0, 0)), otherKeys, now), verify.ErrRotationSignatureInvalid)
+		require.ErrorIs(t, checkRotation(staged(t, signer, now.AddDate(1, 0, 0)), otherKeys, now), trust.ErrRotationSignatureInvalid)
 	})
 
 	t.Run("a manifest with no authority keys to check it against is refused", func(t *testing.T) {
@@ -637,11 +637,11 @@ func rotationAuthority(t *testing.T) (ed25519.PrivateKey, string) {
 func signedRotation(t *testing.T, signer ed25519.PrivateKey, now, notAfter time.Time) string {
 	t.Helper()
 
-	manifest, sig, err := verify.SignRotationManifest(signer, verify.RotationManifest{
-		Schema:   verify.RotationSchema,
+	manifest, sig, err := trust.SignRotationManifest(signer, trust.RotationManifest{
+		Schema:   trust.RotationSchema,
 		IssuedAt: now.Add(-time.Hour),
 		NotAfter: notAfter,
-		Reason:   verify.RotationReasonScheduled,
+		Reason:   trust.RotationReasonScheduled,
 		Epoch:    1,
 	})
 	require.NoError(t, err)
@@ -697,7 +697,7 @@ func TestVerifyCommittedRotation(t *testing.T) {
 		signer, _ := rotationAuthority(t)
 		_, otherKeys := rotationAuthority(t)
 		dir := signedRotation(t, signer, now, now.AddDate(1, 0, 0))
-		require.ErrorIs(t, verifyCommittedRotation(dir, otherKeys, now), verify.ErrRotationSignatureInvalid)
+		require.ErrorIs(t, verifyCommittedRotation(dir, otherKeys, now), trust.ErrRotationSignatureInvalid)
 	})
 
 	t.Run("a manifest about to expire is refused", func(t *testing.T) {

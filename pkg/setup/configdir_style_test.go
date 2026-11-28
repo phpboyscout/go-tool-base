@@ -9,9 +9,9 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gitlab.com/phpboyscout/go/signing/verify"
 
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -162,10 +162,9 @@ func testConfigureRotation_KeepsTheRecordInTheToolsDirectory(t *testing.T, style
 
 	s.rotationEnabled, s.rotationAuthorityKeys = true, []string{"authority"}
 
-	var cfg verify.KeyResolverConfig
-	s.configureRotation(&cfg)
-	require.NotNil(t, cfg.RotationStore)
-	require.NoError(t, cfg.RotationStore.Save(t.Context(), verify.RotationRecord{Epoch: 7}))
+	store := s.rotationStoreInUse()
+	require.NotNil(t, store)
+	require.NoError(t, store.Save(t.Context(), trust.RotationRecord{Epoch: 7}))
 
 	exists, err := afero.Exists(fs, filepath.Join(ConfigDir(tool), rotationStoreFilename))
 	require.NoError(t, err)

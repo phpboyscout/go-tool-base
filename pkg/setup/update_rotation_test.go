@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +18,10 @@ import (
 
 	"gitlab.com/phpboyscout/go/forge"
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
-	"gitlab.com/phpboyscout/go/signing/minisign"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	minisign "gitlab.com/phpboyscout/go/signing-minisign"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
+	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -66,13 +69,13 @@ func compromiseManifest(t *testing.T, a rotationAuthority, epoch uint64, replace
 	t.Helper()
 
 	now := time.Now()
-	manifest, sig, err := verify.SignRotationManifest(a.signer, verify.RotationManifest{
-		Schema:   verify.RotationSchema,
+	manifest, sig, err := trust.SignRotationManifest(a.signer, trust.RotationManifest{
+		Schema:   trust.RotationSchema,
 		IssuedAt: now.Add(-time.Minute),
 		NotAfter: now.Add(24 * time.Hour),
-		Reason:   verify.RotationReasonCompromise,
-		Add:      []verify.RotationAdd{{Fingerprint: fingerprintOf(t, replacement), Armored: string(replacement.armoredPub)}},
-		Revoke:   []verify.RotationRevoke{{Fingerprint: fingerprintOf(t, compromised), Since: now.Add(-time.Hour)}},
+		Reason:   trust.RotationReasonCompromise,
+		Add:      []trust.RotationAdd{{Fingerprint: fingerprintOf(t, replacement), Armored: string(replacement.armoredPub)}},
+		Revoke:   []trust.RotationRevoke{{Fingerprint: fingerprintOf(t, compromised), Since: now.Add(-time.Hour)}},
 		Epoch:    epoch,
 	})
 	require.NoError(t, err)
@@ -94,13 +97,13 @@ func rotationRelease(t *testing.T, signer testSigningKey, rotation, rotationSig 
 	bodies := map[string][]byte{"checksums.txt.sig": detachSign(t, signer.entity, checksums)}
 
 	if rotation != nil {
-		rel.assets = append(rel.assets, &fakeAsset{name: verify.RotationManifestFile})
-		bodies[verify.RotationManifestFile] = rotation
+		rel.assets = append(rel.assets, &fakeAsset{name: trust.RotationManifestFile})
+		bodies[trust.RotationManifestFile] = rotation
 	}
 
 	if rotationSig != nil {
-		rel.assets = append(rel.assets, &fakeAsset{name: verify.RotationSignatureFile})
-		bodies[verify.RotationSignatureFile] = rotationSig
+		rel.assets = append(rel.assets, &fakeAsset{name: trust.RotationSignatureFile})
+		bodies[trust.RotationSignatureFile] = rotationSig
 	}
 
 	return rel, &fakeProvider{rel: rel, assetBodies: bodies}, checksums
@@ -110,7 +113,7 @@ type rotationFixture struct {
 	authority   rotationAuthority
 	compromised testSigningKey
 	replacement testSigningKey
-	store       *verify.MemoryRotationStore
+	store       *trust.MemoryRotationStore
 }
 
 func newRotationFixture(t *testing.T) rotationFixture {
@@ -120,7 +123,7 @@ func newRotationFixture(t *testing.T) rotationFixture {
 		authority:   newRotationAuthority(t),
 		compromised: newReleaseKey(t, "Compromised Release Key"),
 		replacement: newReleaseKey(t, "Replacement Release Key"),
-		store:       verify.NewMemoryRotationStore(),
+		store:       trust.NewMemoryRotationStore(),
 	}
 }
 
@@ -141,7 +144,7 @@ func (f rotationFixture) unresolvedUpdater(p forge.Provider, enabled bool) *Self
 		Fs:                    afero.NewMemMapFs(),
 		releaseClient:         p,
 		requireSignature:      true,
-		keySource:             verify.DefaultKeySource,
+		keySource:             signingdefaults.DefaultKeySource,
 		embeddedKeys:          [][]byte{f.compromised.armoredPub},
 		rotationAuthorityKeys: []string{f.authority.public},
 		rotationEnabled:       enabled,
@@ -185,10 +188,10 @@ func TestVerifyManifestSignature_StoredRotationHoldsWithoutAManifest(t *testing.
 	require.NoError(t, f.updater(t, laterProvider, true).verifyManifestSignature(context.Background(), later, laterChecksums))
 }
 
-// A later manifest that omits a stored revoke fails the update and leaves the
-// key revoked, because revocation is permanent (spec 0101 D20). go/signing
-// v0.15.2 builds the next record from the manifest alone, so the store refuses.
-func TestVerifyManifestSignature_AManifestDroppingARevokeFailsTheUpdate(t *testing.T) {
+// A later manifest that omits a stored revoke leaves the key revoked, because
+// revocation is permanent (spec 0101 D20), so a release the compromised key
+// signed still fails the update.
+func TestVerifyManifestSignature_AManifestOmittingARevokeKeepsIt(t *testing.T) {
 	t.Parallel()
 
 	f := newRotationFixture(t)
@@ -206,29 +209,99 @@ func TestVerifyManifestSignature_AManifestDroppingARevokeFailsTheUpdate(t *testi
 	rel, provider, checksums := rotationRelease(t, f.replacement, manifest, sig)
 	require.NoError(t, updater(provider).verifyManifestSignature(context.Background(), rel, checksums))
 
-	now := time.Now()
-	dropping, droppingSig, err := verify.SignRotationManifest(f.authority.signer, verify.RotationManifest{
-		Schema:   verify.RotationSchema,
-		IssuedAt: now.Add(-time.Minute),
-		NotAfter: now.Add(24 * time.Hour),
-		Reason:   verify.RotationReasonScheduled,
-		Add:      []verify.RotationAdd{{Fingerprint: fingerprintOf(t, f.replacement), Armored: string(f.replacement.armoredPub)}},
-		Epoch:    2,
-	})
-	require.NoError(t, err)
+	omitting, omittingSig := scheduledManifest(t, f.authority, 2, f.replacement)
 
-	later, laterProvider, laterChecksums := rotationRelease(t, f.compromised, dropping, droppingSig)
-	err = updater(laterProvider).verifyManifestSignature(context.Background(), later, laterChecksums)
-	require.ErrorIs(t, err, verify.ErrRotationRefused)
+	signedByRevoked, revokedProvider, revokedChecksums := rotationRelease(t, f.compromised, omitting, omittingSig)
+	err := updater(revokedProvider).verifyManifestSignature(context.Background(), signedByRevoked, revokedChecksums)
+	require.ErrorIs(t, err, verify.ErrSignerRevoked)
 
 	rec, err := store.Load(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, uint64(1), rec.Epoch)
+	assert.Equal(t, uint64(2), rec.Epoch)
 	assert.Equal(t, []string{fingerprintOf(t, f.compromised)}, rec.Revoked)
 
+	signedByReplacement, replacementProvider, replacementChecksums := rotationRelease(t, f.replacement, omitting, omittingSig)
+	require.NoError(t, updater(replacementProvider).verifyManifestSignature(context.Background(), signedByReplacement, replacementChecksums))
+}
+
+// A scheduled manifest may carry a revoke (spec 0101, amended 2026-11-27), and
+// the revoked key verifies nothing after it.
+func TestVerifyManifestSignature_AScheduledManifestCanRevoke(t *testing.T) {
+	t.Parallel()
+
+	f := newRotationFixture(t)
+	fs := afero.NewMemMapFs()
+	store := newRotationStore(fs, rotationTestDir)
+	updater := func(p forge.Provider) *SelfUpdater {
+		s := f.unresolvedUpdater(p, true)
+		s.Fs, s.rotationStore = fs, store
+		require.NoError(t, s.buildDefaultKeyResolver())
+
+		return s
+	}
+
+	manifest, sig := scheduledManifest(t, f.authority, 1, f.replacement, f.compromised)
+	rel, provider, checksums := rotationRelease(t, f.replacement, manifest, sig)
+	require.NoError(t, updater(provider).verifyManifestSignature(context.Background(), rel, checksums))
+
 	old, oldProvider, oldChecksums := rotationRelease(t, f.compromised, nil, nil)
-	err = updater(oldProvider).verifyManifestSignature(context.Background(), old, oldChecksums)
-	require.ErrorIs(t, err, verify.ErrSignatureInvalid, "the revoked key still verifies nothing")
+	err := updater(oldProvider).verifyManifestSignature(context.Background(), old, oldChecksums)
+	require.ErrorIs(t, err, verify.ErrSignerRevoked)
+}
+
+// A manifest below the stored epoch is a replay, and fails the update with the
+// record left as it was.
+func TestVerifyManifestSignature_AnOlderManifestIsAReplay(t *testing.T) {
+	t.Parallel()
+
+	f := newRotationFixture(t)
+	fs := afero.NewMemMapFs()
+	store := newRotationStore(fs, rotationTestDir)
+	updater := func(p forge.Provider) *SelfUpdater {
+		s := f.unresolvedUpdater(p, true)
+		s.Fs, s.rotationStore = fs, store
+		require.NoError(t, s.buildDefaultKeyResolver())
+
+		return s
+	}
+
+	current, currentSig := compromiseManifest(t, f.authority, 2, f.replacement, f.compromised)
+	rel, provider, checksums := rotationRelease(t, f.replacement, current, currentSig)
+	require.NoError(t, updater(provider).verifyManifestSignature(context.Background(), rel, checksums))
+
+	older, olderSig := scheduledManifest(t, f.authority, 1, f.compromised)
+	replayed, replayProvider, replayChecksums := rotationRelease(t, f.compromised, older, olderSig)
+	err := updater(replayProvider).verifyManifestSignature(context.Background(), replayed, replayChecksums)
+	require.ErrorIs(t, err, trust.ErrRotationReplayed)
+
+	rec, err := store.Load(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, uint64(2), rec.Epoch)
+	assert.Equal(t, []string{fingerprintOf(t, f.compromised)}, rec.Revoked)
+}
+
+// scheduledManifest signs a scheduled manifest at epoch that adds add and
+// revokes each of revoke.
+func scheduledManifest(t *testing.T, authority rotationAuthority, epoch uint64, add testSigningKey, revoke ...testSigningKey) (manifest, sig []byte) {
+	t.Helper()
+
+	now := time.Now()
+	m := trust.RotationManifest{
+		Schema:   trust.RotationSchema,
+		IssuedAt: now.Add(-time.Minute),
+		NotAfter: now.Add(24 * time.Hour),
+		Reason:   trust.RotationReasonScheduled,
+		Add:      []trust.RotationAdd{{Fingerprint: fingerprintOf(t, add), Armored: string(add.armoredPub)}},
+		Epoch:    epoch,
+	}
+	for _, k := range revoke {
+		m.Revoke = append(m.Revoke, trust.RotationRevoke{Fingerprint: fingerprintOf(t, k), Since: now.Add(-time.Hour)})
+	}
+
+	manifest, sig, err := trust.SignRotationManifest(authority.signer, m)
+	require.NoError(t, err)
+
+	return manifest, sig
 }
 
 // A release that lists a manifest which does not verify fails the update,
@@ -244,10 +317,10 @@ func TestVerifyManifestSignature_ARotationThatFailsFailsTheUpdate(t *testing.T) 
 		manifest, sig []byte
 		want          error
 	}{
-		"signed by another authority": {manifest: manifest, sig: forged, want: verify.ErrRotationSignatureInvalid},
+		"signed by another authority": {manifest: manifest, sig: forged, want: trust.ErrRotationSignatureInvalid},
 		"no signature beside it":      {manifest: manifest, want: ErrRotationSignatureMissing},
-		"tampered":                    {manifest: append([]byte(" "), manifest...), sig: sig, want: verify.ErrRotationSignatureInvalid},
-		"signed by the release key":   {manifest: manifest, sig: detachSign(t, f.compromised.entity, manifest), want: verify.ErrRotationSignatureInvalid},
+		"tampered":                    {manifest: append([]byte(" "), manifest...), sig: sig, want: trust.ErrRotationSignatureInvalid},
+		"signed by the release key":   {manifest: manifest, sig: detachSign(t, f.compromised.entity, manifest), want: trust.ErrRotationSignatureInvalid},
 	}
 
 	for name, tc := range cases {
@@ -255,7 +328,7 @@ func TestVerifyManifestSignature_ARotationThatFailsFailsTheUpdate(t *testing.T) 
 			t.Parallel()
 
 			f := f
-			f.store = verify.NewMemoryRotationStore()
+			f.store = trust.NewMemoryRotationStore()
 			rel, provider, checksums := rotationRelease(t, f.compromised, tc.manifest, tc.sig)
 
 			s := f.updater(t, provider, true)
@@ -283,14 +356,14 @@ func TestVerifyManifestSignature_ARotationThatCannotBeFetchedFailsTheUpdate(t *t
 		want error
 		msg  string
 	}{
-		"the manifest does not download":  {file: verify.RotationManifestFile, msg: "fetching the rotation manifest"},
-		"the signature does not download": {file: verify.RotationSignatureFile, msg: "fetching the rotation signature"},
+		"the manifest does not download":  {file: trust.RotationManifestFile, msg: "fetching the rotation manifest"},
+		"the signature does not download": {file: trust.RotationSignatureFile, msg: "fetching the rotation signature"},
 		"the manifest is too large": {
-			file: verify.RotationManifestFile, body: make([]byte, verify.MaxRotationManifestSize+1),
-			want: verify.ErrRotationManifestTooLarge, msg: "fetching the rotation manifest",
+			file: trust.RotationManifestFile, body: make([]byte, trust.MaxRotationManifestSize+1),
+			want: trust.ErrRotationManifestTooLarge, msg: "fetching the rotation manifest",
 		},
 		"the signature is too large": {
-			file: verify.RotationSignatureFile, body: make([]byte, verify.MaxSignatureSize+1),
+			file: trust.RotationSignatureFile, body: make([]byte, verify.MaxSignatureSize+1),
 			want: verify.ErrSignatureTooLarge, msg: "fetching the rotation signature",
 		},
 	}
@@ -300,7 +373,7 @@ func TestVerifyManifestSignature_ARotationThatCannotBeFetchedFailsTheUpdate(t *t
 			t.Parallel()
 
 			f := f
-			f.store = verify.NewMemoryRotationStore()
+			f.store = trust.NewMemoryRotationStore()
 			rel, provider, checksums := rotationRelease(t, f.compromised, manifest, sig)
 
 			if tc.body == nil {
@@ -348,9 +421,14 @@ func TestVerifyManifestSignature_AStoredRecordThatFailsIsAlwaysFatal(t *testing.
 		"not JSON":                         {writeRecord("{not json"), ErrRotationStoreCorrupt},
 		"unreadable":                       {unreadableFs{writeRecord("{}")}, ErrRotationStoreCorrupt},
 		"a stored key that does not parse": {writeRecord(`{"epoch":1,"added":["garbage"]}`), ErrRotationStoreCorrupt},
+		"a stored revoke too short for a fingerprint": {writeRecord(`{"epoch":1,"revoked":["ABCD"]}`), ErrRotationStoreCorrupt},
+		"a stored revoke that is not hex": {
+			writeRecord(`{"epoch":1,"revoked":["` + strings.Repeat("Z", 40) + `"]}`),
+			ErrRotationStoreCorrupt,
+		},
 		"revokes every key that may sign": {
 			writeRecord(fmt.Sprintf(`{"epoch":1,"revoked":[%q]}`, fingerprintOf(t, f.compromised))),
-			verify.ErrRotationRefused,
+			trust.ErrRotationRefused,
 		},
 	}
 
@@ -365,7 +443,7 @@ func TestVerifyManifestSignature_AStoredRecordThatFailsIsAlwaysFatal(t *testing.
 				logger:                logger.NewNoop(),
 				Fs:                    afero.NewMemMapFs(),
 				releaseClient:         provider,
-				keySource:             verify.DefaultKeySource,
+				keySource:             signingdefaults.DefaultKeySource,
 				embeddedKeys:          [][]byte{f.compromised.armoredPub},
 				rotationAuthorityKeys: []string{f.authority.public},
 				rotationEnabled:       true,
@@ -545,8 +623,8 @@ func TestNewUpdater_RotationSettings(t *testing.T) {
 func TestRotationFileNamesMatchGoSigning(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, verify.RotationManifestFile, static.RotationFile)
-	assert.Equal(t, verify.RotationSignatureFile, static.RotationSignatureFile)
+	assert.Equal(t, trust.RotationManifestFile, static.RotationFile)
+	assert.Equal(t, trust.RotationSignatureFile, static.RotationSignatureFile)
 }
 
 type warnSpyLogger struct {
@@ -560,21 +638,11 @@ func (l *warnSpyLogger) Warn(msg string, attrs ...any) {
 	l.attrs = append(l.attrs, attrs)
 }
 
-// A resolver that cannot apply a rotation is refused when authority keys are
-// set, so rotation can never be on in config and off in fact.
-func TestRotationApplierOf(t *testing.T) {
+// A resolver built with authority keys applies rotations, so rotation can never
+// be on in config and off in fact.
+func TestBuildDefaultKeyResolver_AppliesRotationsWithAuthorityKeys(t *testing.T) {
 	t.Parallel()
 
-	_, err := rotationApplierOf(nonRotatingResolver{})
-	require.ErrorContains(t, err, "the plain resolver cannot apply a key rotation")
-
 	f := newRotationFixture(t)
-	s := f.updater(t, nil, true)
-	require.NotNil(t, s.rotationApplier, "the resolver built with authority keys applies rotations")
+	require.NotNil(t, f.updater(t, nil, true).rotationApplier)
 }
-
-type nonRotatingResolver struct{}
-
-func (nonRotatingResolver) Name() string { return "plain" }
-
-func (nonRotatingResolver) Resolve(context.Context) (*verify.TrustSet, error) { return nil, nil }

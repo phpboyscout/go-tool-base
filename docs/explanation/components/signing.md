@@ -18,7 +18,7 @@ authors: [Matt Cockayne <matt@phpboyscout.com>]
     - **Module documentation:** [signing.go.phpboyscout.uk](https://signing.go.phpboyscout.uk)
 
     The `gtb` binary no longer ships the `sign` and `keys` commands or links a
-    signing backend; self-update still verifies through `signing/verify`.
+    signing backend; self-update still verifies through `signing-openpgp/verify`, with rotation from `signing-trust`.
 
     The `sign` / `keys` **commands** that drive this registry live in the
     standalone [sigillum](https://sigillum.phpboyscout.uk) CLI.

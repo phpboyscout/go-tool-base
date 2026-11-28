@@ -7,7 +7,7 @@ import (
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 )
 
 // ErrDuplicateTrustKey is returned by CheckTrustKeys for a key embedded more

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/trustkeys"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"

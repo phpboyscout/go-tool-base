@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/binversion"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/release/static"
@@ -199,7 +199,7 @@ func checkRotation(dist, authorityDir string, now time.Time) error {
 		return err
 	}
 
-	authority, err := verify.NewRotationAuthority(keys...)
+	authority, err := trust.NewRotationAuthority(keys...)
 	if err != nil {
 		return errors.Wrapf(err, "reading the rotation authority keys in %s", authorityDir)
 	}

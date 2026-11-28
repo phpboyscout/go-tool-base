@@ -23,10 +23,11 @@ Phase 2 closes that gap: the release pipeline signs `checksums.txt` with an Open
 
 The verifier itself, `TrustSet`, the `KeyResolver` chain (embedded, WKD,
 composite), `BuildKeyResolver`, the minimum-strength policy, the sentinel
-errors, the `Max*` bounds and the `Default*` package variables, is the
-`gitlab.com/phpboyscout/go/signing/verify` package, documented at
-[signing.go.phpboyscout.uk](https://signing.go.phpboyscout.uk) and
-[pkg.go.dev](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing/verify).
+errors and the `Max*` bounds, is the
+[`gitlab.com/phpboyscout/go/signing-openpgp/verify`](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify) package.
+Key rotation is [`gitlab.com/phpboyscout/go/signing-trust`](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-trust).
+The `Default*` package variables stay on `gitlab.com/phpboyscout/go/signing/verify`,
+which is otherwise deprecated, until gtb gives them a home of its own.
 This page covers what GTB owns: how `SelfUpdater` (`pkg/setup`) wires the
 module in, injecting an `*slog.Logger` and the hardened `*http.Client` from
 [`pkg/http`](../http.md) for WKD fetches; the `update.*` config keys and
@@ -73,13 +74,15 @@ Every key entering a trust set (embedded or fetched) is checked against a short,
 
 The policy fails closed: an algorithm a future `go-crypto` release might add is rejected by the `default` branch rather than slipping through. A weak **embedded** key surfaces at binary startup (the binary refuses to start); a weak **WKD** key fails the individual update with `ErrWeakKey`. This is fail-loud at whichever layer introduced the weak key.
 
+The signature's hash is checked too. A signature, or any packet merged beside it, over a hash other than SHA-256, SHA-384, SHA-512, SHA3-256 or SHA3-512 fails with `ErrSignatureInvalid`. gpg 2.x's defaults are unaffected. A release signed with an older or deliberately weakened setting has to be re-signed.
+
 ## KeyResolver
 
 `KeyResolver` decouples *where the trust anchor comes from* from *how a signature is verified against it*. The updater depends on the interface; the concrete chain is wired per tool.
 
 
 > [!NOTE]
-> See [pkg.go.dev/gitlab.com/phpboyscout/go/signing/verify](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing/verify) for the full API definition.
+> See [pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify) for the full API definition.
 
 
 Three implementations ship in Phase 2.
@@ -144,7 +147,7 @@ Wraps an ordered list of resolvers and requires them to **agree** on the set of 
 
 
 > [!NOTE]
-> See [pkg.go.dev/gitlab.com/phpboyscout/go/signing/verify](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing/verify) for the full API definition.
+> See [pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify) for the full API definition.
 
 
 - Children run **concurrently**; resolve cost is `max(child latencies)`, not the sum.
@@ -221,7 +224,8 @@ Match on these with `errors.Is`; the underlying cause is wrapped for diagnostics
 
 | Error | Meaning |
 |-------|---------|
-| `ErrSignatureInvalid` | No key in the trust set validated the signature; also returned for an empty or malformed signature. |
+| `ErrSignatureInvalid` | No key in the trust set validated the signature; also returned for an empty or malformed signature, or one over a weak hash. |
+| `verify.ErrSignerRevoked` | The signing key is one an applied rotation manifest revoked. It matches `ErrSignatureInvalid` too, so a caller that checks for that still catches it. |
 | `ErrSignatureMissing` | `require_signature` is set but no signature asset was found in the release. |
 | `ErrWeakKey` | A key (embedded or fetched) failed the minimum-strength policy. |
 | `ErrSignatureTooLarge` | The detached-signature download exceeded `MaxSignatureSize`. |
@@ -231,7 +235,7 @@ Match on these with `errors.Is`; the underlying cause is wrapped for diagnostics
 
 ## Tunable Bounds & Defaults
 
-All exported as package variables on `gitlab.com/phpboyscout/go/signing/verify` (the `verify.` prefix) so a downstream tool author can override them in `main()`:
+All are package variables a downstream tool author can override in `main()`. The two size caps live on `gitlab.com/phpboyscout/go/signing-openpgp/verify`, and the four `Default*` variables on `gitlab.com/phpboyscout/go/signing/verify`. Setting a size cap on `go/signing/verify` has no effect, because from go/signing v0.16.0 those are copies:
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -256,7 +260,7 @@ props.Tool.Signing.EmbeddedKeys = [][]byte{releaseKey}
 updater, err := setup.NewUpdater(ctx, props, version, force)
 ```
 
-`Tool.Signing.EmbeddedKeys` hands the framework the raw armored keys; `NewUpdater` calls [`verify.BuildKeyResolver`](#buildkeyresolver) (in `signing/verify`) with the resolved `update.key_source` family to produce the resolver. The resolver chain is not pluggable from outside the framework: a further source (a DNS resolver, Sigstore) is a `Tool.Signing` field when a tool asks for one.
+`Tool.Signing.EmbeddedKeys` hands the framework the raw armored keys; `NewUpdater` calls [`verify.BuildKeyResolver`](#buildkeyresolver) (in `signing-openpgp/verify`), and wraps it in signing-trust's rotating resolver when the tool names a rotation authority, with the resolved `update.key_source` family to produce the resolver. The resolver chain is not pluggable from outside the framework: a further source (a DNS resolver, Sigstore) is a `Tool.Signing` field when a tool asks for one.
 
 `Tool.Signing.AnchorOnlyKeys` takes keys that must be in the trust set but may never sign a release. A rotation-authority key is the case: it is published in the same WKD bucket as the release keys, so the embedded set has to include it for the cross-check to agree. The framework adds these keys to the trust set and passes their fingerprints to `verify.KeyResolverConfig.AnchorOnlyFingerprints`. A manifest signed by one then fails with `verify.ErrSignatureInvalid`. gtb passes its rotation-authority key this way, from `cli/pkg/trustkeys/authority/`, and a generated tool from `internal/trustkeys/authority/`.
 
@@ -321,22 +325,23 @@ With them, an update does this, before it checks the release's own signature:
 3. The applied record (epoch, added keys, revoked fingerprints) is saved as `rotation.json` in the tool's config directory, and re-applied on every later verification, offline ones included. A later release without a manifest keeps the replacement key trusted.
 4. The release signature is then checked against the rotated set, so a release signed by the replacement key installs on the same update.
 
-The table gives the rules as they stand on go/signing v0.15.2, which gtb uses until it moves to go/signing-trust. Three of them change with that move: a `scheduled` manifest may carry revokes, a manifest at the stored epoch that leaves out a stored revoke is a no-op rather than a refusal, and a manifest that leaves out a stored revoke at a later epoch keeps the revoke rather than failing the update. Until then, every manifest after a compromise must be `reason: compromise` and repeat every earlier revoke.
+Manifests are cumulative: each one carries every add and revoke since the baseline, whatever its `reason` ([spec 0101](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0101-signing-key-rotation) D5). An install that skipped the release that introduced a revoke has no stored copy of it, and learns it only from a later manifest. `sigillum keys rotate` carries the revokes forward when given `--previous`.
+
+A copy applies the rules of the binary that runs the update. Copies built on gtb v0.52.0 to v0.55.1 refuse a revoke in a `scheduled` manifest, so while any are installed, a manifest that carries a revoke says `reason: compromise`. Copies built on v0.52.0 to v0.55.0 also build the record from the manifest alone, so a manifest that leaves out a revoke trusts that key again on them. v0.55.1 refuses such a manifest instead. The cumulative rule keeps every one of them safe.
 
 | Condition | Outcome |
 |-----------|---------|
 | The release lists a manifest that cannot be fetched, has no signature, or does not verify | **Always fatal**, whatever `require_signature` says |
-| The manifest does not parse, or revokes without `reason: compromise` | **Always fatal** (`verify.ErrRotationManifestMalformed`); nothing changes |
-| The manifest is expired, future-dated, names an anchor-only key, or would leave no key that may sign | **Always fatal** (`verify.ErrRotationRefused`); nothing changes |
+| The manifest does not parse, or names a fingerprint that is not 40 hex characters | **Always fatal** (`verify.ErrRotationManifestMalformed`); nothing changes |
+| The manifest is expired, future-dated, names an anchor-only key, is more than 1024 epochs above the stored one, or would leave no key that may sign | **Always fatal** (`verify.ErrRotationRefused`); nothing changes |
 | The manifest's epoch is below the stored one | **Always fatal** (`verify.ErrRotationReplayed`) |
-| The manifest would leave out a revoke `rotation.json` holds | **Always fatal** (`verify.ErrRotationRefused`), and the record keeps the revoke. Revocation is permanent, so each manifest repeats every earlier revoke. The same refusal stops two updates in one process from losing one. Updates in two processes at once are not serialised |
-| The manifest's epoch equals the stored one, with the same keys | A no-op, so a manifest every later release carries applies once |
-| The manifest's epoch equals the stored one, with different keys | **Always fatal** (`verify.ErrRotationRefused`); an epoch is never reissued with new keys |
+| The manifest leaves out a revoke `rotation.json` holds | The record keeps the revoke, because revocation is permanent. The manifest is still wrong: an install that skipped the revoking release holds no copy of the revoke, so on it the key stays trusted |
+| The manifest's epoch equals the stored one, with the same added keys and no revoke the record lacks | A no-op, so a manifest every later release carries applies once |
+| The manifest's epoch equals the stored one, with other added keys or a new revoke | **Always fatal** (`verify.ErrRotationRefused`); an epoch is never reissued with new keys |
+| Saving the record would drop a revoke it holds | **Always fatal** (`verify.ErrRotationRefused`), and the record keeps the revoke. This stops two updates in one process from losing one. Updates in two processes at once are not serialised |
 | The release lists no manifest | The stored record stays in force |
-| `rotation.json` cannot be read, is not JSON, or holds a key that does not parse | **Always fatal** (`ErrRotationStoreCorrupt`), whatever `require_signature` says, and never treated as empty, because the empty record forgets every revoke |
+| `rotation.json` cannot be read, is not JSON, holds a key that does not parse, or holds a revoke that is not 40 hex characters | **Always fatal** (`ErrRotationStoreCorrupt`), whatever `require_signature` says, and never treated as empty, because the empty record forgets every revoke |
 | `rotation.json` would leave no key that may sign | **Always fatal** (`verify.ErrRotationRefused`), whatever `require_signature` says |
-
-**Until gtb moves to go/signing-trust, every manifest after a compromise must be `reason: compromise` and repeat every earlier revoke.** The go/signing release gtb uses refuses a revoke in a `scheduled` manifest, and the store refuses a manifest that leaves one out. A `scheduled` manifest after a compromise fails every update that meets it, either way. [Spec 0101](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0101-signing-key-rotation) lets a `scheduled` manifest carry revokes, and that takes effect when gtb is on go/signing-trust.
 
 Two details protect the record. A config directory inside a git checkout could have been supplied by the repository, so there the record is neither read nor written: a manifest still applies for that run, from memory, the same treatment the trust store and the update pin get. **A key that manifest revoked is trusted again** on the next update whose release carries no manifest, so every update there warns, and `doctor`'s **Key rotation** check warns too. A tool with `props.ConfigDirXDG` meets this wherever `~/.config` is itself a git repository. And `update.rotation.enabled: false` turns rotation off for a locked-down deployment that pins its trust set. The cost is that a key the maintainers revoke stays trusted, so the updater warns on every manifest it skips and `doctor`'s **Key rotation** check warns while it is off. A project-local config cannot set that key until the folder is trusted.
 
@@ -346,7 +351,7 @@ The command that issues a manifest is sigillum's `keys rotate`, from sigillum v0
 
 ## See Also
 
-- [signing module documentation](https://signing.go.phpboyscout.uk) and [pkg.go.dev/gitlab.com/phpboyscout/go/signing/verify](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing/verify): the canonical reference for the extracted verifier API.
+- [signing module documentation](https://signing.go.phpboyscout.uk) and [pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify) and [pkg.go.dev/gitlab.com/phpboyscout/go/signing-trust](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-trust): the canonical reference for the extracted verifier and rotation APIs.
 - [Setup Package](index.md): the surrounding self-update system and Phase 1 checksum verification.
 - [Secure Releases How-To](../../../how-to/secure-releases.md): operator-facing setup story.
 - [HTTP client](../http.md): the hardened client `WKDResolver` expects.

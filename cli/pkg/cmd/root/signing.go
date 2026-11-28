@@ -1,7 +1,7 @@
 package root
 
 import (
-	"gitlab.com/phpboyscout/go/signing/verify"
+	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 )
 
 // Phase 1 + Phase 2 of the remote-update-checksum-verification spec.
@@ -37,7 +37,7 @@ func init() {
 	// externally-served WKD copy at openpgpkey.phpboyscout.uk will
 	// refuse to install an update that wasn't signed by the trusted
 	// release key.
-	verify.DefaultRequireSignature = true
+	signingdefaults.DefaultRequireSignature = true
 
 	// Phase 2 (v0.13.1): without this, the verifier silently degrades
 	// to embedded-only (logs `resolver=embedded`) because the default
@@ -48,5 +48,5 @@ func init() {
 	// externally-served copy at openpgpkey.phpboyscout.uk — exactly
 	// the two-of-three trust-anchor independence the Phase 2 design
 	// promises.
-	verify.DefaultExternalKeyEmail = "release-v2@phpboyscout.uk"
+	signingdefaults.DefaultExternalKeyEmail = "release-v2@phpboyscout.uk"
 }

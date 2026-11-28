@@ -14,7 +14,8 @@ import (
 
 	"gitlab.com/phpboyscout/go/forge"
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/binversion/binversiontest"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -396,7 +397,7 @@ func TestUpdate_ATagThatIsNotAVersion(t *testing.T) {
 			s.version, s.force, s.allowVersionMismatch = tt.asked, true, tt.allow
 			s.requireSignature = tt.signed
 			s.embeddedKeys = [][]byte{testEd25519.armoredPub}
-			s.keySource = verify.DefaultKeySource
+			s.keySource = signingdefaults.DefaultKeySource
 			require.NoError(t, s.buildDefaultKeyResolver())
 
 			captured := logger.NewCaptureHandler()

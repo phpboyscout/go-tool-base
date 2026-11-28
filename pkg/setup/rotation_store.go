@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	iofs "io/fs"
 	"path/filepath"
@@ -12,7 +13,8 @@ import (
 	"github.com/spf13/afero"
 
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
@@ -60,9 +62,9 @@ func canKeepRotationRecordIn(fs afero.Fs, dir string) error {
 // newRotationStore is the record kept in dir. A directory that cannot keep one
 // gets a store held in memory: a manifest still applies for the run, and
 // nothing a repository could have written is read (go-tool-base#179).
-func newRotationStore(fs afero.Fs, dir string) verify.RotationStore {
+func newRotationStore(fs afero.Fs, dir string) trust.RotationStore {
 	if canKeepRotationRecordIn(fs, dir) != nil {
-		return verify.NewMemoryRotationStore()
+		return trust.NewMemoryRotationStore()
 	}
 
 	return &fileRotationStore{fs: fs, path: filepath.Join(dir, rotationStoreFilename)}
@@ -81,7 +83,7 @@ type fileRotationStore struct {
 	path string
 }
 
-func (s *fileRotationStore) Load(context.Context) (verify.RotationRecord, error) {
+func (s *fileRotationStore) Load(context.Context) (trust.RotationRecord, error) {
 	rotationStoreMu.Lock()
 	defer rotationStoreMu.Unlock()
 
@@ -93,7 +95,7 @@ func (s *fileRotationStore) Load(context.Context) (verify.RotationRecord, error)
 // and ApplyRotation does not serialise Load and Save. The record is written to
 // a temporary file and renamed over the old one, so a crash leaves one record
 // or the other.
-func (s *fileRotationStore) Save(_ context.Context, rec verify.RotationRecord) error {
+func (s *fileRotationStore) Save(_ context.Context, rec trust.RotationRecord) error {
 	rotationStoreMu.Lock()
 	defer rotationStoreMu.Unlock()
 
@@ -103,15 +105,15 @@ func (s *fileRotationStore) Save(_ context.Context, rec verify.RotationRecord) e
 	}
 
 	if rec.Epoch < stored.Epoch {
-		return errors.Wrapf(verify.ErrRotationReplayed, "epoch %d, stored epoch is %d", rec.Epoch, stored.Epoch)
+		return errors.Wrapf(trust.ErrRotationReplayed, "epoch %d, stored epoch is %d", rec.Epoch, stored.Epoch)
 	}
 
 	if rec.Epoch == stored.Epoch && !sameRotationKeys(rec, stored) {
-		return errors.Wrapf(verify.ErrRotationRefused, "epoch %d is already stored with different keys", rec.Epoch)
+		return errors.Wrapf(trust.ErrRotationRefused, "epoch %d is already stored with different keys", rec.Epoch)
 	}
 
 	if dropped := droppedRevokes(stored, rec); len(dropped) > 0 {
-		return errors.Wrapf(verify.ErrRotationRefused, "epoch %d drops the stored revoke of %s", rec.Epoch, strings.Join(dropped, ", "))
+		return errors.Wrapf(trust.ErrRotationRefused, "epoch %d drops the stored revoke of %s", rec.Epoch, strings.Join(dropped, ", "))
 	}
 
 	data, err := json.Marshal(rec)
@@ -131,26 +133,33 @@ func (s *fileRotationStore) Save(_ context.Context, rec verify.RotationRecord) e
 	return errors.Wrap(s.fs.Rename(tmp, s.path), "replacing the rotation record")
 }
 
-func (s *fileRotationStore) read() (verify.RotationRecord, error) {
+func (s *fileRotationStore) read() (trust.RotationRecord, error) {
 	data, err := afero.ReadFile(s.fs, s.path)
 	if errors.Is(err, iofs.ErrNotExist) {
-		return verify.RotationRecord{}, nil
+		return trust.RotationRecord{}, nil
 	}
 
 	if err != nil {
-		return verify.RotationRecord{}, s.corrupt(err)
+		return trust.RotationRecord{}, s.corrupt(err)
 	}
 
-	var rec verify.RotationRecord
+	var rec trust.RotationRecord
 	if err := json.Unmarshal(data, &rec); err != nil {
-		return verify.RotationRecord{}, s.corrupt(err)
+		return trust.RotationRecord{}, s.corrupt(err)
 	}
 
-	// A key that does not parse fails rotate() at resolve time, where it would
-	// read as an ordinary resolver error and be gated by require_signature.
+	// A key that does not parse, or a revoke that is not a fingerprint, fails
+	// rotate() at resolve time, where it would read as an ordinary resolver
+	// error and be gated by require_signature.
 	for i, key := range rec.Added {
 		if _, err := verify.LoadTrustSet([]byte(key)); err != nil {
-			return verify.RotationRecord{}, s.corrupt(errors.Wrapf(err, "stored rotation key #%d", i))
+			return trust.RotationRecord{}, s.corrupt(errors.Wrapf(err, "stored rotation key #%d", i))
+		}
+	}
+
+	for _, fp := range rec.Revoked {
+		if !isFingerprint(fp) {
+			return trust.RotationRecord{}, s.corrupt(errors.Newf("stored revoke %q is not a %d-character hex fingerprint", fp, fingerprintHexLen))
 		}
 	}
 
@@ -164,7 +173,7 @@ func (s *fileRotationStore) corrupt(cause error) error {
 }
 
 // droppedRevokes lists the stored revokes that rec leaves out.
-func droppedRevokes(stored, rec verify.RotationRecord) []string {
+func droppedRevokes(stored, rec trust.RotationRecord) []string {
 	kept := make(map[string]bool, len(rec.Revoked))
 	for _, fp := range rec.Revoked {
 		kept[normalFingerprint(fp)] = true
@@ -181,13 +190,24 @@ func droppedRevokes(stored, rec verify.RotationRecord) []string {
 	return dropped
 }
 
+// fingerprintHexLen is a v4 OpenPGP fingerprint's length in hex, which
+// go/signing-trust requires of every stored revoke.
+const fingerprintHexLen = 40
+
+func isFingerprint(fp string) bool {
+	normal := normalFingerprint(fp)
+	_, err := hex.DecodeString(normal)
+
+	return err == nil && len(normal) == fingerprintHexLen
+}
+
 // normalFingerprint ignores case and spaces, as go/signing-trust's
 // RotationStore contract does.
 func normalFingerprint(fp string) string {
 	return strings.ToUpper(strings.ReplaceAll(fp, " ", ""))
 }
 
-func sameRotationKeys(a, b verify.RotationRecord) bool {
+func sameRotationKeys(a, b trust.RotationRecord) bool {
 	return sameSet(a.Added, b.Added) && sameSet(a.Revoked, b.Revoked)
 }
 

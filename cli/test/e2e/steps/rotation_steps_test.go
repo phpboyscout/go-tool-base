@@ -23,8 +23,9 @@ import (
 	"github.com/cucumber/godog"
 
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
-	"gitlab.com/phpboyscout/go/signing/minisign"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	minisign "gitlab.com/phpboyscout/go/signing-minisign"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/binversion/binversiontest"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/release/static"
@@ -184,13 +185,13 @@ func (ch *rotationChannel) signCompromiseManifest() (string, error) {
 	}
 
 	now := time.Now()
-	ch.rotation, ch.rotationSig, err = verify.SignRotationManifest(priv, verify.RotationManifest{
-		Schema:   verify.RotationSchema,
+	ch.rotation, ch.rotationSig, err = trust.SignRotationManifest(priv, trust.RotationManifest{
+		Schema:   trust.RotationSchema,
 		IssuedAt: now.Add(-time.Minute),
 		NotAfter: now.Add(24 * time.Hour),
-		Reason:   verify.RotationReasonCompromise,
-		Add:      []verify.RotationAdd{{Fingerprint: replacement, Armored: replacementPub}},
-		Revoke:   []verify.RotationRevoke{{Fingerprint: compromised, Since: now.Add(-time.Hour)}},
+		Reason:   trust.RotationReasonCompromise,
+		Add:      []trust.RotationAdd{{Fingerprint: replacement, Armored: replacementPub}},
+		Revoke:   []trust.RotationRevoke{{Fingerprint: compromised, Since: now.Add(-time.Hour)}},
 		Epoch:    1,
 	})
 

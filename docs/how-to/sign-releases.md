@@ -96,7 +96,7 @@ the `aws-kms` backend so the key never leaves the HSM).
 
 `sigillum sign` produces what `gpg --verify` consumes, and what the
 in-tool verifier (`TrustSet.VerifyManifestSignature`, now in the
-`gitlab.com/phpboyscout/go/signing/verify` module that gtb consumes)
+`gitlab.com/phpboyscout/go/signing-openpgp/verify` module that gtb consumes)
 checks during a self-update.
 
 ```sh
@@ -162,7 +162,7 @@ The setup is split into two layers:
 
 - **`gpg --verify`** (any modern OpenPGP implementation accepting v4
   RSA-PKCS1v15 signatures)
-- **the in-tool verifier** (`gitlab.com/phpboyscout/go/signing/verify`, consumed by gtb) during `gtb update`
+- **the in-tool verifier** (`gitlab.com/phpboyscout/go/signing-openpgp/verify`, consumed by gtb) during `gtb update`
 - **`openpgp.CheckArmoredDetachedSignature` from
   `ProtonMail/go-crypto`** (the library used by both)
 

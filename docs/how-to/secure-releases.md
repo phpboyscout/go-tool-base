@@ -148,11 +148,11 @@ Phase 1 defends against accidental corruption and single-asset tampering, but a 
 
 !!! info "Verifier API extracted into the signing module"
     The verification primitives, `TrustSet`, the `KeyResolver` chain
-    (embedded, WKD, composite), `LoadTrustSet`, the minimum-strength
-    policy, and the `DefaultRequireSignature` / `DefaultKeySource` /
+    (embedded, WKD, composite), `LoadTrustSet` and the minimum-strength
+    policy, now live at **`gitlab.com/phpboyscout/go/signing-openpgp/verify`**.
+    The `DefaultRequireSignature` / `DefaultKeySource` /
     `DefaultExternalKeyEmail` / `DefaultRequireExternalCrosscheck`
-    variables: now live in the standalone **signing** module at
-    **`gitlab.com/phpboyscout/go/signing/verify`** (v0.1.0). go-tool-base's
+    variables stay on **`gitlab.com/phpboyscout/go/signing/verify`**. go-tool-base's
     `SelfUpdater` (still in `pkg/setup`) consumes them, injecting an
     `*slog.Logger` and a hardened `*http.Client`. Where the snippets
     below show these symbols with a `setup.` prefix, read them as
@@ -223,7 +223,7 @@ ARN still only lets this project's **tag** pipelines sign anything.
 The **sign→verify contract**. That a signature `sigillum sign` produces is
 accepted by the trust set self-update enforces is tested in sigillum, by
 `pkg/cmd/sign/trustset_contract_test.go`, since gtb no longer ships the `sign`
-command. gtb owns the verifying half, in `pkg/setup` over `go/signing/verify`.
+command. gtb owns the verifying half, in `pkg/setup` over `go/signing-openpgp/verify` and `go/signing-trust`.
 
 !!! warning "Coverage gap: the KMS path in `scripts/sign-release.sh`"
     The script itself is not exercised by any test. It is KMS-only, it shells out

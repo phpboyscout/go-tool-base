@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/signing/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 )
 
 const rotationTestDir = "/home/user/.config/testtool"
@@ -25,14 +25,14 @@ func TestRotationStore_MissingFileIsTheZeroRecord(t *testing.T) {
 
 	rec, err := newRotationStore(afero.NewMemMapFs(), rotationTestDir).Load(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, verify.RotationRecord{}, rec)
+	assert.Equal(t, trust.RotationRecord{}, rec)
 }
 
 func TestRotationStore_RoundTripsWithOwnerOnlyPermissions(t *testing.T) {
 	t.Parallel()
 
 	fs := afero.NewMemMapFs()
-	want := verify.RotationRecord{Epoch: 3, Added: []string{string(newReleaseKey(t, "Added Key").armoredPub)}, Revoked: []string{"ABCD"}}
+	want := trust.RotationRecord{Epoch: 3, Added: []string{string(newReleaseKey(t, "Added Key").armoredPub)}, Revoked: []string{fp("ABCD")}}
 
 	require.NoError(t, newRotationStore(fs, rotationTestDir).Save(context.Background(), want))
 
@@ -56,7 +56,7 @@ func TestRotationStore_CorruptRecordIsAnError(t *testing.T) {
 	_, err := newRotationStore(fs, rotationTestDir).Load(context.Background())
 	require.ErrorIs(t, err, ErrRotationStoreCorrupt)
 
-	err = newRotationStore(fs, rotationTestDir).Save(context.Background(), verify.RotationRecord{Epoch: 1})
+	err = newRotationStore(fs, rotationTestDir).Save(context.Background(), trust.RotationRecord{Epoch: 1})
 	require.ErrorIs(t, err, ErrRotationStoreCorrupt, "a corrupt record is never overwritten as if it were empty")
 }
 
@@ -69,13 +69,13 @@ func TestRotationStore_SaveRefusesARollback(t *testing.T) {
 	store := newRotationStore(fs, rotationTestDir)
 	ctx := context.Background()
 	a, b, c := string(newReleaseKey(t, "A").armoredPub), string(newReleaseKey(t, "B").armoredPub), string(newReleaseKey(t, "C").armoredPub)
-	stored := verify.RotationRecord{Epoch: 5, Added: []string{b, a}}
+	stored := trust.RotationRecord{Epoch: 5, Added: []string{b, a}}
 	require.NoError(t, store.Save(ctx, stored))
 
-	require.ErrorIs(t, store.Save(ctx, verify.RotationRecord{Epoch: 4}), verify.ErrRotationReplayed)
-	require.ErrorIs(t, store.Save(ctx, verify.RotationRecord{Epoch: 5, Added: []string{c}}), verify.ErrRotationRefused)
-	require.NoError(t, store.Save(ctx, verify.RotationRecord{Epoch: 5, Added: []string{a, b}}), "the same keys in another order are the same record")
-	require.NoError(t, store.Save(ctx, verify.RotationRecord{Epoch: 6}))
+	require.ErrorIs(t, store.Save(ctx, trust.RotationRecord{Epoch: 4}), trust.ErrRotationReplayed)
+	require.ErrorIs(t, store.Save(ctx, trust.RotationRecord{Epoch: 5, Added: []string{c}}), trust.ErrRotationRefused)
+	require.NoError(t, store.Save(ctx, trust.RotationRecord{Epoch: 5, Added: []string{a, b}}), "the same keys in another order are the same record")
+	require.NoError(t, store.Save(ctx, trust.RotationRecord{Epoch: 6}))
 }
 
 // Revocation is permanent (spec 0101 D20). ApplyRotation does not serialise
@@ -87,19 +87,19 @@ func TestRotationStore_SaveRefusesARecordThatDropsARevoke(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	store := newRotationStore(fs, rotationTestDir)
 	ctx := context.Background()
-	require.NoError(t, store.Save(ctx, verify.RotationRecord{Epoch: 2, Revoked: []string{"ABCD", "EF01"}}))
+	require.NoError(t, store.Save(ctx, trust.RotationRecord{Epoch: 2, Revoked: []string{fp("ABCD"), fp("EF01")}}))
 
-	err := store.Save(ctx, verify.RotationRecord{Epoch: 3, Revoked: []string{"EF01"}})
-	require.ErrorIs(t, err, verify.ErrRotationRefused)
-	require.ErrorContains(t, err, "ABCD")
+	err := store.Save(ctx, trust.RotationRecord{Epoch: 3, Revoked: []string{fp("EF01")}})
+	require.ErrorIs(t, err, trust.ErrRotationRefused)
+	require.ErrorContains(t, err, fp("ABCD"))
 
 	got, err := store.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, verify.RotationRecord{Epoch: 2, Revoked: []string{"ABCD", "EF01"}}, got, "nothing is written")
+	assert.Equal(t, trust.RotationRecord{Epoch: 2, Revoked: []string{fp("ABCD"), fp("EF01")}}, got, "nothing is written")
 
-	require.NoError(t, store.Save(ctx, verify.RotationRecord{Epoch: 3, Revoked: []string{"ef 01", "abcd", "1234"}}),
+	require.NoError(t, store.Save(ctx, trust.RotationRecord{Epoch: 3, Revoked: []string{fp("ef 01"), fp("abcd"), fp("1234")}}),
 		"a record keeping every stored revoke, in any case or spacing, may add one")
-	require.NoError(t, store.Save(ctx, verify.RotationRecord{Epoch: 4, Revoked: []string{"EF01", "ABCD", "1234"}}),
+	require.NoError(t, store.Save(ctx, trust.RotationRecord{Epoch: 4, Revoked: []string{fp("EF01"), fp("ABCD"), fp("1234")}}),
 		"a stored revoke in another case or spacing is still kept")
 }
 
@@ -111,23 +111,23 @@ func TestRotationStore_SaveNamesEveryRevokeItWouldDrop(t *testing.T) {
 		next    []string
 		dropped []string
 	}{
-		"the first":   {2, []string{"BBBB", "CCCC"}, []string{"AAAA"}},
-		"a later":     {2, []string{"AAAA", "CCCC"}, []string{"BBBB"}},
-		"the last":    {2, []string{"AAAA", "BBBB"}, []string{"CCCC"}},
-		"two of them": {2, []string{"BBBB"}, []string{"AAAA", "CCCC"}},
-		"all of them": {2, nil, []string{"AAAA", "BBBB", "CCCC"}},
+		"the first":   {2, []string{fp("BBBB"), fp("CCCC")}, []string{fp("AAAA")}},
+		"a later":     {2, []string{fp("AAAA"), fp("CCCC")}, []string{fp("BBBB")}},
+		"the last":    {2, []string{fp("AAAA"), fp("BBBB")}, []string{fp("CCCC")}},
+		"two of them": {2, []string{fp("BBBB")}, []string{fp("AAAA"), fp("CCCC")}},
+		"all of them": {2, nil, []string{fp("AAAA"), fp("BBBB"), fp("CCCC")}},
 		// An install that skipped releases meets a manifest several epochs on
 		// (spec 0101 D12).
-		"several epochs on": {5, []string{"AAAA", "CCCC"}, []string{"BBBB"}},
+		"several epochs on": {5, []string{fp("AAAA"), fp("CCCC")}, []string{fp("BBBB")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			store := newRotationStore(afero.NewMemMapFs(), rotationTestDir)
-			require.NoError(t, store.Save(t.Context(), verify.RotationRecord{Epoch: 1, Revoked: []string{"AAAA", "BBBB", "CCCC"}}))
+			require.NoError(t, store.Save(t.Context(), trust.RotationRecord{Epoch: 1, Revoked: []string{fp("AAAA"), fp("BBBB"), fp("CCCC")}}))
 
-			err := store.Save(t.Context(), verify.RotationRecord{Epoch: tc.epoch, Revoked: tc.next})
-			require.ErrorIs(t, err, verify.ErrRotationRefused)
+			err := store.Save(t.Context(), trust.RotationRecord{Epoch: tc.epoch, Revoked: tc.next})
+			require.ErrorIs(t, err, trust.ErrRotationRefused)
 			require.ErrorContains(t, err, "drops the stored revoke of "+strings.Join(tc.dropped, ", "))
 		})
 	}
@@ -163,7 +163,7 @@ func (f failingFs) Rename(oldname, newname string) error {
 func TestRotationStore_SaveReportsAFailedWrite(t *testing.T) {
 	t.Parallel()
 
-	stored := verify.RotationRecord{Epoch: 1, Revoked: []string{"AAAA"}}
+	stored := trust.RotationRecord{Epoch: 1, Revoked: []string{fp("AAAA")}}
 
 	for name, fs := range map[string]failingFs{
 		"the temporary write": {failWrite: true},
@@ -175,7 +175,7 @@ func TestRotationStore_SaveReportsAFailedWrite(t *testing.T) {
 			fs.Fs = afero.NewMemMapFs()
 			require.NoError(t, newRotationStore(fs.Fs, rotationTestDir).Save(t.Context(), stored))
 
-			err := newRotationStore(fs, rotationTestDir).Save(t.Context(), verify.RotationRecord{Epoch: 2, Revoked: []string{"AAAA", "BBBB"}})
+			err := newRotationStore(fs, rotationTestDir).Save(t.Context(), trust.RotationRecord{Epoch: 2, Revoked: []string{fp("AAAA"), fp("BBBB")}})
 			require.ErrorIs(t, err, errInjected)
 
 			got, err := newRotationStore(fs.Fs, rotationTestDir).Load(t.Context())
@@ -191,10 +191,10 @@ func TestRotationStore_SaveRefusesOtherRevokesAtTheStoredEpoch(t *testing.T) {
 	t.Parallel()
 
 	store := newRotationStore(afero.NewMemMapFs(), rotationTestDir)
-	require.NoError(t, store.Save(t.Context(), verify.RotationRecord{Epoch: 2, Revoked: []string{"AAAA"}}))
+	require.NoError(t, store.Save(t.Context(), trust.RotationRecord{Epoch: 2, Revoked: []string{fp("AAAA")}}))
 
-	err := store.Save(t.Context(), verify.RotationRecord{Epoch: 2, Revoked: []string{"AAAA", "BBBB"}})
-	require.ErrorIs(t, err, verify.ErrRotationRefused)
+	err := store.Save(t.Context(), trust.RotationRecord{Epoch: 2, Revoked: []string{fp("AAAA"), fp("BBBB")}})
+	require.ErrorIs(t, err, trust.ErrRotationRefused)
 	require.ErrorContains(t, err, "epoch 2 is already stored with different keys")
 }
 
@@ -218,14 +218,14 @@ func TestRotationStore_RacingSavesKeepEveryRevoke(t *testing.T) {
 
 	fs, dir := slowReadFs{afero.NewOsFs()}, t.TempDir()
 	ctx := t.Context()
-	require.NoError(t, newRotationStore(fs, dir).Save(ctx, verify.RotationRecord{Epoch: 1, Revoked: []string{"BASE"}}))
+	require.NoError(t, newRotationStore(fs, dir).Save(ctx, trust.RotationRecord{Epoch: 1, Revoked: []string{fp("BA5E")}}))
 
 	const racers = 16
 
 	var (
 		wg    sync.WaitGroup
 		mu    sync.Mutex
-		wins  []verify.RotationRecord
+		wins  []trust.RotationRecord
 		start = make(chan struct{})
 	)
 
@@ -238,7 +238,7 @@ func TestRotationStore_RacingSavesKeepEveryRevoke(t *testing.T) {
 			defer wg.Done()
 			<-start
 
-			rec := verify.RotationRecord{Epoch: i + 2, Revoked: []string{"BASE", fmt.Sprintf("R%02d", i)}}
+			rec := trust.RotationRecord{Epoch: i + 2, Revoked: []string{fp("BA5E"), fmt.Sprintf("%040X", i+1)}}
 			if store.Save(ctx, rec) == nil {
 				mu.Lock()
 				wins = append(wins, rec)
@@ -278,9 +278,9 @@ func TestRotationStore_InCheckoutIsNeverReadOrWritten(t *testing.T) {
 
 	rec, err := store.Load(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, verify.RotationRecord{}, rec, "a record the repository could have written is not read")
+	assert.Equal(t, trust.RotationRecord{}, rec, "a record the repository could have written is not read")
 
-	require.NoError(t, store.Save(context.Background(), verify.RotationRecord{Epoch: 1}))
+	require.NoError(t, store.Save(context.Background(), trust.RotationRecord{Epoch: 1}))
 
 	rec, err = store.Load(context.Background())
 	require.NoError(t, err)
@@ -310,9 +310,15 @@ func TestRotationStore_NoConfigDirKeepsTheRecordInMemory(t *testing.T) {
 	t.Parallel()
 
 	store := newRotationStore(afero.NewMemMapFs(), "")
-	require.NoError(t, store.Save(context.Background(), verify.RotationRecord{Epoch: 2}))
+	require.NoError(t, store.Save(context.Background(), trust.RotationRecord{Epoch: 2}))
 
 	rec, err := store.Load(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, uint64(2), rec.Epoch)
+}
+
+// fp repeats a short stand-in to a fingerprint's 40 hex characters, keeping
+// any case and spaces it has.
+func fp(short string) string {
+	return strings.Repeat(short, fingerprintHexLen/len(strings.ReplaceAll(short, " ", "")))
 }

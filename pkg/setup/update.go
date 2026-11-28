@@ -41,7 +41,8 @@ import (
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 )
 
 const (
@@ -120,7 +121,7 @@ type SelfUpdater struct {
 	checksumAssetName string
 
 	// requireSignature resolved from config (update.require_signature →
-	// env-prefixed env var → verify.DefaultRequireSignature). When true, a
+	// env-prefixed env var → go/signing/verify.DefaultRequireSignature). When true, a
 	// missing/unverifiable signature over the checksums manifest aborts
 	// the update.
 	requireSignature bool
@@ -153,12 +154,12 @@ type SelfUpdater struct {
 	rotationEnabled bool
 	// rotationStore holds the applied record; nil is the file under the
 	// tool's config directory.
-	rotationStore verify.RotationStore
+	rotationStore trust.RotationStore
 	// rotationNotKept is why rotationStore's default cannot keep the record.
 	rotationNotKept error
 	// rotationApplier is the resolver's rotation half, set only when the
 	// resolver was built with authority keys.
-	rotationApplier verify.RotationApplier
+	rotationApplier trust.RotationApplier
 
 	// Connection identity and credential wiring for the release source, kept
 	// so a refusal can be explained rather than flattened (spec 0193 D5). Set
@@ -713,7 +714,7 @@ func (s *SelfUpdater) buildDefaultKeyResolver() error {
 		return errors.Wrap(err, "configuring update signature verification")
 	}
 
-	cfg := verify.KeyResolverConfig{
+	r, err := verify.BuildKeyResolver(verify.KeyResolverConfig{
 		AnchorOnlyFingerprints:    anchorOnly,
 		KeySource:                 s.keySource,
 		ExternalKeyEmail:          s.externalKeyEmail,
@@ -723,19 +724,18 @@ func (s *SelfUpdater) buildDefaultKeyResolver() error {
 		// nil-default is a plain stdlib client).
 		Logger:     slog.New(s.logger.Handler()),
 		HTTPClient: httpclient.NewClient(),
-	}
-
-	s.configureRotation(&cfg)
-
-	r, err := verify.BuildKeyResolver(cfg, slices.Concat(s.embeddedKeys, s.anchorOnlyKeys)...)
+	}, slices.Concat(s.embeddedKeys, s.anchorOnlyKeys)...)
 	if err != nil {
 		return errors.Wrap(err, "configuring update signature verification")
 	}
 
-	if cfg.RotationAuthorityKeys != nil {
-		if s.rotationApplier, err = rotationApplierOf(r); err != nil {
-			return err
+	if store := s.rotationStoreInUse(); store != nil {
+		rotating, err := trust.NewResolver(r, trust.Config{AuthorityKeys: s.rotationAuthorityKeys, Store: store})
+		if err != nil {
+			return errors.Wrap(err, "configuring update signature verification")
 		}
+
+		s.rotationApplier, r = rotating, rotating
 	}
 
 	s.keyResolver = r
@@ -744,30 +744,21 @@ func (s *SelfUpdater) buildDefaultKeyResolver() error {
 	return nil
 }
 
-func (s *SelfUpdater) configureRotation(cfg *verify.KeyResolverConfig) {
+// rotationStoreInUse is the store rotation is applied through, or nil when
+// rotation is off or the tool names no rotation authority.
+func (s *SelfUpdater) rotationStoreInUse() trust.RotationStore {
 	if !s.rotationEnabled || len(s.rotationAuthorityKeys) == 0 {
-		return
+		return nil
 	}
 
-	cfg.RotationAuthorityKeys = s.rotationAuthorityKeys
-	cfg.RotationStore = s.rotationStore
-
-	if cfg.RotationStore == nil {
-		dir := ConfigDir(s.Tool)
-		cfg.RotationStore = newRotationStore(s.Fs, dir)
-		s.rotationNotKept = canKeepRotationRecordIn(s.Fs, dir)
-	}
-}
-
-// rotationApplierOf refuses a resolver that was given authority keys but
-// cannot apply a rotation, rather than letting rotation silently stay off.
-func rotationApplierOf(r verify.KeyResolver) (verify.RotationApplier, error) {
-	applier, ok := r.(verify.RotationApplier)
-	if !ok {
-		return nil, errors.Newf("configuring update signature verification: the %s resolver cannot apply a key rotation", r.Name())
+	if s.rotationStore != nil {
+		return s.rotationStore
 	}
 
-	return applier, nil
+	dir := ConfigDir(s.Tool)
+	s.rotationNotKept = canKeepRotationRecordIn(s.Fs, dir)
+
+	return newRotationStore(s.Fs, dir)
 }
 
 // resolveRequireChecksum applies the precedence: runtime config (which the

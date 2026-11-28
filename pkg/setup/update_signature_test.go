@@ -10,7 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitlab.com/phpboyscout/go/signing/verify"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go/forge"
 
@@ -63,7 +64,7 @@ func TestEmbeddedKeys_BuildResolverAndVerify(t *testing.T) {
 	s := &SelfUpdater{
 		logger:       logger.NewNoop(),
 		embeddedKeys: [][]byte{testEd25519.armoredPub},
-		keySource:    verify.DefaultKeySource,
+		keySource:    signingdefaults.DefaultKeySource,
 	}
 
 	require.NoError(t, s.buildDefaultKeyResolver())
@@ -237,30 +238,30 @@ func TestResolveSigningConfig_Precedence(t *testing.T) {
 	// Mutates package-level Default* sentinels, which the production code and
 	// other tests read, so it stays sequential: Go runs every non-parallel
 	// test before it resumes the parallel ones.
-	oldSig, oldSrc, oldEmail, oldCross := verify.DefaultRequireSignature, verify.DefaultKeySource, verify.DefaultExternalKeyEmail, verify.DefaultRequireExternalCrosscheck
+	oldSig, oldSrc, oldEmail, oldCross := signingdefaults.DefaultRequireSignature, signingdefaults.DefaultKeySource, signingdefaults.DefaultExternalKeyEmail, signingdefaults.DefaultRequireExternalCrosscheck
 	t.Cleanup(func() {
-		verify.DefaultRequireSignature = oldSig
-		verify.DefaultKeySource = oldSrc
-		verify.DefaultExternalKeyEmail = oldEmail
-		verify.DefaultRequireExternalCrosscheck = oldCross
+		signingdefaults.DefaultRequireSignature = oldSig
+		signingdefaults.DefaultKeySource = oldSrc
+		signingdefaults.DefaultExternalKeyEmail = oldEmail
+		signingdefaults.DefaultRequireExternalCrosscheck = oldCross
 	})
 
 	t.Run("require_signature_falls_back_to_default", func(t *testing.T) {
-		verify.DefaultRequireSignature = true
+		signingdefaults.DefaultRequireSignature = true
 		assert.True(t, resolveRequireSignature(nil))
 
-		verify.DefaultRequireSignature = false
+		signingdefaults.DefaultRequireSignature = false
 		assert.False(t, resolveRequireSignature(testutil.ViewFromYAML(t, "update: {}")))
 	})
 
 	t.Run("require_signature_explicit_wins", func(t *testing.T) {
-		verify.DefaultRequireSignature = false
+		signingdefaults.DefaultRequireSignature = false
 		cfg := testutil.ViewFromYAML(t, "update:\n  require_signature: true")
 		assert.True(t, resolveRequireSignature(cfg))
 	})
 
 	t.Run("key_source_default_and_explicit", func(t *testing.T) {
-		verify.DefaultKeySource = "both"
+		signingdefaults.DefaultKeySource = "both"
 		assert.Equal(t, "both", resolveKeySource(testutil.ViewFromYAML(t, "update: {}")))
 
 		cfg := testutil.ViewFromYAML(t, "update:\n  key_source: embedded")
@@ -268,7 +269,7 @@ func TestResolveSigningConfig_Precedence(t *testing.T) {
 	})
 
 	t.Run("external_key_email_default_and_explicit", func(t *testing.T) {
-		verify.DefaultExternalKeyEmail = "fallback@example.com"
+		signingdefaults.DefaultExternalKeyEmail = "fallback@example.com"
 		assert.Equal(t, "fallback@example.com", resolveExternalKeyEmail(testutil.ViewFromYAML(t, "update: {}")))
 
 		cfg := testutil.ViewFromYAML(t, "update:\n  external_key_email: release@phpboyscout.uk")
@@ -276,7 +277,7 @@ func TestResolveSigningConfig_Precedence(t *testing.T) {
 	})
 
 	t.Run("require_external_crosscheck_default_and_explicit", func(t *testing.T) {
-		verify.DefaultRequireExternalCrosscheck = true
+		signingdefaults.DefaultRequireExternalCrosscheck = true
 		assert.True(t, resolveRequireExternalCrosscheck(testutil.ViewFromYAML(t, "update: {}")))
 
 		cfg := testutil.ViewFromYAML(t, "update:\n  require_external_crosscheck: false")
