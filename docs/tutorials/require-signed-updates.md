@@ -51,11 +51,10 @@ It changes only generated files:
 
 - **`internal/trustkeys/`**, a small package that embeds every `.asc` file in
   its `keys/` directory and returns them from `trustkeys.Keys()`.
-- **`pkg/cmd/root/cmd.go`** gains
-  `Signing: props.SigningConfig{EmbeddedKeys: trustkeys.Keys()}`, which hands
-  the keys to the self-updater.
-- **`pkg/cmd/root/signing.go`** holds the enforcement defaults, generated from
-  a new `signing` block in `.gtb/manifest.yaml`:
+- **`pkg/cmd/root/cmd.go`** gains a `Signing: props.SigningConfig{...}`
+  block. It hands the keys to the self-updater with
+  `EmbeddedKeys: trustkeys.Keys()`, and carries the enforcement baseline,
+  generated from a new `signing` block in `.gtb/manifest.yaml`:
 
 ```yaml
 signing:
@@ -64,7 +63,7 @@ signing:
 ```
 
 Change the posture by re-running `gtb enable signing` with different flags,
-never by editing `signing.go`. The next regeneration would overwrite it.
+never by editing the root. The next regeneration would overwrite it.
 
 Signing is off in a new project on purpose: it needs a key and a WKD
 endpoint, so the generator doesn't switch it on uninvited.
@@ -198,8 +197,8 @@ So ship the key before you require the signature, across three releases:
 gtb enable signing --require-signature
 ```
 
-That sets `require_signature: true` in the manifest and regenerates
-`signing.go`, so the change is tracked and reproducible. Skipping the middle
+That sets `require_signature: true` in the manifest and regenerates the
+root with `RequireSignature: props.BoolPtr(true)`, so the change is tracked and reproducible. Skipping the middle
 release, requiring a signature before any release has carried one, is the
 mistake the order exists to prevent.
 

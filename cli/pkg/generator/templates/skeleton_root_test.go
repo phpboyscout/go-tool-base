@@ -137,6 +137,19 @@ func TestSkeletonRoot_ToolOptions(t *testing.T) {
 			},
 		},
 		{
+			name: "signing posture",
+			data: SkeletonRootData{
+				SigningEnabled: true, ModulePath: "example.com/acme/widget",
+				RequireSignature: true, KeySource: "embedded", RequireExternalCrosscheck: true, ExternalKeyEmail: "release@example.org",
+			},
+			want: []string{
+				"RequireSignature:          props.BoolPtr(true)",
+				`KeySource:                 "embedded"`,
+				"RequireExternalCrosscheck: props.BoolPtr(true)",
+				`ExternalKeyEmail:          "release@example.org"`,
+			},
+		},
+		{
 			name: "bootstrap policy",
 			data: SkeletonRootData{AutoInitialise: true, SkipConfigCheck: []string{"version"}, AuxiliaryCommands: []string{"docs", "help"}},
 			want: []string{
@@ -158,6 +171,15 @@ func TestSkeletonRoot_ToolOptions(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("no signing posture without signing", func(t *testing.T) {
+		t.Parallel()
+
+		src := rootSource(t, SkeletonRootData{RequireSignature: true, KeySource: "embedded", ExternalKeyEmail: "release@example.org"})
+		assert.NotContains(t, src, "RequireSignature")
+		assert.NotContains(t, src, "KeySource")
+		assert.NotContains(t, src, "ExternalKeyEmail")
+	})
 }
 
 func TestSkeletonRoot_IgnoredToolOptions(t *testing.T) {

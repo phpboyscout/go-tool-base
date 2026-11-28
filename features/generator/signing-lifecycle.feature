@@ -2,10 +2,10 @@
 Feature: Enable and disable release-signing verification end-to-end
   `gtb enable signing` and `gtb disable signing` flip consumer-side self-update
   signature verification on a generated project. Enabling scaffolds the
-  internal/trustkeys embed package, emits pkg/cmd/root/signing.go, and wires the
-  Signing field into the generated root command; disabling drops that wiring and
-  the generated signing.go but deliberately keeps internal/trustkeys and any
-  author-added *.asc keys. The manifest carries the decision, so it survives
+  internal/trustkeys embed package and wires the Signing field, with the
+  enforcement baseline, into the generated root command; no signing.go is
+  written (spec 0225). Disabling drops that wiring but deliberately keeps
+  internal/trustkeys and any author-added *.asc keys. The manifest carries the decision, so it survives
   `gtb regenerate project`.
 
   The existing feature-toggle feature only asserts that `Signing:` lands in
@@ -19,7 +19,8 @@ Feature: Enable and disable release-signing verification end-to-end
     When I run gtb in the project with "enable signing --email release@acme.test"
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file contains "Signing:"
-    And the generated "pkg/cmd/root/signing.go" file exists
+    And the generated "pkg/cmd/root/cmd.go" file contains "release@acme.test"
+    And the generated "pkg/cmd/root/signing.go" file does not exist
     And the generated "internal/trustkeys/trustkeys.go" file exists
     And the generated "pkg/cmd/root/cmd.go" file sets "AnchorOnlyKeys:" to "trustkeys.AuthorityKeys()"
     And the generated "internal/trustkeys/authority/.gitkeep" file exists
@@ -28,17 +29,16 @@ Feature: Enable and disable release-signing verification end-to-end
     When I run gtb in the project with "regenerate project"
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file contains "Signing:"
-    And the generated "pkg/cmd/root/signing.go" file exists
+    And the generated "pkg/cmd/root/cmd.go" file contains "release@acme.test"
 
-  Scenario: Disabling signing drops the wiring and signing.go but keeps the trust anchors
+  Scenario: Disabling signing drops the wiring but keeps the trust anchors
     Given a freshly generated gtb project
     When I run gtb in the project with "enable signing --email release@acme.test"
     Then the project exit code is 0
-    And the generated "pkg/cmd/root/signing.go" file exists
     When I run gtb in the project with "disable signing"
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file does not contain "Signing:"
-    And the generated "pkg/cmd/root/signing.go" file does not exist
+    And the generated "pkg/cmd/root/cmd.go" file does not contain "release@acme.test"
     And the generated "internal/trustkeys/trustkeys.go" file exists
 
   Scenario: Re-enabling signing restores the wiring with the trust keys intact
@@ -47,11 +47,10 @@ Feature: Enable and disable release-signing verification end-to-end
     Then the project exit code is 0
     When I run gtb in the project with "disable signing"
     Then the project exit code is 0
-    And the generated "pkg/cmd/root/signing.go" file does not exist
     When I run gtb in the project with "enable signing"
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file contains "Signing:"
-    And the generated "pkg/cmd/root/signing.go" file exists
+    And the generated "pkg/cmd/root/cmd.go" file contains "release@acme.test"
 
   Scenario: Naming a signing key wires the release job, and disabling takes it back out
     Given a freshly generated gtb project

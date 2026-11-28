@@ -98,10 +98,8 @@ func TestGenerateSkeleton_SigningEnabled(t *testing.T) {
 	cmdGo, err := os.ReadFile(filepath.Join(path, "pkg", "cmd", "root", "cmd.go"))
 	require.NoError(t, err)
 	assert.Contains(t, string(cmdGo), "Signing: props.SigningConfig{")
-
-	signingGo, err := os.ReadFile(filepath.Join(path, "pkg", "cmd", "root", "signing.go"))
-	require.NoError(t, err)
-	assert.Contains(t, string(signingGo), `verify.DefaultExternalKeyEmail = "release@example.test"`)
+	assert.Contains(t, string(cmdGo), `ExternalKeyEmail:      "release@example.test"`)
+	assert.NoFileExists(t, filepath.Join(path, "pkg", "cmd", "root", "signing.go"))
 }
 
 // TestGenerateSkeleton_SigningDisabled asserts the default (disabled)

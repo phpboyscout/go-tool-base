@@ -150,9 +150,9 @@ Phase 1 defends against accidental corruption and single-asset tampering, but a 
     The verification primitives, `TrustSet`, the `KeyResolver` chain
     (embedded, WKD, composite), `LoadTrustSet` and the minimum-strength
     policy, now live at **`gitlab.com/phpboyscout/go/signing-openpgp/verify`**.
-    The `DefaultRequireSignature` / `DefaultKeySource` /
-    `DefaultExternalKeyEmail` / `DefaultRequireExternalCrosscheck`
-    variables stay on **`gitlab.com/phpboyscout/go/signing/verify`**. go-tool-base's
+    The signing baseline is four fields on `props.Tool.Signing`
+    (`RequireSignature`, `KeySource`, `ExternalKeyEmail`,
+    `RequireExternalCrosscheck`). go-tool-base's
     `SelfUpdater` (still in `pkg/setup`) consumes them, injecting an
     `*slog.Logger` and a hardened `*http.Client`. Where the snippets
     below show these symbols with a `setup.` prefix, read them as
@@ -163,15 +163,15 @@ Phase 1 defends against accidental corruption and single-asset tampering, but a 
 
 > **Status**: the rollout is complete for `gtb` itself. Every release carries a
 > detached `checksums.txt.sig` alongside the manifest, produced by the GoReleaser
-> `signs` block in `.goreleaser.yaml`, and `cli/pkg/cmd/root/signing.go` sets
-> `verify.DefaultRequireSignature = true`, so `gtb update` refuses an unsigned
+> `signs` block in `.goreleaser.yaml`, and `cli/pkg/cmd/root/root.go` sets
+> `RequireSignature: props.BoolPtr(true)`, so `gtb update` refuses an unsigned
 > release rather than warning about one.
 >
 > **For a tool you build on GTB, the default is still off.** The framework ships
-> `verify.DefaultRequireSignature = false` deliberately: a tool that demanded a
+> `RequireSignature` off by default deliberately: a tool that demanded a
 > signature before its users had received an embedded key in a prior release
-> would lock those users out of the very update that fixes it. Flip it in your own
-> `main()` once a signed release is out and a key has shipped ahead of it. The
+> would lock those users out of the very update that fixes it. Turn it on in your
+> root once a signed release is out and a key has shipped ahead of it. The
 > [Phase 2 Signing Prep](../development/phase2-signing-prep.md) checklist has the
 > N+1 / N+2 / N+3 ordering, and the [Signature Verification component](../explanation/components/setup/signature-verification.md)
 > has the verifier API.
@@ -308,22 +308,28 @@ Three ship with GTB:
 
 ```yaml
 update:
-  require_signature: false               # library default; flip on via DefaultRequireSignature
+  require_signature: false               # else props.Tool.Signing.RequireSignature
   key_source: both                       # "embedded" | "external" | "both"
   external_key_email: release@example.com  # drives the WKD URL
   require_external_crosscheck: false     # true → WKD failure aborts update
   signature_asset_name: ""               # override default "checksums.txt.sig"
 ```
 
-Compile-time overrides (tool authors in `main`), set on the
-`gitlab.com/phpboyscout/go/signing/verify` package:
+The tool's own baseline, used when config leaves a key unset, goes on
+`props.Tool.Signing` in the root:
 
 ```go
-verify.DefaultRequireSignature = true
-verify.DefaultKeySource = "both"
-verify.DefaultExternalKeyEmail = "release@example.com"
-verify.DefaultRequireExternalCrosscheck = true
+Signing: props.SigningConfig{
+    EmbeddedKeys:              trustkeys.Keys(),
+    RequireSignature:          props.BoolPtr(true),
+    KeySource:                 "both",
+    ExternalKeyEmail:          "release@example.com",
+    RequireExternalCrosscheck: props.BoolPtr(true),
+},
 ```
+
+A generated project writes these from the manifest's `signing` block, so set
+them with `gtb enable signing` rather than by hand.
 
 ### Publishing a public key
 

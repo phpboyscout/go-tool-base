@@ -253,10 +253,10 @@ cannot downgrade it.
 | `update.policy` | string | *(tool baseline, then `disabled`)* | `disabled` (log only), `prompt` (ask; declining continues), `enabled` (block until updated). |
 | `update.check_interval` | duration | *(tool baseline, then `24h`)* | How often to check. `0` or `0s` checks every run. |
 | `update.require_checksum` | bool | `false` | Require a verified checksum before applying an update. |
-| `update.require_signature` | bool | `false` | Require a valid release signature. |
-| `update.require_external_crosscheck` | bool | `false` | Abort if the external (WKD) key resolver cannot be reached. |
-| `update.key_source` | string | `both` | Where the release public key comes from: `embedded`, `external`, or `both`. |
-| `update.external_key_email` | string | `""` | Email used to derive the WKD URL for the release key. |
+| `update.require_signature` | bool | `false` | Require a valid release signature. Unset, the tool's `props.Tool.Signing.RequireSignature` applies. |
+| `update.require_external_crosscheck` | bool | `false` | Abort if the external (WKD) key resolver cannot be reached. Unset, the tool's `props.Tool.Signing.RequireExternalCrosscheck` applies. |
+| `update.key_source` | string | `both` | Where the release public key comes from: `embedded`, `external`, or `both`. Unset or blank, the tool's `props.Tool.Signing.KeySource` applies. |
+| `update.external_key_email` | string | `""` | Email used to derive the WKD URL for the release key. Unset or blank, the tool's `props.Tool.Signing.ExternalKeyEmail` applies. |
 | `update.checksum_asset_name` | string | `""` | Override the checksum asset filename in the release. |
 | `update.signature_asset_name` | string | `""` | Override the detached-signature asset filename. |
 | `update.rotation.enabled` | bool | `true` | Apply the signed key-rotation manifest a release carries, so a revoked release key stops being trusted. Only matters to a tool with rotation authority keys. Set `false` to pin the trust set to the compiled-in keys; the updater and `doctor` then warn, because a key the maintainers revoke stays trusted. |

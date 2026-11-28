@@ -230,6 +230,7 @@ func fullRootData(t *testing.T) templates.SkeletonRootData {
 		UpdatePolicy:  "prompt", UpdateCheckInterval: "36h", MCPMode: "direct", MCPWithhold: []string{"x"},
 		SigningEnabled: true, ModulePath: "example.com/acme/widget", AutoInitialise: true,
 		SkipConfigCheck: []string{"a"}, AuxiliaryCommands: []string{"b"}, RequireChecksum: true,
+		RequireSignature: true, KeySource: "embedded", RequireExternalCrosscheck: true, ExternalKeyEmail: "release@example.org",
 		Subcommands: []templates.SkeletonSubcommand{{
 			ImportPath: "example.com/acme/widget/pkg/cmd/hello", PkgAlias: "hello", Constructor: "NewCmdHello",
 		}},

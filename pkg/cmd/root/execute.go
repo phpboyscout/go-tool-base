@@ -137,6 +137,15 @@ func execute(rootCmd *setup.Command, props *p.Props, opts executeOptions) {
 		opts.terminate = terminateBySignal
 	}
 
+	if err := refuseOldSigningDefaults(currentOldSigningDefaults()); err != nil {
+		code := props.ErrorHandler.Fatal(context.Background(), err)
+
+		flush()
+		exit(code)
+
+		return
+	}
+
 	ctx, receivedSignal := signalAwareContext(props, opts)
 
 	// Seed a cleanup slot the pre-run's config watcher publishes its stop func

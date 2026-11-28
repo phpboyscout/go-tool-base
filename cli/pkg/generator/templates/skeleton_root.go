@@ -99,7 +99,14 @@ type SkeletonRootData struct {
 	// RequireChecksum wires props.Tool.Signing.RequireChecksum when the author
 	// set it; false leaves the framework default (spec 0197 D4).
 	RequireChecksum bool
-	Subcommands     []SkeletonSubcommand
+	// RequireSignature, KeySource, RequireExternalCrosscheck and
+	// ExternalKeyEmail wire the signing baseline on props.Tool.Signing when
+	// signing is enabled; a zero value leaves the framework default (spec 0225).
+	RequireSignature          bool
+	KeySource                 string
+	RequireExternalCrosscheck bool
+	ExternalKeyEmail          string
+	Subcommands               []SkeletonSubcommand
 	// ExternalCommands are declarative external-module attachments rendered as
 	// additional NewCmdRoot arguments (see the external-command-attachment spec).
 	ExternalCommands []SkeletonExternalCommand
@@ -375,21 +382,43 @@ func signingConfigValue(data SkeletonRootData) (jen.Code, bool) {
 	}
 
 	if data.RequireChecksum {
-		signingDict[jen.Id("RequireChecksum")] = jen.Qual("gitlab.com/phpboyscout/go-tool-base/pkg/props", "BoolPtr").Call(jen.True())
+		signingDict[jen.Id("RequireChecksum")] = boolPtrTrue()
+	}
+
+	if data.SigningEnabled {
+		addSigningPosture(signingDict, data)
 	}
 
 	if len(signingDict) == 0 {
 		return nil, false
 	}
 
-	return jen.Qual("gitlab.com/phpboyscout/go-tool-base/pkg/props", "SigningConfig").Values(signingDict), true
+	return jen.Qual(propsPkg, "SigningConfig").Values(signingDict), true
+}
+
+func boolPtrTrue() *jen.Statement { return jen.Qual(propsPkg, "BoolPtr").Call(jen.True()) }
+
+func addSigningPosture(signingDict jen.Dict, data SkeletonRootData) {
+	if data.RequireSignature {
+		signingDict[jen.Id("RequireSignature")] = boolPtrTrue()
+	}
+
+	if data.KeySource != "" && data.KeySource != props.KeySourceDefault {
+		signingDict[jen.Id("KeySource")] = jen.Lit(data.KeySource)
+	}
+
+	if data.RequireExternalCrosscheck {
+		signingDict[jen.Id("RequireExternalCrosscheck")] = boolPtrTrue()
+	}
+
+	if data.ExternalKeyEmail != "" {
+		signingDict[jen.Id("ExternalKeyEmail")] = jen.Lit(data.ExternalKeyEmail)
+	}
 }
 
 // mcpConfigCode is the props.MCPConfig literal, or false when the tool is
 // compact with nothing withheld, which is the zero value.
 func mcpConfigCode(data SkeletonRootData) (jen.Code, bool) {
-	const propsPkg = "gitlab.com/phpboyscout/go-tool-base/pkg/props"
-
 	fields := jen.Dict{}
 
 	if data.MCPMode == "direct" {

@@ -271,7 +271,7 @@ A WKD-publishing domain can serve either or both URL forms:
 If you're consuming GTB as a framework and adopting this signing
 chain in your own tool, **the only thing you align across the
 framework, the DNS, and the hosting account is the email.** Set
-`verify.DefaultExternalKeyEmail` in your tool's init (or pass it via
+`props.Tool.Signing.ExternalKeyEmail` in your tool's root (or pass it via
 `update.external_key_email` config), mint your key with that email
 on the UID, stand up the WKD endpoint at `openpgpkey.<yourdomain>`,
 publish the key. The framework derives the URL; the verifier knows

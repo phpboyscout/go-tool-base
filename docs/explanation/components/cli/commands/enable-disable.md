@@ -69,9 +69,10 @@ or apply new releases. `enable`/`disable` warns when you turn `update` off.
 
 `gtb enable signing` / `gtb disable signing` toggle consumer-side
 release-signing verification. Unlike the feature toggles, `enable signing` scaffolds
-`internal/trustkeys`, wires `props.Signing`, and emits the enforcement defaults
-from its own flag set; `disable signing` drops the `Signing` field and
-`signing.go` while keeping `internal/trustkeys` and any `*.asc` keys. Run
+`internal/trustkeys` and wires `props.Signing`, writing the enforcement baseline
+from its own flag set into that block; `disable signing` drops the `Signing`
+field while keeping `internal/trustkeys` and any `*.asc` keys. Both remove a
+`pkg/cmd/root/signing.go` an older gtb generated. Run
 `gtb enable signing --help` for the full flag surface, and see
 [signing](../../signing.md).
 

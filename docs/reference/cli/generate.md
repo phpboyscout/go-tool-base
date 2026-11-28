@@ -146,7 +146,7 @@ refused, at generation and at regenerate.
 
 **A durable override is a manifest field, never a deleted file.** Every `DO
 NOT EDIT` file under `cmd/<name>/` (`chat.go`, `forge.go`, `keychain.go`, the
-`chat/assets` bundle) and `pkg/cmd/root/signing.go` is re-emitted from the
+`chat/assets` bundle) is re-emitted from the
 manifest by every command that writes the manifest, so its presence is a fact
 about the manifest and its absence is temporary. To ship no chat provider with
 `ai` on, set `chat.providers: []`; to drop the linked modules, `gtb unset

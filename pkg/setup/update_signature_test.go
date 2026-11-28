@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
-	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go/forge"
 
@@ -64,7 +63,7 @@ func TestEmbeddedKeys_BuildResolverAndVerify(t *testing.T) {
 	s := &SelfUpdater{
 		logger:       logger.NewNoop(),
 		embeddedKeys: [][]byte{testEd25519.armoredPub},
-		keySource:    signingdefaults.DefaultKeySource,
+		keySource:    keySourceDefault,
 	}
 
 	require.NoError(t, s.buildDefaultKeyResolver())
@@ -234,54 +233,48 @@ func TestBuildKeyResolver_CompositeHonoursRequireAll(t *testing.T) {
 	assert.True(t, composite.RequireAll, "RequireExternalCrosscheck must map to RequireAll")
 }
 
+// Config set wins, then the tool's baseline, then the framework default.
 func TestResolveSigningConfig_Precedence(t *testing.T) {
-	// Mutates package-level Default* sentinels, which the production code and
-	// other tests read, so it stays sequential: Go runs every non-parallel
-	// test before it resumes the parallel ones.
-	oldSig, oldSrc, oldEmail, oldCross := signingdefaults.DefaultRequireSignature, signingdefaults.DefaultKeySource, signingdefaults.DefaultExternalKeyEmail, signingdefaults.DefaultRequireExternalCrosscheck
-	t.Cleanup(func() {
-		signingdefaults.DefaultRequireSignature = oldSig
-		signingdefaults.DefaultKeySource = oldSrc
-		signingdefaults.DefaultExternalKeyEmail = oldEmail
-		signingdefaults.DefaultRequireExternalCrosscheck = oldCross
+	t.Parallel()
+
+	unset := testutil.ViewFromYAML(t, "update: {}")
+	on, off := props.BoolPtr(true), props.BoolPtr(false)
+
+	t.Run("require_signature", func(t *testing.T) {
+		t.Parallel()
+
+		assert.False(t, resolveBool(nil, ConfigKeyUpdateRequireSignature, nil))
+		assert.False(t, resolveBool(unset, ConfigKeyUpdateRequireSignature, nil))
+		assert.True(t, resolveBool(unset, ConfigKeyUpdateRequireSignature, on))
+		assert.True(t, resolveBool(nil, ConfigKeyUpdateRequireSignature, on))
+		assert.False(t, resolveBool(testutil.ViewFromYAML(t, "update:\n  require_signature: false"), ConfigKeyUpdateRequireSignature, on))
+		assert.True(t, resolveBool(testutil.ViewFromYAML(t, "update:\n  require_signature: true"), ConfigKeyUpdateRequireSignature, off))
 	})
 
-	t.Run("require_signature_falls_back_to_default", func(t *testing.T) {
-		signingdefaults.DefaultRequireSignature = true
-		assert.True(t, resolveRequireSignature(nil))
+	t.Run("require_external_crosscheck", func(t *testing.T) {
+		t.Parallel()
 
-		signingdefaults.DefaultRequireSignature = false
-		assert.False(t, resolveRequireSignature(testutil.ViewFromYAML(t, "update: {}")))
+		assert.False(t, resolveBool(unset, ConfigKeyUpdateRequireExternalCrosscheck, nil))
+		assert.True(t, resolveBool(unset, ConfigKeyUpdateRequireExternalCrosscheck, on))
+		assert.False(t, resolveBool(testutil.ViewFromYAML(t, "update:\n  require_external_crosscheck: false"), ConfigKeyUpdateRequireExternalCrosscheck, on))
 	})
 
-	t.Run("require_signature_explicit_wins", func(t *testing.T) {
-		signingdefaults.DefaultRequireSignature = false
-		cfg := testutil.ViewFromYAML(t, "update:\n  require_signature: true")
-		assert.True(t, resolveRequireSignature(cfg))
+	t.Run("key_source", func(t *testing.T) {
+		t.Parallel()
+
+		assert.Equal(t, "both", resolveString(nil, ConfigKeyUpdateKeySource, "", keySourceDefault))
+		assert.Equal(t, "both", resolveString(unset, ConfigKeyUpdateKeySource, "  ", keySourceDefault))
+		assert.Equal(t, "external", resolveString(unset, ConfigKeyUpdateKeySource, "external", keySourceDefault))
+		assert.Equal(t, "embedded", resolveString(testutil.ViewFromYAML(t, "update:\n  key_source: embedded"), ConfigKeyUpdateKeySource, "external", keySourceDefault))
+		assert.Equal(t, "external", resolveString(testutil.ViewFromYAML(t, "update:\n  key_source: \"\""), ConfigKeyUpdateKeySource, "external", keySourceDefault))
 	})
 
-	t.Run("key_source_default_and_explicit", func(t *testing.T) {
-		signingdefaults.DefaultKeySource = "both"
-		assert.Equal(t, "both", resolveKeySource(testutil.ViewFromYAML(t, "update: {}")))
+	t.Run("external_key_email", func(t *testing.T) {
+		t.Parallel()
 
-		cfg := testutil.ViewFromYAML(t, "update:\n  key_source: embedded")
-		assert.Equal(t, "embedded", resolveKeySource(cfg))
-	})
-
-	t.Run("external_key_email_default_and_explicit", func(t *testing.T) {
-		signingdefaults.DefaultExternalKeyEmail = "fallback@example.com"
-		assert.Equal(t, "fallback@example.com", resolveExternalKeyEmail(testutil.ViewFromYAML(t, "update: {}")))
-
-		cfg := testutil.ViewFromYAML(t, "update:\n  external_key_email: release@phpboyscout.uk")
-		assert.Equal(t, "release@phpboyscout.uk", resolveExternalKeyEmail(cfg))
-	})
-
-	t.Run("require_external_crosscheck_default_and_explicit", func(t *testing.T) {
-		signingdefaults.DefaultRequireExternalCrosscheck = true
-		assert.True(t, resolveRequireExternalCrosscheck(testutil.ViewFromYAML(t, "update: {}")))
-
-		cfg := testutil.ViewFromYAML(t, "update:\n  require_external_crosscheck: false")
-		assert.False(t, resolveRequireExternalCrosscheck(cfg))
+		assert.Empty(t, resolveString(unset, ConfigKeyUpdateExternalKeyEmail, "", externalKeyEmailDefault))
+		assert.Equal(t, "tool@example.test", resolveString(unset, ConfigKeyUpdateExternalKeyEmail, "tool@example.test", externalKeyEmailDefault))
+		assert.Equal(t, "cfg@example.test", resolveString(testutil.ViewFromYAML(t, "update:\n  external_key_email: cfg@example.test"), ConfigKeyUpdateExternalKeyEmail, "tool@example.test", externalKeyEmailDefault))
 	})
 }
 

@@ -33,15 +33,6 @@ const (
 	DefaultMaxBinaryDownloadSize int64 = 512 << 20
 )
 
-// requireChecksumDefault is the fallback for checksum enforcement when neither
-// config nor environment provides one.
-//
-// A tool wanting fail-closed verification from day one sets
-// props.Tool.Signing.RequireChecksum, rather than mutating a package variable
-// at init. Same reasoning as the size bounds above: process-wide mutable
-// state is not a configuration mechanism.
-const requireChecksumDefault = false
-
 // ErrChecksumAssetNotFound is returned when the target filename is
 // not listed in the checksums manifest. The release may have been
 // created without GoReleaser or with a non-default checksums layout.

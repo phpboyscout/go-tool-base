@@ -35,6 +35,11 @@ const signingRootPath = "pkg/cmd/root/cmd.go"
 var ErrSigningFileProtected = errors.NewSentinel("gtb.generator.signing_file_protected",
 	"a .gtb/ignore rule covers a file the signing posture is written into")
 
+// ErrSigningPostureNotKept is a root a .gtb/ignore rule keeps, which would ship
+// a weaker signing posture than the manifest asks for (spec 0225 D4).
+var ErrSigningPostureNotKept = errors.NewSentinel("gtb.generator.signing_posture_not_kept",
+	"a root a .gtb/ignore rule keeps would ship a weaker signing posture than the manifest asks for")
+
 // signingKeysDir is the author-owned key directory, relative to the
 // project root. The generator writes only its .gitkeep; the author drops
 // minted *.asc files alongside.
@@ -195,10 +200,11 @@ func (g *Generator) writeTrustKeysTestUnlessHeld() error {
 
 // syncSigningFiles brings the signing-owned files into line with the
 // manifest's signing posture. When signing is enabled it writes the
-// internal/trustkeys package, the .gitkeep in each key directory and the
-// generated signing.go; when disabled it removes the generated signing.go but
-// never deletes the internal/trustkeys directory or any author-added
-// *.asc keys (the generator never deletes author content).
+// internal/trustkeys package and the .gitkeep in each key directory. Either
+// way it removes a signing.go an older gtb generated, whose baseline the root
+// now carries (spec 0225 D4). It never deletes the internal/trustkeys
+// directory or any author-added *.asc keys (the generator never deletes
+// author content).
 //
 // It does NOT re-render pkg/cmd/root/cmd.go — that file carries the
 // Signing: field and is the caller's responsibility (full regenerate
@@ -221,18 +227,11 @@ func (g *Generator) syncSigningFiles(m Manifest) error {
 		return err
 	}
 
-	signingFile := templates.SkeletonSigning(templates.SkeletonSigningData{
-		ExternalKeyEmail:          m.Properties.Signing.ExternalKeyEmail,
-		RequireSignature:          m.Properties.Signing.RequireSignature,
-		KeySource:                 m.Properties.Signing.KeySource,
-		RequireExternalCrosscheck: m.Properties.Signing.RequireExternalCrosscheck,
-	})
-
-	return g.writeGeneratedGoFile(signingGoPath, signingFile)
+	return g.removeGeneratedSigningGo()
 }
 
-// removeGeneratedSigningGo deletes the generated pkg/cmd/root/signing.go
-// if present. It deliberately leaves internal/trustkeys and any author
+// removeGeneratedSigningGo deletes the pkg/cmd/root/signing.go an older gtb
+// generated, if present. It deliberately leaves internal/trustkeys and any author
 // *.asc keys in place.
 func (g *Generator) removeGeneratedSigningGo() error {
 	fullPath := filepath.Join(g.config.Path, signingGoPath)
@@ -360,7 +359,9 @@ func (g *Generator) applySigningPosture(ctx context.Context, signing ManifestSig
 // Every route that changes the signing block calls it: enable and disable
 // signing, and commitSetting for gtb set, gtb unset and the wizard.
 func (g *Generator) refuseProtectedSigningFiles(before, after Manifest) error {
-	for _, rel := range signingFilesChanging(before, after) {
+	signingGoExists, _ := afero.Exists(g.props.FS, filepath.Join(g.config.Path, signingGoPath))
+
+	for _, rel := range signingFilesChanging(before, after, signingGoExists) {
 		if g.ignoreRules().State(rel) == StateManaged {
 			continue
 		}
@@ -372,17 +373,17 @@ func (g *Generator) refuseProtectedSigningFiles(before, after Manifest) error {
 	return nil
 }
 
-func signingFilesChanging(before, after Manifest) []string {
+// signingFilesChanging lists the files a change from before to after rewrites,
+// adds or removes. Every route removes a signing.go an older gtb generated, so
+// one that exists always changes.
+func signingFilesChanging(before, after Manifest, signingGoExists bool) []string {
 	var paths []string
 
 	if rootSigningPosture(before) != rootSigningPosture(after) {
 		paths = append(paths, signingRootPath)
 	}
 
-	beforeGo, beforeErr := signingGoContent(before)
-	afterGo, afterErr := signingGoContent(after)
-
-	if beforeErr != nil || afterErr != nil || beforeGo != afterGo {
+	if signingGoExists {
 		paths = append(paths, signingGoPath)
 	}
 
@@ -395,33 +396,40 @@ func signingFilesChanging(before, after Manifest) []string {
 
 // rootSigning is the part of the signing block the root's Tool literal renders.
 type rootSigning struct {
-	keys, checksum bool
+	keys, checksum                      bool
+	requireSignature, requireCrosscheck bool
+	keySource, externalKeyEmail         string
 }
 
 func rootSigningPosture(m Manifest) rootSigning {
-	return rootSigning{
-		keys:     m.Properties.Signing.Enabled && manifestModulePath(m) != "",
-		checksum: m.Properties.Signing.RequireChecksum,
+	sg := m.Properties.Signing
+	posture := rootSigning{
+		keys:     sg.Enabled && manifestModulePath(m) != "",
+		checksum: sg.RequireChecksum,
 	}
+
+	if sg.Enabled {
+		posture.requireSignature = sg.RequireSignature
+		posture.requireCrosscheck = sg.RequireExternalCrosscheck
+		posture.keySource = normalisedKeySource(sg.KeySource)
+		posture.externalKeyEmail = sg.ExternalKeyEmail
+	}
+
+	return posture
 }
 
-// signingGoContent is what regenerate writes to signing.go, empty when signing
-// is off and the file is removed.
-func signingGoContent(m Manifest) (string, error) {
-	if !m.Properties.Signing.Enabled {
-		return "", nil
+// postureOf is what a root's Signing literal renders, read back by value.
+func (l rootSigningLiteral) postureOf() rootSigning {
+	isTrue := func(b *bool) bool { return b != nil && *b }
+
+	return rootSigning{
+		keys:              l.embedsKeys,
+		checksum:          isTrue(l.requireChecksum),
+		requireSignature:  isTrue(l.requireSignature),
+		requireCrosscheck: isTrue(l.requireExternalCrosscheck),
+		keySource:         normalisedKeySource(stringOrEmpty(l.keySource)),
+		externalKeyEmail:  stringOrEmpty(l.externalKeyEmail),
 	}
-
-	var content strings.Builder
-
-	err := templates.SkeletonSigning(templates.SkeletonSigningData{
-		ExternalKeyEmail:          m.Properties.Signing.ExternalKeyEmail,
-		RequireSignature:          m.Properties.Signing.RequireSignature,
-		KeySource:                 m.Properties.Signing.KeySource,
-		RequireExternalCrosscheck: m.Properties.Signing.RequireExternalCrosscheck,
-	}).Render(&content)
-
-	return content.String(), err
 }
 
 // applySigningCI re-renders the file that runs GoReleaser, so the release job
@@ -540,7 +548,7 @@ func (g *Generator) writeSigningKeyDirs(root string) error {
 // root without the signing posture the manifest asks for. Keeping the file is
 // what the rule asked for, so the run warns rather than refuses (W-558).
 func (g *Generator) warnKeptSigningPosture(m Manifest) {
-	if g.ignoreRules().State(signingGoPath) != StateManaged && !g.keptSigningGoMatches(m) {
+	if g.ignoreRules().State(signingGoPath) != StateManaged && !g.keptSigningGoMatches() {
 		g.warnSigningPostureNotShipped(signingGoPath)
 	}
 
@@ -554,28 +562,40 @@ func (g *Generator) warnSigningPostureNotShipped(rel string) {
 		"path", rel, "remedy", "gtb ignore remove "+rel)
 }
 
-func (g *Generator) keptSigningGoMatches(m Manifest) bool {
-	content, err := afero.ReadFile(g.props.FS, filepath.Join(g.config.Path, signingGoPath))
-	if !m.Properties.Signing.Enabled {
-		return err != nil
-	}
+// keptSigningGoMatches reports that no signing.go is left, since no posture
+// is written there any more.
+func (g *Generator) keptSigningGoMatches() bool {
+	exists, _ := afero.Exists(g.props.FS, filepath.Join(g.config.Path, signingGoPath))
 
-	want, renderErr := signingGoContent(m)
-	if renderErr != nil {
-		return true
-	}
-
-	return err == nil && string(content) == want
+	return !exists
 }
 
-// keptRootCarriesSigning reads the two parts of the posture the root's Tool
-// literal carries: the embedded trust keys and a required checksum.
+// keptRootCarriesSigning compares the posture the root's Signing literal
+// renders, by value, with the manifest's.
 func (g *Generator) keptRootCarriesSigning(m Manifest) bool {
 	content, _ := afero.ReadFile(g.props.FS, filepath.Join(g.config.Path, signingRootPath))
-	root := string(content)
 
-	return rootSigningPosture(m) == rootSigning{
-		keys:     strings.Contains(root, "EmbeddedKeys"),
-		checksum: strings.Contains(root, "RequireChecksum"),
+	return rootSigningPosture(m) == readRootSigningLiteral(content).postureOf()
+}
+
+// refuseAKeptRootThatWeakensSigning stops any sync before it writes when a
+// .gtb/ignore rule keeps the root and the root would ship a weaker signing
+// posture than the manifest asks for. A kept file otherwise only warns
+// (W-558); here that would be a release that stops verifying signatures
+// (spec 0225 D4). Signing off is never refused.
+func (g *Generator) refuseAKeptRootThatWeakensSigning(m Manifest) error {
+	if !m.Properties.Signing.Enabled || g.ignoreRules().State(signingRootPath) == StateManaged {
+		return nil
 	}
+
+	content, _ := afero.ReadFile(g.props.FS, filepath.Join(g.config.Path, signingRootPath))
+
+	weaker := readRootSigningLiteral(content).weakerThan(m.Properties.Signing)
+	if len(weaker) == 0 {
+		return nil
+	}
+
+	return errors.WithHintf(errors.Newf("%w: %s lacks %s", ErrSigningPostureNotKept, signingRootPath, strings.Join(weaker, ", ")),
+		"Nothing was changed. Add each to the Signing: literal in %s by hand, or remove the rule with `gtb ignore remove %s`, and run the command again.",
+		signingRootPath, signingRootPath)
 }

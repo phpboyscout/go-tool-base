@@ -937,49 +937,53 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 		"internal/version/version.go":              templates.SkeletonInternalVersion(),
 		"pkg/cmd/root/generate.go":                 skeletonGenerateFile(data.DisabledFeatures),
 		"pkg/cmd/root/cmd.go": templates.SkeletonRoot(templates.SkeletonRootData{
-			Name:                  data.Name,
-			Description:           data.Description,
-			ReleaseProvider:       data.ReleaseProvider,
-			ReleaseBaseURL:        data.ReleaseBaseURL,
-			Host:                  data.Host,
-			Org:                   data.Org,
-			RepoName:              data.RepoName,
-			Private:               data.Private,
-			DisabledFeatures:      data.DisabledFeatures,
-			EnabledFeatures:       data.EnabledFeatures,
-			HelpType:              data.HelpType,
-			SlackChannel:          data.SlackChannel,
-			SlackTeam:             data.SlackTeam,
-			TeamsChannel:          data.TeamsChannel,
-			TeamsTeam:             data.TeamsTeam,
-			TelemetryEndpoint:     data.TelemetryEndpoint,
-			TelemetryOTelEndpoint: data.TelemetryOTelEndpoint,
-			EnvPrefix:             data.EnvPrefix,
-			ConfigLayers:          data.ConfigLayers,
-			ConfigFormat:          data.ConfigFormat,
-			ConfigSources:         data.ConfigSources,
-			ConfigKeyCase:         data.ConfigKeyCase,
-			ConfigDir:             data.ConfigDir,
-			ConfigFileOnly:        data.ConfigFileOnly,
-			UpdatePolicy:          data.UpdatePolicy,
-			UpdateCheckInterval:   data.UpdateCheckInterval,
-			MCPMode:               data.MCPMode,
-			MCPWithhold:           data.MCPWithhold,
-			SigningEnabled:        data.Signing.Enabled,
-			ModulePath:            data.ModulePath,
-			AutoInitialise:        data.Bootstrap.AutoInitialise,
-			SkipConfigCheck:       data.Bootstrap.SkipConfigCheck,
-			AuxiliaryCommands:     data.Bootstrap.AuxiliaryCommands,
-			RequireChecksum:       data.Signing.RequireChecksum,
+			Name:                      data.Name,
+			Description:               data.Description,
+			ReleaseProvider:           data.ReleaseProvider,
+			ReleaseBaseURL:            data.ReleaseBaseURL,
+			Host:                      data.Host,
+			Org:                       data.Org,
+			RepoName:                  data.RepoName,
+			Private:                   data.Private,
+			DisabledFeatures:          data.DisabledFeatures,
+			EnabledFeatures:           data.EnabledFeatures,
+			HelpType:                  data.HelpType,
+			SlackChannel:              data.SlackChannel,
+			SlackTeam:                 data.SlackTeam,
+			TeamsChannel:              data.TeamsChannel,
+			TeamsTeam:                 data.TeamsTeam,
+			TelemetryEndpoint:         data.TelemetryEndpoint,
+			TelemetryOTelEndpoint:     data.TelemetryOTelEndpoint,
+			EnvPrefix:                 data.EnvPrefix,
+			ConfigLayers:              data.ConfigLayers,
+			ConfigFormat:              data.ConfigFormat,
+			ConfigSources:             data.ConfigSources,
+			ConfigKeyCase:             data.ConfigKeyCase,
+			ConfigDir:                 data.ConfigDir,
+			ConfigFileOnly:            data.ConfigFileOnly,
+			UpdatePolicy:              data.UpdatePolicy,
+			UpdateCheckInterval:       data.UpdateCheckInterval,
+			MCPMode:                   data.MCPMode,
+			MCPWithhold:               data.MCPWithhold,
+			SigningEnabled:            data.Signing.Enabled,
+			ModulePath:                data.ModulePath,
+			AutoInitialise:            data.Bootstrap.AutoInitialise,
+			SkipConfigCheck:           data.Bootstrap.SkipConfigCheck,
+			AuxiliaryCommands:         data.Bootstrap.AuxiliaryCommands,
+			RequireChecksum:           data.Signing.RequireChecksum,
+			RequireSignature:          data.Signing.RequireSignature,
+			KeySource:                 data.Signing.KeySource,
+			RequireExternalCrosscheck: data.Signing.RequireExternalCrosscheck,
+			ExternalKeyEmail:          data.Signing.ExternalKeyEmail,
 		}),
 	}
 
 	// Signing is disabled by default. When enabled, scaffold the
-	// internal/trustkeys embed package and the generated signing.go
-	// enforcement defaults alongside the Signing: wiring in cmd.go.
+	// internal/trustkeys embed package beside the Signing: wiring in cmd.go,
+	// which carries the enforcement baseline (spec 0225 D4).
 	// The keys/.gitkeep is written separately as a raw file below.
 	if data.Signing.Enabled {
-		if err := g.addSigningGoFiles(goFiles, destPath, data.Signing); err != nil {
+		if err := g.addSigningGoFiles(goFiles, destPath); err != nil {
 			return err
 		}
 	}
@@ -1022,9 +1026,9 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 	return g.syncChatDefaultsBundle(destPath, data.Name, data.ChatDefault)
 }
 
-// addSigningGoFiles adds the trustkeys package, its test unless the author
-// holds that file, and the generated signing.go.
-func (g *Generator) addSigningGoFiles(goFiles map[string]*jen.File, destPath string, signing ManifestSigning) error {
+// addSigningGoFiles adds the trustkeys package, and its test unless the author
+// holds that file.
+func (g *Generator) addSigningGoFiles(goFiles map[string]*jen.File, destPath string) error {
 	goFiles[signingTrustKeysPath] = templates.SkeletonTrustKeys()
 
 	held, err := g.trustKeysTestHeldByAuthor(destPath)
@@ -1035,13 +1039,6 @@ func (g *Generator) addSigningGoFiles(goFiles map[string]*jen.File, destPath str
 	if !held {
 		goFiles[signingTrustKeysTestPath] = templates.SkeletonTrustKeysTest()
 	}
-
-	goFiles["pkg/cmd/root/signing.go"] = templates.SkeletonSigning(templates.SkeletonSigningData{
-		ExternalKeyEmail:          signing.ExternalKeyEmail,
-		RequireSignature:          signing.RequireSignature,
-		KeySource:                 signing.KeySource,
-		RequireExternalCrosscheck: signing.RequireExternalCrosscheck,
-	})
 
 	return nil
 }

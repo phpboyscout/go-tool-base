@@ -92,7 +92,7 @@ gtb get chat.providers
 
 ## Why not delete the generated file?
 
-Every `DO NOT EDIT` file under `cmd/<name>/` and `pkg/cmd/root/signing.go` is
+Every `DO NOT EDIT` file under `cmd/<name>/` is
 re-emitted from the manifest by every command that writes it, so a deleted file
 comes back. The durable override is the manifest field: `chat.providers: []`
 to ship no provider, `gtb disable keychain` to drop the keychain, `gtb disable

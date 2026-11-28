@@ -111,7 +111,7 @@ type SelfUpdater struct {
 	allowVersionMismatch bool
 
 	// requireChecksum resolved from config (update.require_checksum →
-	// env-prefixed env var via the store's env layer → DefaultRequireChecksum).
+	// env-prefixed env var via the store's env layer → props.Tool.Signing.RequireChecksum → off).
 	// When true, a missing or invalid checksums manifest aborts the update
 	// rather than proceeding with a warning.
 	requireChecksum bool
@@ -121,7 +121,7 @@ type SelfUpdater struct {
 	checksumAssetName string
 
 	// requireSignature resolved from config (update.require_signature →
-	// env-prefixed env var → go/signing/verify.DefaultRequireSignature). When true, a
+	// env-prefixed env var → props.Tool.Signing.RequireSignature → off). When true, a
 	// missing/unverifiable signature over the checksums manifest aborts
 	// the update.
 	requireSignature bool
@@ -482,8 +482,8 @@ func withReleaseChannel(ch ReleaseChannel) UpdaterOption {
 // without Props and so cannot read them itself (#146).
 func WithVerificationFrom(cfg config.Reader) UpdaterOption {
 	return func(s *SelfUpdater) {
-		s.requireChecksum = resolveRequireChecksum(cfg, s.Tool.Signing.RequireChecksum)
-		s.requireSignature = resolveRequireSignature(cfg)
+		s.requireChecksum = resolveBool(cfg, ConfigKeyUpdateRequireChecksum, s.Tool.Signing.RequireChecksum)
+		s.requireSignature = resolveBool(cfg, ConfigKeyUpdateRequireSignature, s.Tool.Signing.RequireSignature)
 	}
 }
 
@@ -496,7 +496,7 @@ func NewOfflineUpdater(tool props.Tool, log logger.Logger, fs afero.Fs, opts ...
 		Fs:              fs,
 		osExecutable:    os.Executable,
 		execLookPath:    exec.LookPath,
-		requireChecksum: resolveRequireChecksum(nil, tool.Signing.RequireChecksum),
+		requireChecksum: resolveBool(nil, ConfigKeyUpdateRequireChecksum, tool.Signing.RequireChecksum),
 	}
 
 	for _, o := range opts {
@@ -537,13 +537,13 @@ func NewUpdater(ctx context.Context, p *props.Props, version string, force bool,
 		osExecutable:              os.Executable,
 		execLookPath:              exec.LookPath,
 		io:                        p.GetIO(),
-		requireChecksum:           resolveRequireChecksum(cfg, p.Tool.Signing.RequireChecksum),
+		requireChecksum:           resolveBool(cfg, ConfigKeyUpdateRequireChecksum, p.Tool.Signing.RequireChecksum),
 		checksumAssetName:         strings.TrimSpace(cfg.GetString(ConfigKeyUpdateChecksumAssetName)),
-		requireSignature:          resolveRequireSignature(cfg),
+		requireSignature:          resolveBool(cfg, ConfigKeyUpdateRequireSignature, p.Tool.Signing.RequireSignature),
 		signatureAssetName:        strings.TrimSpace(cfg.GetString(ConfigKeyUpdateSignatureAssetName)),
-		keySource:                 resolveKeySource(cfg),
-		externalKeyEmail:          resolveExternalKeyEmail(cfg),
-		requireExternalCrosscheck: resolveRequireExternalCrosscheck(cfg),
+		keySource:                 resolveString(cfg, ConfigKeyUpdateKeySource, p.Tool.Signing.KeySource, keySourceDefault),
+		externalKeyEmail:          resolveString(cfg, ConfigKeyUpdateExternalKeyEmail, p.Tool.Signing.ExternalKeyEmail, externalKeyEmailDefault),
+		requireExternalCrosscheck: resolveBool(cfg, ConfigKeyUpdateRequireExternalCrosscheck, p.Tool.Signing.RequireExternalCrosscheck),
 		// Seed the embedded trust anchor from the tool author's
 		// compile-time keys (e.g. an internal trustkeys //go:embed). All
 		// library command call sites (version/update/root) thus pick up
@@ -759,26 +759,6 @@ func (s *SelfUpdater) rotationStoreInUse() trust.RotationStore {
 	s.rotationNotKept = canKeepRotationRecordIn(s.Fs, dir)
 
 	return newRotationStore(s.Fs, dir)
-}
-
-// resolveRequireChecksum applies the precedence: runtime config (which the
-// store's env layer supplies from a prefixed env var too), then the tool
-// author's baseline from props, then the framework default.
-func resolveRequireChecksum(cfg config.Reader, toolDefault *bool) bool {
-	fallback := requireChecksumDefault
-	if toolDefault != nil {
-		fallback = *toolDefault
-	}
-
-	if cfg == nil {
-		return fallback
-	}
-
-	if cfg.IsSet(ConfigKeyUpdateRequireChecksum) {
-		return cfg.GetBool(ConfigKeyUpdateRequireChecksum)
-	}
-
-	return fallback
 }
 
 // requireReleaseToken returns an error if no authentication token is available

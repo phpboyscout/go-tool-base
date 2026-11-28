@@ -47,7 +47,8 @@ func TestRegenerateProject_KeepsAnIgnoredFrameworkFile(t *testing.T) {
 
 // With a file the posture is written into kept by a rule, enable signing used
 // to report success and record require_signature while signing.go stayed an
-// empty init, so updates were never failed closed (#261).
+// empty init, so updates were never failed closed (#261). A signing.go an older
+// gtb generated is removed by every route, so a rule on it refuses too.
 func TestSigningPosture_RefusesAFileARuleKeeps(t *testing.T) {
 	t.Setenv("GTB_NON_INTERACTIVE", "true")
 
@@ -65,6 +66,10 @@ func TestSigningPosture_RefusesAFileARuleKeeps(t *testing.T) {
 			g, fs := unsignedProject(t)
 			if !tc.enable {
 				g, fs = signingProject(t)
+			}
+
+			if tc.path == signingGoPath {
+				writeOldSigningGo(t, fs)
 			}
 
 			require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte(tc.path+"\n"), 0o644))
@@ -167,30 +172,38 @@ func TestSetSetting_RefusesASigningChangeARuleBlocks(t *testing.T) {
 	t.Setenv("GTB_NON_INTERACTIVE", "true")
 
 	for name, tc := range map[string]struct {
-		rule   string
-		change func(*Generator) error
+		rule         string
+		oldSigningGo bool
+		change       func(*Generator) error
 	}{
-		"set require_signature over signing.go": {"pkg/cmd/root/signing.go", func(g *Generator) error {
+		"set require_signature over the root": {"pkg/cmd/root/cmd.go", false, func(g *Generator) error {
 			return g.SetSetting(context.Background(), "signing.require_signature", []string{"true"})
 		}},
-		"set key_source over signing.go": {"pkg/cmd/root/signing.go", func(g *Generator) error {
+		"set key_source over the root": {"pkg/cmd/root/cmd.go", false, func(g *Generator) error {
 			return g.SetSetting(context.Background(), "signing.key_source", []string{"embedded"})
 		}},
-		"set external_key_email over signing.go": {"pkg/cmd/root/signing.go", func(g *Generator) error {
+		"set external_key_email over the root": {"pkg/cmd/root/cmd.go", false, func(g *Generator) error {
 			return g.SetSetting(context.Background(), "signing.external_key_email", []string{"release@test.invalid"})
 		}},
-		"set require_external_crosscheck over signing.go": {"pkg/cmd/root/signing.go", func(g *Generator) error {
+		"set require_external_crosscheck over the root": {"pkg/cmd/root/cmd.go", false, func(g *Generator) error {
 			return g.SetSetting(context.Background(), "signing.require_external_crosscheck", []string{"true"})
 		}},
-		"set require_checksum over the root": {"pkg/cmd/root/cmd.go", func(g *Generator) error {
+		"set require_checksum over the root": {"pkg/cmd/root/cmd.go", false, func(g *Generator) error {
 			return g.SetSetting(context.Background(), "signing.require_checksum", []string{"true"})
 		}},
-		"unset enabled over signing.go": {"pkg/cmd/root/signing.go", func(g *Generator) error {
+		"unset enabled over the root": {"pkg/cmd/root/cmd.go", false, func(g *Generator) error {
 			return g.UnsetSetting(context.Background(), "signing.enabled")
+		}},
+		"set require_signature over an old signing.go": {"pkg/cmd/root/signing.go", true, func(g *Generator) error {
+			return g.SetSetting(context.Background(), "signing.require_signature", []string{"true"})
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, fs := signingProject(t)
+			if tc.oldSigningGo {
+				writeOldSigningGo(t, fs)
+			}
+
 			require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte(tc.rule+"\n"), 0o644))
 
 			before := snapshotTree(t, fs)
@@ -254,32 +267,32 @@ func TestRegenerateProject_WarnsAnIgnoredMissingLinkKeepsItsFeatureOff(t *testin
 		"got: %v", buf.Messages())
 }
 
-// A rule that keeps signing.go or the root is kept, but the manifest's signing
-// settings then do not ship, and the run says so (W-558).
+// A rule that keeps an old signing.go or the root is kept, but a kept file
+// that no longer matches the manifest is reported (W-558). A root that would
+// weaken signing is refused instead, in signing_kept_root_test.go.
 func TestRegenerateProject_WarnsAKeptFileLacksTheSigningPosture(t *testing.T) {
 	t.Setenv("GTB_NON_INTERACTIVE", "true")
 
 	for name, tc := range map[string]struct {
-		rule    string
-		change  func(*ManifestSigning)
-		warns   bool
-		deleted bool
+		rule         string
+		oldSigningGo bool
+		change       func(*ManifestSigning)
+		warns        bool
 	}{
-		"signing.go without require_signature": {"pkg/cmd/root/signing.go", func(s *ManifestSigning) { s.RequireSignature = true }, true, false},
-		"signing.go kept after signing is off": {"pkg/cmd/root/signing.go", func(s *ManifestSigning) { s.Enabled = false }, true, false},
-		"the root without require_checksum":    {"pkg/cmd/root/cmd.go", func(s *ManifestSigning) { s.RequireChecksum = true }, true, false},
-		"the root still carrying the keys":     {"pkg/cmd/root/cmd.go", func(s *ManifestSigning) { s.Enabled = false }, true, false},
-		"signing.go already matching":          {"pkg/cmd/root/signing.go", func(*ManifestSigning) {}, false, false},
-		"signing.go kept away":                 {"pkg/cmd/root/signing.go", func(*ManifestSigning) {}, true, true},
-		"the root already matching":            {"pkg/cmd/root/cmd.go", func(*ManifestSigning) {}, false, false},
+		"an old signing.go kept":              {"pkg/cmd/root/signing.go", true, func(*ManifestSigning) {}, true},
+		"an old signing.go kept, signing off": {"pkg/cmd/root/signing.go", true, func(s *ManifestSigning) { s.Enabled = false }, true},
+		"signing.go kept away":                {"pkg/cmd/root/signing.go", false, func(*ManifestSigning) {}, false},
+		"the root without require_checksum":   {"pkg/cmd/root/cmd.go", false, func(s *ManifestSigning) { s.RequireChecksum = true }, true},
+		"the root still carrying the keys":    {"pkg/cmd/root/cmd.go", false, func(s *ManifestSigning) { s.Enabled = false }, true},
+		"the root already matching":           {"pkg/cmd/root/cmd.go", false, func(*ManifestSigning) {}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, fs := signingProject(t)
-			require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte(tc.rule+"\n"), 0o644))
-
-			if tc.deleted {
-				require.NoError(t, fs.Remove("/work/"+tc.rule))
+			if tc.oldSigningGo {
+				writeOldSigningGo(t, fs)
 			}
+
+			require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte(tc.rule+"\n"), 0o644))
 
 			m, err := g.loadManifest()
 			require.NoError(t, err)
@@ -298,6 +311,20 @@ func TestRegenerateProject_WarnsAKeptFileLacksTheSigningPosture(t *testing.T) {
 			assert.Equal(t, tc.warns, warned, "got: %v", buf.Messages())
 		})
 	}
+}
+
+// writeOldSigningGo stands in for the signing.go a gtb before spec 0225 wrote.
+func writeOldSigningGo(t *testing.T, fs afero.Fs) {
+	t.Helper()
+
+	require.NoError(t, afero.WriteFile(fs, "/work/"+signingGoPath, []byte(`package root
+
+import "gitlab.com/phpboyscout/go/signing/verify"
+
+func init() {
+	verify.DefaultRequireSignature = true
+}
+`), 0o644))
 }
 
 // unsignedProject is a regenerated project with a module path and signing off,

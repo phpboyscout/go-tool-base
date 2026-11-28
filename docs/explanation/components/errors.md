@@ -35,6 +35,7 @@ if errors.Is(err, root.ErrNoConfigFile) {
 |-------|---------|-----------------|
 | `ErrNoConfigFile` | no config file found | Gates auto-initialise. The root pre-run heals it by running a non-interactive `init` when `Tool.Bootstrap.AutoInitialise` is set; otherwise it surfaces for a run at a terminal so the tool can prompt the user to run `init` or pass `--config`, and an unattended run starts on the defaults instead. This is GTB's own sentinel: config v0.4.0's Store treats a missing optional file as an empty layer, not an error, so the framework owns the "no config at all" distinction (it replaces config v0.2.0's `ErrNoFilesFound`). |
 | `ErrUpdateComplete` | update complete: restart required | Returned by the `update` command after a successful self-update. The root command's `Execute` detects this and exits with code 0, prompting the user to restart the tool. |
+| `ErrOldSigningDefault` | a go/signing/verify Default variable is set, which gtb no longer reads | Returned by `Execute` and the root pre-run, before any command runs, when a tool still sets one of the `Default*` variables on `go/signing/verify`. The message names each variable and the `props.Tool.Signing` field that replaces it. A build mistake, fixed by moving the value onto the field (spec 0225 D3). |
 
 ---
 

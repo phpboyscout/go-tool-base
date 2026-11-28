@@ -140,9 +140,8 @@ const ReleaseSourceStatic = "static"
 
 // SigningConfig holds tool-author configuration for self-update
 // signature verification (Phase 2 of the remote-update-checksum spec).
-// The zero value is safe: with no embedded keys and no external key
-// email configured, signature verification is governed entirely by
-// setup.DefaultRequireSignature (default false) and stays dormant.
+// The zero value is safe: with no embedded keys, no external key email and
+// RequireSignature unset, signature verification stays dormant.
 type SigningConfig struct {
 	// EmbeddedKeys are ASCII-armored public keys baked into the binary,
 	// typically via //go:embed in an internal trustkeys package. They are
@@ -175,7 +174,30 @@ type SigningConfig struct {
 	// process-wide mutable state is not a configuration mechanism. Runtime
 	// config (`update.require_checksum`) still overrides it.
 	RequireChecksum *bool `json:"-" yaml:"-"`
+
+	// RequireSignature is the baseline for update.require_signature: an update
+	// with no valid signature fails. Nil leaves the framework default, off, so a
+	// tool turns it on once a signed release has shipped (spec 0225).
+	RequireSignature *bool `json:"-" yaml:"-"`
+
+	// KeySource is the baseline for update.key_source: "embedded", "external"
+	// or "both". Empty leaves KeySourceDefault.
+	KeySource string `json:"-" yaml:"-"`
+
+	// RequireExternalCrosscheck is the baseline for
+	// update.require_external_crosscheck: an update fails when the WKD copy of
+	// the release key cannot be fetched. Nil leaves the framework default, off.
+	RequireExternalCrosscheck *bool `json:"-" yaml:"-"`
+
+	// ExternalKeyEmail is the baseline for update.external_key_email, the WKD
+	// identity whose published key is cross-checked against the embedded one.
+	// Empty means no external leg.
+	ExternalKeyEmail string `json:"-" yaml:"-"`
 }
+
+// KeySourceDefault is the update.key_source a tool gets when neither config nor
+// SigningConfig.KeySource names one.
+const KeySourceDefault = "both"
 
 // BoolPtr returns a pointer to v, for the tri-state baselines on Tool
 // (RequireChecksum) that distinguish unset from explicitly false. A generated

@@ -280,9 +280,10 @@ overwriting it. See [How-to: secure releases](secure-releases.md#customised-gore
 The signing posture itself is different, because it lives in the files these
 commands write. A change to the signing settings stops before writing
 anything, and names the file, when it would rewrite a file a rule covers:
-`pkg/cmd/root/cmd.go`, which carries the trust keys and a required checksum,
-`pkg/cmd/root/signing.go`, which carries the rest, or, when signing is turned
-on, the trust keys file `internal/trustkeys/trustkeys.go`. That holds for
+`pkg/cmd/root/cmd.go`, whose `Signing:` block carries the trust keys and the
+enforcement baseline, a `pkg/cmd/root/signing.go` an older gtb generated, which
+every route now removes, or, when signing is turned on, the trust keys file
+`internal/trustkeys/trustkeys.go`. That holds for
 `gtb enable signing` and `gtb disable signing`, for `gtb set` and `gtb unset`
 on a `signing.*` key, and for `gtb wizard`. Carrying on would record a posture
 the built tool does not have. Remove the rule and run the command again.
@@ -298,14 +299,27 @@ keeps the rotation overlap and a `both` key source it does not ask about, so
 revisiting to change something else leaves the signing files as they are.
 
 `gtb regenerate project` keeps those files when a rule covers them, because
-that is what the rule asks for. When a kept `signing.go`, or a kept root, does
-not carry the signing settings the manifest records, the run warns and names
-the file, since the built tool does not have them. A kept `signing.go` is
-compared with what the manifest's settings render, byte for byte, so a
-comment-only edit also warns:
+that is what the rule asks for. A kept root that would ship a weaker signing
+posture than the manifest records is the exception: with signing on, any
+command that writes the project refuses before writing anything. Weaker means
+a required signature or cross-check the root's `Signing:` block leaves off, or
+a key source or external key email that differs. The root is read as Go, so
+`props.BoolPtr(false)`, or the field named only in a comment, counts as off.
+The error names each field and the value to set by hand:
 
 ```text
-WARN a .gtb/ignore rule keeps this file without the manifest's signing settings, so the built tool does not have them path=pkg/cmd/root/signing.go remedy="gtb ignore remove pkg/cmd/root/signing.go"
+a root a .gtb/ignore rule keeps would ship a weaker signing posture than the manifest asks for: pkg/cmd/root/cmd.go lacks RequireSignature: props.BoolPtr(true)
+```
+
+Add the fields to the kept root, or remove the rule, and run the command
+again. Disabling signing is never refused this way.
+
+Any other difference, such as a kept root that still carries the trust keys
+after signing is turned off, or lacks a required checksum, or a kept old
+`signing.go`, warns and names the file instead:
+
+```text
+WARN a .gtb/ignore rule keeps this file without the manifest's signing settings, so the built tool does not have them path=pkg/cmd/root/cmd.go remedy="gtb ignore remove pkg/cmd/root/cmd.go"
 ```
 
 A link file such as `cmd/<name>/mcp.go` or `keychain.go` is the switch for its

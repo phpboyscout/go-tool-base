@@ -208,11 +208,19 @@ func TestNewCmdEnableSigning_Writes(t *testing.T) {
 		assert.Contains(t, manifest, want)
 	}
 
-	assert.Contains(t, readFile(t, fs, "/work/pkg/cmd/root/cmd.go"), "Signing:")
+	root := readFile(t, fs, "/work/pkg/cmd/root/cmd.go")
+	for _, want := range []string{
+		"RequireSignature:          props.BoolPtr(true)",
+		`KeySource:                 "external"`,
+		"RequireExternalCrosscheck: props.BoolPtr(true)",
+		`ExternalKeyEmail:          "release@acme.test"`,
+	} {
+		assert.Contains(t, root, want)
+	}
 
 	exists, err := afero.Exists(fs, "/work/pkg/cmd/root/signing.go")
 	require.NoError(t, err)
-	assert.True(t, exists, "signing.go is emitted")
+	assert.False(t, exists, "the root carries the posture, not signing.go")
 }
 
 func TestNewCmdEnableSigning_RerunKeepsUnprovidedFields(t *testing.T) {

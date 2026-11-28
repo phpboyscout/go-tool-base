@@ -21,7 +21,6 @@ import (
 	minisign "gitlab.com/phpboyscout/go/signing-minisign"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
-	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -144,7 +143,7 @@ func (f rotationFixture) unresolvedUpdater(p forge.Provider, enabled bool) *Self
 		Fs:                    afero.NewMemMapFs(),
 		releaseClient:         p,
 		requireSignature:      true,
-		keySource:             signingdefaults.DefaultKeySource,
+		keySource:             keySourceDefault,
 		embeddedKeys:          [][]byte{f.compromised.armoredPub},
 		rotationAuthorityKeys: []string{f.authority.public},
 		rotationEnabled:       enabled,
@@ -497,7 +496,7 @@ func TestVerifyManifestSignature_AStoredRecordThatFailsIsAlwaysFatal(t *testing.
 				logger:                logger.NewNoop(),
 				Fs:                    afero.NewMemMapFs(),
 				releaseClient:         provider,
-				keySource:             signingdefaults.DefaultKeySource,
+				keySource:             keySourceDefault,
 				embeddedKeys:          [][]byte{f.compromised.armoredPub},
 				rotationAuthorityKeys: []string{f.authority.public},
 				rotationEnabled:       true,

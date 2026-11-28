@@ -20,7 +20,6 @@ import (
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
-	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/binversion/binversiontest"
 	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
@@ -411,7 +410,7 @@ func signedStaticUpdater(t *testing.T, store *staticStore) (*SelfUpdater, string
 	s.requireChecksum = true
 	s.requireSignature = true
 	s.embeddedKeys = [][]byte{testEd25519.armoredPub}
-	s.keySource = signingdefaults.DefaultKeySource
+	s.keySource = keySourceDefault
 	require.NoError(t, s.buildDefaultKeyResolver())
 
 	return s, currentBin
@@ -589,7 +588,7 @@ func rotatingStaticUpdater(t *testing.T, store *staticStore, f rotationFixture) 
 	s.requireChecksum = true
 	s.requireSignature = true
 	s.embeddedKeys = [][]byte{f.compromised.armoredPub}
-	s.keySource = signingdefaults.DefaultKeySource
+	s.keySource = keySourceDefault
 	s.rotationAuthorityKeys = []string{f.authority.public}
 	s.rotationEnabled = true
 	s.rotationStore = trust.NewMemoryRotationStore()

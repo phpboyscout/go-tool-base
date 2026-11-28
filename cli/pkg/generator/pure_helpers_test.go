@@ -1253,22 +1253,28 @@ func TestEnableThenDisableSigning_MemFS(t *testing.T) {
 		KeySource:        "both",
 	}))
 
-	for _, p := range []string{signingGoFull, trustkeysFull, "/work/" + signingTrustKeysTestPath, "/work/internal/trustkeys/keys/.gitkeep"} {
+	for _, p := range []string{trustkeysFull, "/work/" + signingTrustKeysTestPath, "/work/internal/trustkeys/keys/.gitkeep"} {
 		ex, _ := afero.Exists(fs, p)
 		assert.True(t, ex, "expected %s after enable", p)
 	}
+
+	exists, _ = afero.Exists(fs, signingGoFull)
+	assert.False(t, exists, "the root carries the posture, not signing.go")
+
+	root, err := afero.ReadFile(fs, "/work/"+signingRootPath)
+	require.NoError(t, err)
+	assert.Contains(t, string(root), `ExternalKeyEmail:      "release@example.test"`)
+	assert.NotContains(t, string(root), "KeySource", "the framework default is left out")
 
 	m, err := DecodeManifestFile(fs, ManifestPathFor("/work"))
 	require.NoError(t, err)
 	assert.True(t, m.Properties.Signing.Enabled)
 	assert.Equal(t, "release@example.test", m.Properties.Signing.ExternalKeyEmail)
 
-	// Disable: signing.go removed; trustkeys + keys preserved (never deleted).
+	// Disable: trustkeys + keys preserved (never deleted).
 	require.NoError(t, g.DisableSigning(context.Background()))
 
-	ex, _ := afero.Exists(fs, signingGoFull)
-	assert.False(t, ex, "signing.go should be removed after disable")
-	ex, _ = afero.Exists(fs, trustkeysFull)
+	ex, _ := afero.Exists(fs, trustkeysFull)
 	assert.True(t, ex, "trustkeys.go must be preserved after disable")
 
 	m, err = DecodeManifestFile(fs, ManifestPathFor("/work"))

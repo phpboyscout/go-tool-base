@@ -13,6 +13,10 @@ package generator
 // reads them and a later hash persistence that re-reads the manifest from
 // disk keeps them.
 func (g *Generator) syncDerivedFromManifest(m *Manifest) error {
+	if err := g.refuseAKeptRootThatWeakensSigning(*m); err != nil {
+		return err
+	}
+
 	if err := g.syncDerivedManifestFields(m); err != nil {
 		return err
 	}

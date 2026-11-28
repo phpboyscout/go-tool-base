@@ -45,12 +45,6 @@ var otelAuth string
 
 func init() {
 	otelAuth = otelAuthFrom(os.Getenv("OTEL_API_KEY"), otelAuth)
-
-	// gtb-specific signing defaults (DefaultRequireChecksum,
-	// DefaultRequireSignature, DefaultExternalKeyEmail) live in the
-	// sibling signing.go file. Kept out of root.go because the
-	// scaffolding generator templates from root.go and shouldn't ship
-	// our signing posture into downstream tools.
 }
 
 // otelAuthFrom prefers a raw OTEL_API_KEY token, encoded with the instance ID,
@@ -68,9 +62,6 @@ func otelAuthFrom(raw, compiled string) string {
 // unnamed tool, an undeclared feature enabled) and main exits 2 on it.
 func NewCmdRoot(v ver.Info) (*setup.Command, *props.Props, error) {
 	l := logger.NewCharm(os.Stderr, logger.WithTimestamp(true))
-
-	// Addressable so SigningConfig can distinguish "unset" from "false".
-	requireChecksum := true
 
 	tool := props.Tool{
 		Name:        "gtb",
@@ -118,7 +109,17 @@ func NewCmdRoot(v ver.Info) (*setup.Command, *props.Props, error) {
 			// broken pipeline aborts the update with an actionable
 			// error rather than quietly installing an unverified
 			// binary. Runtime `update.require_checksum` still wins.
-			RequireChecksum: &requireChecksum,
+			RequireChecksum: props.BoolPtr(true),
+
+			// Every release since v0.12.2 is signed, so gtb fails closed on
+			// an update with no valid signature. Runtime
+			// `update.require_signature` still wins.
+			RequireSignature: props.BoolPtr(true),
+
+			// Cross-checks the embedded key against the copy WKD serves.
+			// Without it the default key source "both" has no external leg
+			// and verification is embedded-only.
+			ExternalKeyEmail: "release-v2@phpboyscout.uk",
 		},
 	}
 

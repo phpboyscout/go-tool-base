@@ -74,10 +74,10 @@ func renderProvenanceFile(m *Manifest) (string, bool) {
 // applyProvenanceFile recovers the signing, template, and module_published
 // properties from the provenance file into a from-scratch manifest. A missing
 // file means the project recorded no such provenance.
-func (g *Generator) applyProvenanceFile(props *ManifestProperties) {
+func (g *Generator) applyProvenanceFile(props *ManifestProperties) (recordsSigning bool) {
 	data, err := afero.ReadFile(g.props.FS, provenancePath(g.config.Path))
 	if err != nil {
-		return
+		return false
 	}
 
 	for _, line := range strings.Split(string(data), "\n") {
@@ -86,6 +86,7 @@ func (g *Generator) applyProvenanceFile(props *ManifestProperties) {
 		switch {
 		case strings.HasPrefix(line, "// gtb:signing "):
 			props.Signing = signingFromKV(decodeKV(strings.TrimPrefix(line, "// gtb:signing ")))
+			recordsSigning = true
 		case strings.HasPrefix(line, "// gtb:template "):
 			props.Templates = append(props.Templates, templateFromKV(decodeKV(strings.TrimPrefix(line, "// gtb:template "))))
 		case strings.HasPrefix(line, "// gtb:module "):
@@ -99,6 +100,8 @@ func (g *Generator) applyProvenanceFile(props *ManifestProperties) {
 				externalFromKV(decodeKV(strings.TrimPrefix(line, "// gtb:external "))))
 		}
 	}
+
+	return recordsSigning
 }
 
 // writeProvenanceFile emits the provenance file for the project at projectPath

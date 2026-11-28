@@ -87,20 +87,8 @@ func extractMCPLiteral(value dst.Expr, mcp *ManifestMCP) {
 // literal carries. EmbeddedKeys and AnchorOnlyKeys are calls into the trust-keys
 // package, not settings, and are skipped.
 func extractSigningLiteral(value dst.Expr, sg *ManifestSigning) {
-	comp, ok := value.(*dst.CompositeLit)
-	if !ok {
-		return
-	}
-
-	for _, elt := range comp.Elts {
-		kv, ok := elt.(*dst.KeyValueExpr)
-		if !ok {
-			continue
-		}
-
-		if key, ok := kv.Key.(*dst.Ident); ok && key.Name == "RequireChecksum" {
-			sg.RequireChecksum = boolPtrCallValue(kv.Value)
-		}
+	if comp, ok := value.(*dst.CompositeLit); ok {
+		signingLiteralFrom(comp).applyTo(sg)
 	}
 }
 

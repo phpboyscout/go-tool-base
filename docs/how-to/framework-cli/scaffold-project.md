@@ -73,8 +73,9 @@ mytool/
 ```
 
 The `keychain` feature adds `cmd/mytool/keychain.go`, a blank import of the
-framework's keychain link; `--signing` adds `internal/trustkeys/` and
-`pkg/cmd/root/signing.go`.
+framework's keychain link; `--signing` adds `internal/trustkeys/` and a
+`Signing:` block in the root, which carries the trust keys and the enforcement
+baseline.
 
 ### The Generated Root Command
 

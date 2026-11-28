@@ -9,9 +9,10 @@ import (
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
-	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go/forge"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 // signatureDefaultAssetName is the filename GoReleaser produces for the
@@ -60,65 +61,35 @@ func (s *SelfUpdater) SignatureAssetName() string {
 	return signatureDefaultAssetName
 }
 
-// resolveRequireSignature mirrors [resolveRequireChecksum]: explicit
-// config (which Viper AutomaticEnv also pulls from a prefixed env var)
-// first, otherwise the compile-time [signingdefaults.DefaultRequireSignature].
-func resolveRequireSignature(cfg config.Reader) bool {
-	if cfg == nil {
-		return signingdefaults.DefaultRequireSignature
+const (
+	keySourceDefault        = props.KeySourceDefault
+	externalKeyEmailDefault = ""
+)
+
+// resolveBool returns key from cfg when it is set, then the tool's baseline.
+// Every signing requirement is off by default, so neither set is false.
+func resolveBool(cfg config.Reader, key string, toolDefault *bool) bool {
+	if cfg != nil && cfg.IsSet(key) {
+		return cfg.GetBool(key)
 	}
 
-	if cfg.IsSet(ConfigKeyUpdateRequireSignature) {
-		return cfg.GetBool(ConfigKeyUpdateRequireSignature)
-	}
-
-	return signingdefaults.DefaultRequireSignature
+	return toolDefault != nil && *toolDefault
 }
 
-// resolveRequireExternalCrosscheck applies the same precedence for the
-// WKD cross-check enforcement flag.
-func resolveRequireExternalCrosscheck(cfg config.Reader) bool {
-	if cfg == nil {
-		return signingdefaults.DefaultRequireExternalCrosscheck
-	}
-
-	if cfg.IsSet(ConfigKeyUpdateRequireExternalCrosscheck) {
-		return cfg.GetBool(ConfigKeyUpdateRequireExternalCrosscheck)
-	}
-
-	return signingdefaults.DefaultRequireExternalCrosscheck
-}
-
-// resolveKeySource resolves update.key_source, defaulting to
-// [signingdefaults.DefaultKeySource].
-func resolveKeySource(cfg config.Reader) string {
-	if cfg == nil {
-		return signingdefaults.DefaultKeySource
-	}
-
-	if cfg.IsSet(ConfigKeyUpdateKeySource) {
-		if v := strings.TrimSpace(cfg.GetString(ConfigKeyUpdateKeySource)); v != "" {
+// resolveString returns key from cfg when it is set, then the tool's baseline,
+// then the framework default. Blank counts as unset.
+func resolveString(cfg config.Reader, key, toolDefault, frameworkDefault string) string {
+	if cfg != nil && cfg.IsSet(key) {
+		if v := strings.TrimSpace(cfg.GetString(key)); v != "" {
 			return v
 		}
 	}
 
-	return signingdefaults.DefaultKeySource
-}
-
-// resolveExternalKeyEmail resolves update.external_key_email, defaulting
-// to [signingdefaults.DefaultExternalKeyEmail].
-func resolveExternalKeyEmail(cfg config.Reader) string {
-	if cfg == nil {
-		return signingdefaults.DefaultExternalKeyEmail
+	if v := strings.TrimSpace(toolDefault); v != "" {
+		return v
 	}
 
-	if cfg.IsSet(ConfigKeyUpdateExternalKeyEmail) {
-		if v := strings.TrimSpace(cfg.GetString(ConfigKeyUpdateExternalKeyEmail)); v != "" {
-			return v
-		}
-	}
-
-	return signingdefaults.DefaultExternalKeyEmail
+	return frameworkDefault
 }
 
 // verifyManifestSignature resolves the trust set, fetches the detached

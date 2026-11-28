@@ -19,7 +19,7 @@ Phase 2 closes that gap: the release pipeline signs `checksums.txt` with an Open
     - **v0.13.0** (2026-06-09): `verify.DefaultRequireSignature = true`. Every update now refuses to install an unsigned release.
     - **v0.13.1** (2026-06-10): wired `verify.DefaultExternalKeyEmail = "release@phpboyscout.uk"` so the resolver chain becomes `CompositeResolver{Embedded, WKD}` by default. Before this, the verifier silently degraded to embedded-only: see [Interpreting verifier log output](#interpreting-verifier-log-output) below.
 
-    Downstream tools using `pkg/setup` get the same wiring out of the box by setting `verify.DefaultExternalKeyEmail` in their own `main()` (or by passing `update.external_key_email` via config). The [phase2-signing-prep doc](../../../development/phase2-signing-prep.md) and the [remote-update-checksum-verification spec](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0056-remote-update-checksum-verification) cover the rollout history end-to-end.
+    Downstream tools using `pkg/setup` get the same wiring out of the box by setting `props.Tool.Signing.ExternalKeyEmail` in their root (or by passing `update.external_key_email` via config). Until spec 0225 these baselines were `Default*` variables on `go/signing/verify`; gtb now refuses a tool that still sets one. The [phase2-signing-prep doc](../../../development/phase2-signing-prep.md) and the [remote-update-checksum-verification spec](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0056-remote-update-checksum-verification) cover the rollout history end-to-end.
 
 The verifier itself, `TrustSet`, the `KeyResolver` chain (embedded, WKD,
 composite), `BuildKeyResolver`, the minimum-strength policy, the sentinel
@@ -125,7 +125,7 @@ The `openpgpkey.` subdomain prefix is **not configurable**. It is part of the WK
 
 Before deriving any URL, `WKDURLs` validates the email domain with the same hostname rules the publish side (`signing/openpgpkey.WriteWKDTree`) applies: the domain must be a plain DNS hostname (letters, digits, hyphens, dot separators) with no path separator, no `..`, and no leading/trailing dot. A domain that fails this check is rejected with an error rather than spliced into an `https://<domain>/…` URL, so an operator-supplied email cannot reshape the request target or escape the WKD path.
 
-In practice: **the only thing a tool author aligns across the framework, the DNS, and the hosting account is the release email.** Setting `verify.DefaultExternalKeyEmail` (or `update.external_key_email` via config) is sufficient: the verifier derives the URLs, the operator stands up the matching `openpgpkey.<domain>` endpoint, the keys flow.
+In practice: **the only thing a tool author aligns across the framework, the DNS, and the hosting account is the release email.** Setting `props.Tool.Signing.ExternalKeyEmail` (or `update.external_key_email` via config) is sufficient: the verifier derives the URLs, the operator stands up the matching `openpgpkey.<domain>` endpoint, the keys flow.
 
 [wkd-draft]: https://datatracker.ietf.org/doc/draft-koch-openpgp-webkey-service/
 
@@ -235,16 +235,23 @@ Match on these with `errors.Is`; the underlying cause is wrapped for diagnostics
 
 ## Tunable Bounds & Defaults
 
-All are package variables a downstream tool author can override in `main()`. The two size caps live on `gitlab.com/phpboyscout/go/signing-openpgp/verify`, and the four `Default*` variables on `gitlab.com/phpboyscout/go/signing/verify`. Setting a size cap on `go/signing/verify` has no effect, because from go/signing v0.16.0 those are copies:
+The two size caps are package variables on `gitlab.com/phpboyscout/go/signing-openpgp/verify`, which a tool author can override in `main()`. Setting one on `go/signing/verify` has no effect, because from go/signing v0.16.0 those are copies:
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `MaxSignatureSize` | 8 KiB | Cap on a detached-signature download (real signatures are < 1 KiB). |
 | `MaxWKDResponseSize` | 64 KiB | Cap on a WKD key fetch (room for multiple keys per identity). |
-| `DefaultRequireSignature` | `false` | Compile-time default for signature enforcement. Set `true` once a signed release exists and clients have received an embedded key in a prior release. |
-| `DefaultKeySource` | `"both"` | `embedded` \| `external` \| `both`. |
-| `DefaultRequireExternalCrosscheck` | `false` | When `true`, a WKD fetch failure aborts the update rather than silently falling back to embedded-only. |
-| `DefaultExternalKeyEmail` | `""` | Email used to derive the WKD URL; set to the tool's release email. |
+
+The signing baseline is four fields on `props.Tool.Signing`, set in the tool's root beside `RequireChecksum`. Each is the value an update uses when config does not set its `update.*` key. A generated project writes them from the manifest's `signing` block.
+
+| Field | Framework default | Purpose |
+|-------|-------------------|---------|
+| `RequireSignature` (`*bool`) | `false` | Signature enforcement. Set `props.BoolPtr(true)` once a signed release exists and clients have received an embedded key in a prior release. |
+| `KeySource` (`string`) | `"both"` | `embedded` \| `external` \| `both`. |
+| `RequireExternalCrosscheck` (`*bool`) | `false` | When `true`, a WKD fetch failure aborts the update rather than silently falling back to embedded-only. |
+| `ExternalKeyEmail` (`string`) | `""` | Email used to derive the WKD URL; set to the tool's release email. |
+
+The `Default*` variables on `gitlab.com/phpboyscout/go/signing/verify` are no longer read. A tool that still sets one is refused before any command runs, with `ErrOldSigningDefault` naming the field to use instead (spec 0225 D3). The [migration note](../../../reference/migration/v0.x-signing-defaults-on-the-tool.md) has a before and after for each.
 
 ## Wiring into SelfUpdater
 
@@ -278,14 +285,14 @@ updater, err := setup.NewUpdater(ctx, props, version, force)
 
 ### Configuration
 
-End users tune behaviour via the `update.*` config keys (each also settable via the tool's env prefix and resolved with the same precedence as `require_checksum`: explicit config → env var → compile-time default):
+End users tune behaviour via the `update.*` config keys (each also settable via the tool's env prefix and resolved with the same precedence as `require_checksum`: explicit config → env var → the tool's `props.Tool.Signing` field → the framework default):
 
 ```yaml
 update:
-  require_signature: false            # DefaultRequireSignature
+  require_signature: false            # else Tool.Signing.RequireSignature
   signature_asset_name: ""            # override "checksums.txt.sig"
   key_source: both                    # embedded | external | both
-  external_key_email: ""              # WKD lookup email; DefaultExternalKeyEmail
+  external_key_email: ""              # WKD lookup email; else Tool.Signing.ExternalKeyEmail
   require_external_crosscheck: false  # abort if WKD unreachable (CompositeResolver.RequireAll)
 ```
 

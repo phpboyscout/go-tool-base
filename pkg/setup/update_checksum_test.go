@@ -321,13 +321,13 @@ func TestVerifyAssetChecksum_ChecksumProviderOtherErrorAborts(t *testing.T) {
 	assert.Contains(t, err.Error(), "transient HTTP 500")
 }
 
-// TestResolveRequireChecksum_Precedence runs in parallel.
+// TestResolveBool_RequireChecksumPrecedence runs in parallel.
 //
 // It could not before: every subtest mutated a package-level
 // DefaultRequireChecksum sentinel, which raced against itself and against any
 // concurrent SelfUpdater test. The tool-author baseline is now a value passed
 // in — from props.Tool.Signing.RequireChecksum — so each case is independent.
-func TestResolveRequireChecksum_Precedence(t *testing.T) {
+func TestResolveBool_RequireChecksumPrecedence(t *testing.T) {
 	t.Parallel()
 
 	yes, no := true, false
@@ -335,14 +335,14 @@ func TestResolveRequireChecksum_Precedence(t *testing.T) {
 	t.Run("nil_config_returns_tool_default", func(t *testing.T) {
 		t.Parallel()
 
-		assert.True(t, resolveRequireChecksum(nil, &yes))
-		assert.False(t, resolveRequireChecksum(nil, &no))
+		assert.True(t, resolveBool(nil, ConfigKeyUpdateRequireChecksum, &yes))
+		assert.False(t, resolveBool(nil, ConfigKeyUpdateRequireChecksum, &no))
 	})
 
 	t.Run("unset_tool_default_returns_framework_default", func(t *testing.T) {
 		t.Parallel()
 
-		assert.Equal(t, requireChecksumDefault, resolveRequireChecksum(nil, nil),
+		assert.False(t, resolveBool(nil, ConfigKeyUpdateRequireChecksum, nil),
 			"a nil tool baseline must fall through to the framework default")
 	})
 
@@ -351,8 +351,8 @@ func TestResolveRequireChecksum_Precedence(t *testing.T) {
 
 		cfg := testutil.ViewFromYAML(t, "update: {}")
 
-		assert.True(t, resolveRequireChecksum(cfg, &yes))
-		assert.False(t, resolveRequireChecksum(cfg, &no))
+		assert.True(t, resolveBool(cfg, ConfigKeyUpdateRequireChecksum, &yes))
+		assert.False(t, resolveBool(cfg, ConfigKeyUpdateRequireChecksum, &no))
 	})
 
 	t.Run("config_set_wins_over_tool_default", func(t *testing.T) {
@@ -360,11 +360,11 @@ func TestResolveRequireChecksum_Precedence(t *testing.T) {
 
 		// Tool says require, config explicitly disables.
 		cfg := testutil.ViewFromYAML(t, "update:\n  require_checksum: false")
-		assert.False(t, resolveRequireChecksum(cfg, &yes))
+		assert.False(t, resolveBool(cfg, ConfigKeyUpdateRequireChecksum, &yes))
 
 		// Tool says permissive, config explicitly requires.
 		cfg = testutil.ViewFromYAML(t, "update:\n  require_checksum: true")
-		assert.True(t, resolveRequireChecksum(cfg, &no))
+		assert.True(t, resolveBool(cfg, ConfigKeyUpdateRequireChecksum, &no))
 	})
 }
 

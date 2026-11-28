@@ -10,7 +10,6 @@ import (
 
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
-	signingdefaults "gitlab.com/phpboyscout/go/signing/verify" //nolint:staticcheck // the signing defaults stay on this path until #268 gives them a home
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -54,7 +53,7 @@ func TestBuildDefaultKeyResolver_AnchorOnlyKeyCannotSign(t *testing.T) {
 		logger:         logger.NewNoop(),
 		embeddedKeys:   [][]byte{testEd25519.armoredPub},
 		anchorOnlyKeys: [][]byte{authority.armoredPub},
-		keySource:      signingdefaults.DefaultKeySource,
+		keySource:      keySourceDefault,
 	}
 	require.NoError(t, s.buildDefaultKeyResolver())
 
@@ -69,7 +68,7 @@ func TestBuildDefaultKeyResolver_MalformedAnchorOnlyKey(t *testing.T) {
 		logger:         logger.NewNoop(),
 		embeddedKeys:   [][]byte{testEd25519.armoredPub},
 		anchorOnlyKeys: [][]byte{[]byte("not a key")},
-		keySource:      signingdefaults.DefaultKeySource,
+		keySource:      keySourceDefault,
 	}
 	require.Error(t, s.buildDefaultKeyResolver())
 }

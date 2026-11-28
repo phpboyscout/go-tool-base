@@ -1190,8 +1190,17 @@ func commandTreeHasPersistentPreRun(cmd *cobra.Command) bool {
 	return false
 }
 
+func skipsBootstrap(props *p.Props, cmd *cobra.Command) bool {
+	return isInitFeatureSubtree(cmd) || isAuxiliaryCommand(props, cmd)
+}
+
 func newRootPreRunE(props *p.Props, configPaths []string, state *rootState, boundFlags map[string]*pflag.Flag) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
+		// Execute refuses first. This catches a tool that runs the command itself.
+		if err := refuseOldSigningDefaults(currentOldSigningDefaults()); err != nil {
+			return err
+		}
+
 		// The invocation's streams, from cobra in the one place cobra may touch
 		// Props (spec 0198 D1). At execution rather than construction because
 		// cobra resolves InOrStdin by walking to the root at call time, so a
@@ -1223,7 +1232,7 @@ func newRootPreRunE(props *p.Props, configPaths []string, state *rootState, boun
 		//   - commands a downstream tool lists in Tool.Bootstrap.
 		//     AuxiliaryCommands, so the set is extensible without a framework
 		//     release.
-		if isInitFeatureSubtree(cmd) || isAuxiliaryCommand(props, cmd) {
+		if skipsBootstrap(props, cmd) {
 			applyDebugFlag(props, cmd)
 
 			return nil

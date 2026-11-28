@@ -99,7 +99,16 @@ func (g *Generator) recoverNonLiteralProperties(props *ManifestProperties) {
 
 	// Signing, template-overlay provenance, and module_published are not in the
 	// generated source; recover them from the annotated provenance file.
-	g.applyProvenanceFile(props)
+	recordsSigning := g.applyProvenanceFile(props)
+
+	// The root's Signing literal is what the binary runs, so a field it states
+	// wins over the provenance. A field it leaves out keeps the provenance
+	// value, which covers a root generated before it carried the field.
+	root, _ := afero.ReadFile(g.props.FS, filepath.Join(g.config.Path, rootCommandRelPath))
+	if changed := readRootSigningLiteral(root).applyTo(&props.Signing); recordsSigning && len(changed) > 0 {
+		g.props.Logger.Warn("the root's signing settings differ from the provenance file; the root's are kept",
+			"path", rootCommandRelPath, "fields", strings.Join(changed, "; "))
+	}
 }
 
 // recoverModulePath reads the module line of the project's go.mod, or returns
