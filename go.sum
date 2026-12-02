@@ -747,8 +747,8 @@ gitlab.com/phpboyscout/go/observability v0.6.1 h1:vX44XMsssxhb17UhQ5BecSKo7Y3fX/
 gitlab.com/phpboyscout/go/observability v0.6.1/go.mod h1:B/RnoEP5qQ7QaBTLdag9obLCd+s4jtOfH5pCGw3FzmE=
 gitlab.com/phpboyscout/go/output v0.2.6 h1:OfawquY1PRpXwnFL3dH3comRhDtDORfk6G9xwz7w574=
 gitlab.com/phpboyscout/go/output v0.2.6/go.mod h1:a4vU0v2iGDfqRVhqtO6ISn30kUYtokN3gtFF5vw3IPo=
-gitlab.com/phpboyscout/go/redact v0.3.6 h1:803Mi7xbQLbSMHRENFFeMT+B/xYP+W5LdfQaw2yQaKY=
-gitlab.com/phpboyscout/go/redact v0.3.6/go.mod h1:px2jXAGw54+5zLyxhDR73Yxmhp6PcuG0Znc5dlS/ZNg=
+gitlab.com/phpboyscout/go/redact v0.3.7 h1:I6lGcnpcR0MOco5ZswQbaRgjABAniwDiHmuZ4ZuwZIA=
+gitlab.com/phpboyscout/go/redact v0.3.7/go.mod h1:px2jXAGw54+5zLyxhDR73Yxmhp6PcuG0Znc5dlS/ZNg=
 gitlab.com/phpboyscout/go/regexutil v0.2.3 h1:fv/h9aylY+0CA/iRHpR8mTMgGXEd4lWidINBcsBiooo=
 gitlab.com/phpboyscout/go/regexutil v0.2.3/go.mod h1:rlldCLPk3gU0Fpg8NzPx++2YK29i2GhBTNtzd+zuyQw=
 gitlab.com/phpboyscout/go/repo v0.9.3 h1:7urt3j6lcLyWsNiGq+rB1fE08RUtYnwyhBbto3SkLsU=

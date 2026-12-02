@@ -38,7 +38,7 @@ require (
 	gitlab.com/phpboyscout/go/forge-gitea v0.33.0
 	gitlab.com/phpboyscout/go/forge-github v0.32.0
 	gitlab.com/phpboyscout/go/forge-gitlab v0.33.2
-	gitlab.com/phpboyscout/go/redact v0.3.6
+	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/repo v0.9.3
 	gitlab.com/phpboyscout/go/signing v0.16.0
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.0
