@@ -7,6 +7,7 @@ import (
 	"golang.org/x/mod/modfile"
 
 	"github.com/spf13/afero"
+	"gopkg.in/yaml.v3"
 )
 
 // applyRecoveredProperties refreshes the manifest's properties from the root
@@ -48,6 +49,7 @@ func (g *Generator) applyRecoveredProperties(m *Manifest, manifestExisted bool) 
 	// telemetry, bootstrap) plus the non-literal recoveries below.
 	m.Properties = *mProps
 	g.recoverNonLiteralProperties(&m.Properties)
+	m.Version.Go = g.recoverGoVersion()
 
 	// The backend is derived the way the derived-fields sync derives it for
 	// an older manifest: from the one forge feature, else the release type.
@@ -67,6 +69,7 @@ func (g *Generator) applyRecoveredProperties(m *Manifest, manifestExisted bool) 
 //     blank-import artefact cmd/<name>/<id>.go disagrees with the link's
 //     default (the literal scanner never sees a link).
 //   - docs_layout: inferred from the docs tree shape.
+//   - chat default: read from the defaults bundle under cmd/<name>/chat/assets.
 //   - CI component source: read from the scaffolded .gitlab-ci.yml include base.
 //
 // Hashes and template-overlay provenance are recovered by their own paths.
@@ -83,6 +86,8 @@ func (g *Generator) recoverNonLiteralProperties(props *ManifestProperties) {
 		props.Chat.Providers = providers
 		props.Chat.ToolBridge = g.recoverChatToolBridge(providers)
 	}
+
+	props.Chat.Default = g.recoverChatDefault()
 
 	props.Config.Formats = g.recoverConfigFormats()
 
@@ -120,6 +125,51 @@ func (g *Generator) recoverModulePath() string {
 	}
 
 	return modfile.ModulePath(src)
+}
+
+// recoverGoVersion reads the go directive of the project's go.mod, which
+// generate wrote from version.go, or returns empty when there is none.
+func (g *Generator) recoverGoVersion() string {
+	path := filepath.Join(g.config.Path, "go.mod")
+
+	src, err := afero.ReadFile(g.props.FS, path)
+	if err != nil {
+		return ""
+	}
+
+	mod, err := modfile.ParseLax(path, src, nil)
+	if err != nil || mod.Go == nil {
+		return ""
+	}
+
+	return mod.Go.Version
+}
+
+// recoverChatDefault reads the author's chat default back from the defaults
+// bundle generate rendered it into, or returns the zero default when the
+// project has none.
+func (g *Generator) recoverChatDefault() ManifestChatDefault {
+	matches, err := afero.Glob(g.props.FS, filepath.Join(g.config.Path, "cmd", "*", "chat", "assets", "config.yaml"))
+	if err != nil || len(matches) == 0 {
+		return ManifestChatDefault{}
+	}
+
+	src, err := afero.ReadFile(g.props.FS, matches[0])
+	if err != nil {
+		return ManifestChatDefault{}
+	}
+
+	var bundle struct {
+		AI ManifestChatDefault `yaml:"ai"`
+	}
+
+	if err := yaml.Unmarshal(src, &bundle); err != nil {
+		g.props.Logger.Warn("could not read the chat default back", "path", matches[0], "error", err)
+
+		return ManifestChatDefault{}
+	}
+
+	return bundle.AI
 }
 
 // recoverDocsLayout infers the docs layout from the generated tree: the Diátaxis

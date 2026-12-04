@@ -143,3 +143,36 @@ func TestRegenerateManifest_FromScratchRecoversTheModulePathOfANoForgeProject(t 
 	assert.Equal(t, "example.internal/tools/noforge", after.Properties.ModulePath, "recovered from go.mod")
 	assert.Empty(t, after.ReleaseSource.Host)
 }
+
+// TestRegenerateManifest_FromScratchRecoversTheChatDefaultAndGoVersion (#273):
+// neither is in the root's Tool literal, so the rebuild lost both, silently.
+// The chat defaults bundle and go.mod's go directive state them.
+func TestRegenerateManifest_FromScratchRecoversTheChatDefaultAndGoVersion(t *testing.T) {
+	t.Parallel()
+
+	fs := afero.NewMemMapFs()
+	p := &props.Props{FS: fs, Logger: logger.NewNoop(), Config: emptyTestStore(t), Version: version.NewInfo("v1.0.0", "", "")}
+
+	const path = "/chatty"
+
+	g := New(p, &Config{Path: path})
+	g.runCommand = func(context.Context, string, string, ...string) ([]byte, error) { return nil, nil }
+
+	cfg := SkeletonConfig{Name: "chatty", Repo: "acme/chatty", Host: "gitlab.com", Description: "chat default", Path: path,
+		GoVersion: "1.27.4",
+		Features:  []ManifestFeature{{Name: "ai", Enabled: true}},
+		Chat: ManifestChat{Providers: []string{"claude", "claude-local"},
+			Default: ManifestChatDefault{Provider: "claude", Model: "claude-opus-5-5"}}}
+	require.NoError(t, g.GenerateSkeleton(context.Background(), cfg))
+
+	before := readManifest(t, fs, path)
+	require.Equal(t, "claude", before.Properties.Chat.Default.Provider)
+	require.Equal(t, "1.27.4", before.Version.Go)
+
+	require.NoError(t, fs.Remove(ManifestPathFor(path)))
+	require.NoError(t, g.RegenerateManifest(context.Background()))
+
+	after := readManifest(t, fs, path)
+	assert.Equal(t, before.Properties.Chat.Default, after.Properties.Chat.Default, "recovered from the chat defaults bundle")
+	assert.Equal(t, "1.27.4", after.Version.Go, "recovered from go.mod")
+}

@@ -182,7 +182,9 @@ cannot rebuild it and must not drop it. On a from-scratch rebuild (no manifest
 on disk) the backend is derived the way an older manifest's is, from the one
 forge feature the project enables, else the release source's type, so a
 generate, delete-manifest, `regenerate manifest`, `regenerate project` round
-trip reproduces the manifest byte for byte.
+trip reproduces the manifest byte for byte. The same rebuild reads `version.go`
+back from the go directive in `go.mod`, and `properties.chat.default` from the
+defaults bundle under `cmd/<name>/chat/assets/`.
 
 A Go file or directory under `pkg/cmd` that cannot be read or parsed stops the
 run before the manifest is written, and the error names it. Without that, the
