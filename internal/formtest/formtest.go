@@ -21,31 +21,33 @@ import (
 
 // Key sequences for Keys, named for what a person presses.
 const (
-	Enter = "\r"
-	Down  = "\x1b[B"
-	Up    = "\x1b[A"
-	Space = " "
-	Tab   = "\t"
-	Yes   = "y"
-	No    = "n"
+	Enter    = "\r"
+	Down     = "\x1b[B"
+	Up       = "\x1b[A"
+	Space    = " "
+	Tab      = "\t"
+	ShiftTab = "\x1b[Z"
+	Yes      = "y"
+	No       = "n"
 )
 
-// Pacing for the key route. A group transition in huh is an asynchronous
-// command, so a key sent too soon after Enter lands on the field being left
-// rather than the one being entered; the pause after Enter is sized for a
-// loaded shared CI runner, where 150ms let a mode selection slip a page.
+// Pacing for the key route. A field or group change in huh is an asynchronous
+// command, so a key sent too soon after Enter, Tab or ShiftTab overtakes it and
+// lands on the field being left rather than the one being entered. The pause
+// after those keys is sized for a loaded shared CI runner, where 150ms let a
+// mode selection slip a page.
 const (
 	keyPace    = 30 * time.Millisecond
-	enterPace  = 400 * time.Millisecond
+	movePace   = 400 * time.Millisecond
 	settleTime = 100 * time.Millisecond
 )
 
 type chunkReader struct {
 	chunks []string
 	pause  time.Duration
-	// last is the previous chunk; an Enter moves huh to the next field or
-	// group through a command the program runs after Update returns, so the
-	// key after it waits longer or lands on the field that was just left.
+	// last is the previous chunk; an Enter, Tab or ShiftTab moves huh to
+	// another field or group through a command the program runs after Update
+	// returns, so the key after it waits longer or lands on the field just left.
 	last     string
 	midChunk bool
 }
@@ -60,8 +62,8 @@ func (r *chunkReader) Read(p []byte) (int, error) {
 
 	if !r.midChunk {
 		switch {
-		case r.pause > 0 && r.last == Enter:
-			time.Sleep(enterPace)
+		case r.pause > 0 && movesFocus(r.last):
+			time.Sleep(movePace)
 		case r.pause > 0:
 			time.Sleep(r.pause)
 		}
@@ -106,7 +108,7 @@ func Keys(seqs ...string) io.Reader {
 
 	for _, s := range seqs {
 		switch s {
-		case Enter, Down, Up, Space, Tab:
+		case Enter, Down, Up, Space, Tab, ShiftTab:
 			chunks = append(chunks, s)
 		default:
 			for _, r := range s {
@@ -198,3 +200,7 @@ func (*tuiIO) Out() io.Writer    { return io.Discard }
 func (*tuiIO) Err() io.Writer    { return io.Discard }
 func (*tuiIO) Interactive() bool { return true }
 func (*tuiIO) Accessible() bool  { return false }
+
+func movesFocus(key string) bool {
+	return key == Enter || key == Tab || key == ShiftTab
+}

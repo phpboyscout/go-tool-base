@@ -3,6 +3,7 @@ package formtest_test
 import (
 	"io"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,6 +45,7 @@ func TestKeys_OneSequencePerRead(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, []string{"\x1b[B", "\r", "h", "é", "\r"}, readAll(t, formtest.Keys(formtest.Down, formtest.Enter, "hé", formtest.Enter)))
+	assert.Equal(t, []string{"\x1b[Z", "x"}, readAll(t, formtest.Keys(formtest.ShiftTab, "x")), "shift+tab is one sequence")
 }
 
 // TestTUI: an IO that runs a form headless on the key route.
@@ -88,4 +90,22 @@ func TestAccessibleTTY_IsInteractiveAndAccessible(t *testing.T) {
 	assert.Equal(t, []string{"y\n"}, readAll(t, io.In()))
 	assert.NotNil(t, io.Out())
 	assert.NotNil(t, io.Err())
+}
+
+// TestKeys_WaitsForAFocusMoveToSettle pins the fix for #269: the key after one
+// that moves focus waits for huh's asynchronous move. Only a lower bound is
+// asserted, because a sleep is never shorter than asked for, however loaded
+// the runner is.
+func TestKeys_WaitsForAFocusMoveToSettle(t *testing.T) {
+	t.Parallel()
+
+	for name, key := range map[string]string{"Enter": formtest.Enter, "Tab": formtest.Tab, "ShiftTab": formtest.ShiftTab} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			start := time.Now()
+			readAll(t, formtest.Keys(key, "x"))
+			assert.GreaterOrEqual(t, time.Since(start), 400*time.Millisecond, "the key after %s waits for the move", name)
+		})
+	}
 }
