@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/forge"
 	forgetest "gitlab.com/phpboyscout/go/forge/test"
 	minisign "gitlab.com/phpboyscout/go/signing-minisign"
@@ -246,6 +247,25 @@ func TestVerifyManifestSignature_AScheduledManifestCanRevoke(t *testing.T) {
 	old, oldProvider, oldChecksums := rotationRelease(t, f.compromised, nil, nil)
 	err := updater(oldProvider).verifyManifestSignature(context.Background(), old, oldChecksums)
 	require.ErrorIs(t, err, verify.ErrSignerRevoked)
+	require.ErrorIs(t, err, verify.ErrSignatureInvalid, "code matching the invalid-signature sentinel still matches")
+	assert.Contains(t, err.Error(), "release v2.0.0 is signed by a key that a rotation manifest revoked")
+	assert.Contains(t, errors.FlattenHints(err), "compromised key or a stale mirror")
+	assert.Contains(t, errors.FlattenHints(err), "Don't install it; report it to the tool's maintainers.")
+}
+
+// A key nobody trusted is told apart from a revoked one (#214): it is usually
+// misconfiguration, not a compromise.
+func TestVerifyManifestSignature_AnUnknownKeyIsNotCalledRevoked(t *testing.T) {
+	t.Parallel()
+
+	f := newRotationFixture(t)
+	rel, provider, checksums := rotationRelease(t, f.replacement, nil, nil)
+
+	err := f.updater(t, provider, true).verifyManifestSignature(context.Background(), rel, checksums)
+	require.ErrorIs(t, err, verify.ErrSignatureInvalid)
+	require.NotErrorIs(t, err, verify.ErrSignerRevoked)
+	assert.NotContains(t, err.Error(), "revoked")
+	assert.NotContains(t, errors.FlattenHints(err), "compromised key")
 }
 
 // A manifest below the stored epoch is a replay, and fails the update with the

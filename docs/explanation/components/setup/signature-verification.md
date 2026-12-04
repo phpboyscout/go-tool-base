@@ -344,6 +344,7 @@ A copy applies the rules of the binary that runs the update. Copies built on gtb
 | The manifest's epoch equals the stored one, with other added keys or a new revoke | **Always fatal** (`verify.ErrRotationRefused`); an epoch is never reissued with new keys |
 | Saving the record would drop a revoke it holds | **Always fatal** (`verify.ErrRotationRefused`), and the record keeps the revoke. This stops two updates in one process from losing one. Updates in two processes at once are not serialised |
 | The release lists no manifest | The stored record stays in force |
+| The release is signed by a key the record revokes | **Always fatal** (`verify.ErrSignerRevoked`). The update says the release is signed by a key that a rotation manifest revoked, and its hint tells the user not to install it and to report it, because the key may be compromised or the mirror stale. A key nobody ever trusted still fails as `signature verification failed`, which is usually misconfiguration. The message does not name the key or the revoke date yet |
 | `rotation.json` cannot be read, is not JSON, holds a key that does not parse, holds a revoke that is not 40 hex characters, or holds keys at epoch 0 | **Always fatal** (`ErrRotationStoreCorrupt`), whatever `require_signature` says, and never treated as empty, because the empty record forgets every revoke |
 | `rotation.json` would leave no key that may sign | **Always fatal** (`verify.ErrRotationRefused`), whatever `require_signature` says |
 

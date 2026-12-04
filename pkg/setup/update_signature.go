@@ -186,6 +186,10 @@ func (s *SelfUpdater) verifyAgainstTrustSet(ctx context.Context, rel forge.Relea
 	}
 
 	fingerprint, err := trustSet.VerifyManifestSignatureSigner(manifest, sig)
+	if errors.Is(err, verify.ErrSignerRevoked) {
+		return explainRevokedSigner(rel, err)
+	}
+
 	if err != nil {
 		return err
 	}
@@ -226,4 +230,15 @@ func (s *SelfUpdater) fetchSignature(ctx context.Context, rel forge.Release) ([]
 // no matching asset is present.
 func (s *SelfUpdater) findSignatureAsset(rel forge.Release) (forge.ReleaseAsset, bool) {
 	return findAssetNamed(rel, s.SignatureAssetName())
+}
+
+// explainRevokedSigner tells a release signed by a revoked key apart from one
+// signed by an unknown key, because the user should stop and report it rather
+// than check their configuration (#214). The key and the revoke date are not
+// named yet: go/signing-openpgp#1 and go/signing-trust#2.
+func explainRevokedSigner(rel forge.Release, err error) error {
+	return errors.WithHint(
+		errors.Wrapf(err, "release %s is signed by a key that a rotation manifest revoked", rel.GetTagName()),
+		"This release may come from a compromised key or a stale mirror. Don't install it; report it to the tool's maintainers.",
+	)
 }
