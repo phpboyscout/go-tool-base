@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
 
@@ -28,13 +29,16 @@ func checkKeyRotation(ctx context.Context, props *p.Props) CheckResult {
 	return rotationPosture(ctx, props, name)
 }
 
-// rotationPosture is the state of a tool that rotation applies to.
+// rotationPosture is the state of a tool that rotation applies to. The
+// authority keys are parsed only past the checks that stop update reading
+// them, so a bad key is not reported as refusing an update that never parses it.
 func rotationPosture(ctx context.Context, props *p.Props, name string) CheckResult {
-	if _, err := trust.NewRotationAuthority(props.Tool.Signing.RotationAuthorityKeys...); err != nil {
-		return CheckResult{Name: name, Status: CheckFail, Message: "an authority key does not parse, so update refuses to run: " + err.Error()}
+	var cfg config.Reader
+	if props.Config != nil {
+		cfg = props.Config.View()
 	}
 
-	if len(props.Tool.Signing.EmbeddedKeys) == 0 && (props.Config == nil || props.Config.View().GetString(setup.ConfigKeyUpdateExternalKeyEmail) == "") {
+	if len(props.Tool.Signing.EmbeddedKeys) == 0 && setup.ExternalKeyEmail(cfg, props.Tool.Signing) == "" {
 		return CheckResult{Name: name, Status: CheckWarn, Message: "authority keys are set but no release key is, so there is nothing to rotate"}
 	}
 
@@ -44,6 +48,10 @@ func rotationPosture(ctx context.Context, props *p.Props, name string) CheckResu
 			Status:  CheckWarn,
 			Message: setup.ConfigKeyUpdateRotationEnabled + " is false, so a release key the maintainers revoke stays trusted",
 		}
+	}
+
+	if _, err := trust.NewRotationAuthority(props.Tool.Signing.RotationAuthorityKeys...); err != nil {
+		return CheckResult{Name: name, Status: CheckFail, Message: "an authority key does not parse, so update refuses to run: " + err.Error()}
 	}
 
 	if props.FS != nil {

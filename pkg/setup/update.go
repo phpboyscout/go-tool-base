@@ -542,7 +542,7 @@ func NewUpdater(ctx context.Context, p *props.Props, version string, force bool,
 		requireSignature:          resolveBool(cfg, ConfigKeyUpdateRequireSignature, p.Tool.Signing.RequireSignature),
 		signatureAssetName:        strings.TrimSpace(cfg.GetString(ConfigKeyUpdateSignatureAssetName)),
 		keySource:                 resolveString(cfg, ConfigKeyUpdateKeySource, p.Tool.Signing.KeySource, keySourceDefault),
-		externalKeyEmail:          resolveString(cfg, ConfigKeyUpdateExternalKeyEmail, p.Tool.Signing.ExternalKeyEmail, externalKeyEmailDefault),
+		externalKeyEmail:          ExternalKeyEmail(cfg, p.Tool.Signing),
 		requireExternalCrosscheck: resolveBool(cfg, ConfigKeyUpdateRequireExternalCrosscheck, p.Tool.Signing.RequireExternalCrosscheck),
 		// Seed the embedded trust anchor from the tool author's
 		// compile-time keys (e.g. an internal trustkeys //go:embed). All
