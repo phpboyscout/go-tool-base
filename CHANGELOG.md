@@ -1,5 +1,28 @@
 # Changelog
 
+## [v0.57.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.57.0)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.56.0...v0.57.0)
+
+### Notes
+
+- An update that meets a release signed by a revoked key now says the release is signed by a key that a rotation manifest revoked, with a hint not to install it and to report it, instead of the generic "signature verification failed".
+
+### Features
+
+- **setup**: say when an update's signing key was revoked ([8c051a9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/8c051a9a3d38c9b6cc2ec6e0112f9ad15a4c4b39))
+
+### Bug Fixes
+
+- **doctor**: fail on a bad authority key only when update would refuse ([109fb87](https://gitlab.com/phpboyscout/go-tool-base/-/commit/109fb8772e12147d4ee762de8517f10b92efc23d))
+- **generator**: keep the chat default and Go version in a rebuilt manifest ([7cefb37](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7cefb37a889908ba688b3bf4dc771d8a0184ad03))
+- **deps**: update module github.com/aws/aws-sdk-go-v2/service/s3 to v1.117.0 ([31c8003](https://gitlab.com/phpboyscout/go-tool-base/-/commit/31c800378b7498eecba0aeca6d9398b2e8cb60cd))
+- **deps**: update module github.com/spf13/afero to v1.16.0 ([492b1b6](https://gitlab.com/phpboyscout/go-tool-base/-/commit/492b1b6dd38d6ba6cc7f18a867200f1d31bd73dc))
+- **deps**: update module gitlab.com/phpboyscout/go/redact to v0.3.7 ([9f3e8cc](https://gitlab.com/phpboyscout/go-tool-base/-/commit/9f3e8ccae6a03e628c1012576e8887c8af77eb78))
+- **deps**: update aws-sdk-go-v2 monorepo ([5e52e23](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5e52e23c3f9172f7bb451f5398cbd29fa93db9c4))
+- **deps**: update aws-sdk-go-v2 monorepo ([1cf8a4a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/1cf8a4a4c11f5bcd53aba7ab075c0910a44f816c))
+- **deps**: update go modules ([e793a01](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e793a013196101cdfafa0c04c02e76cf4c4efcfd))
+
 ## [v0.56.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.56.0)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.55.1...v0.56.0)
