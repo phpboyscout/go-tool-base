@@ -78,8 +78,6 @@ func TestRefocusRefusedField_LetsTheUserCorrectIt(t *testing.T) {
 // Through RunForm, the real program: refused, back, and the next key still
 // lands, so the form completes with the corrected value.
 func TestRunForm_ARefusedFieldStaysEditable(t *testing.T) {
-	t.Parallel()
-
 	var name string
 
 	f := huh.NewForm(
@@ -92,7 +90,7 @@ func TestRunForm_ARefusedFieldStaysEditable(t *testing.T) {
 			return nil
 		})),
 	)
-	p := &props.Props{IO: formtest.TUI(formtest.Keys(formtest.Enter, formtest.Enter, "\x1b[Z", "x", formtest.Enter))}
+	p := &props.Props{IO: formtest.TUI(formtest.Keys(formtest.Enter, formtest.Enter, formtest.ShiftTab, "x", formtest.Enter))}
 
 	// A trapped form never completes, so the deadline turns a regression
 	// into a failure rather than a hang.

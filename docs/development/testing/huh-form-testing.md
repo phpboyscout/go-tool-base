@@ -57,8 +57,12 @@ p := &props.Props{IO: formtest.TUI(formtest.Keys(formtest.Down, formtest.Enter, 
 
 `Keys` paces one sequence per `Read` (the parser merges bytes that arrive
 together) and `TUI` is an IO that reports interactive so the form runs
-headless with no renderer. Slower (tens of milliseconds a key), so reach for it
-only when the accessible route cannot express the behaviour.
+headless with no renderer. Slower (tens of milliseconds a key, and 400ms after
+`Enter`, `Tab` or `ShiftTab`, whose field or group change is an asynchronous
+command a quicker key would overtake), so reach for it only when the accessible
+route cannot express the behaviour. Send a named sequence such as
+`formtest.ShiftTab` rather than its raw bytes: `Keys` splits anything it does not
+name into one key per rune.
 
 A wizard that runs several forms in turn (the Bitbucket credentials, then the
 SSH key, then the upload question) takes `formtest.TUIForms(script1, script2,
