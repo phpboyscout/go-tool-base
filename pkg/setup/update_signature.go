@@ -92,6 +92,12 @@ func resolveString(cfg config.Reader, key, toolDefault, frameworkDefault string)
 	return frameworkDefault
 }
 
+// KeySource is the update.key_source update verifies with: the config key, else
+// the tool's Signing.KeySource, else props.KeySourceDefault.
+func KeySource(cfg config.Reader, signing props.SigningConfig) string {
+	return resolveString(cfg, ConfigKeyUpdateKeySource, signing.KeySource, keySourceDefault)
+}
+
 // ExternalKeyEmail is the WKD address update fetches the release key from:
 // the config key, else the tool's Signing.ExternalKeyEmail, with a blank value
 // counting as unset. Empty means no external release key.

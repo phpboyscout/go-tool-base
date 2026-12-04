@@ -42,7 +42,7 @@ func rotationPosture(ctx context.Context, props *p.Props, name string) CheckResu
 		return CheckResult{Name: name, Status: CheckWarn, Message: "authority keys are set but no release key is, so there is nothing to rotate"}
 	}
 
-	if props.Config != nil && !setup.RotationEnabled(props.Config.View()) {
+	if props.Config != nil && !setup.RotationEnabled(cfg) {
 		return CheckResult{
 			Name:    name,
 			Status:  CheckWarn,
@@ -54,9 +54,27 @@ func rotationPosture(ctx context.Context, props *p.Props, name string) CheckResu
 		return CheckResult{Name: name, Status: CheckFail, Message: "an authority key does not parse, so update refuses to run: " + err.Error()}
 	}
 
+	return recordPosture(ctx, props, cfg, name)
+}
+
+// recordPosture checks the applied rotation record the way update loads it.
+func recordPosture(ctx context.Context, props *p.Props, cfg config.Reader, name string) CheckResult {
+	// Under key_source external, update applies the record to the WKD key set,
+	// which doctor does not fetch, so the two can disagree (go-tool-base#272).
+	var checkedAgainst string
+	if props.FS != nil && len(props.Tool.Signing.EmbeddedKeys) > 0 && setup.KeySource(cfg, props.Tool.Signing) == "external" {
+		checkedAgainst = "; the record was checked against the embedded keys, while update applies it to the keys it fetches over WKD"
+	}
+
 	if props.FS != nil {
 		if err := setup.CheckRotationRecord(ctx, props.FS, props.Tool); err != nil {
-			return CheckResult{Name: name, Status: CheckFail, Message: "update refuses to run: " + err.Error(), Details: errors.FlattenHints(err)}
+			// A record that cannot be read fails whatever keys update uses.
+			note := checkedAgainst
+			if errors.Is(err, setup.ErrRotationStoreCorrupt) {
+				note = ""
+			}
+
+			return CheckResult{Name: name, Status: CheckFail, Message: "update refuses to run: " + err.Error() + note, Details: errors.FlattenHints(err)}
 		}
 
 		if err := setup.CanKeepRotationRecord(props.FS, props.Tool); err != nil {
@@ -72,6 +90,6 @@ func rotationPosture(ctx context.Context, props *p.Props, name string) CheckResu
 	return CheckResult{
 		Name:    name,
 		Status:  CheckPass,
-		Message: fmt.Sprintf("on, %d authority key(s)", len(props.Tool.Signing.RotationAuthorityKeys)),
+		Message: fmt.Sprintf("on, %d authority key(s)%s", len(props.Tool.Signing.RotationAuthorityKeys), checkedAgainst),
 	}
 }

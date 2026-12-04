@@ -509,7 +509,9 @@ func TestVerifyManifestSignature_AStoredRecordThatFailsIsAlwaysFatal(t *testing.
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			rel, provider, checksums := rotationRelease(t, newReleaseKey(t, "Untrusted Key"), nil, nil)
+			// Signed by the key the record revokes: a broken record must not
+			// let the compromised key's release through.
+			rel, provider, checksums := rotationRelease(t, f.compromised, nil, nil)
 
 			s := &SelfUpdater{
 				Tool:                  props.Tool{Name: "testtool"},

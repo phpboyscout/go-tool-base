@@ -2,10 +2,10 @@ package doctor
 
 import (
 	"bytes"
-
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -140,6 +140,52 @@ func testCheckKeyRotation(t *testing.T, style p.ConfigDir) {
 		assert.Contains(t, res.Message, "nothing to rotate")
 	})
 
+	// Under key_source external, update applies the record to the keys it
+	// fetches from WKD; doctor stays offline and checks the embedded ones.
+	t.Run("an external key source says which keys the record was checked against", func(t *testing.T) {
+		t.Parallel()
+
+		props := withAuthority("update:\n  key_source: external\n")
+		props.FS = afero.NewMemMapFs()
+		res := checkKeyRotation(context.Background(), props)
+		require.Equal(t, CheckPass, res.Status, res.Message)
+		assert.Contains(t, res.Message, "checked against the embedded keys")
+	})
+
+	// Applying the record is the step that depends on the key set, so only its
+	// failure carries the note; a record that cannot be read fails either way.
+	t.Run("an external key source names the key set when applying the record fails", func(t *testing.T) {
+		t.Parallel()
+
+		props := withAuthority("update:\n  key_source: external\n")
+		props.FS = afero.NewMemMapFs()
+		writeRotationRecord(t, props, fmt.Sprintf(`{"epoch":1,"revoked":[%q]}`, fingerprint(t, releaseKey)))
+
+		res := checkKeyRotation(context.Background(), props)
+		require.Equal(t, CheckFail, res.Status, res.Message)
+		assert.Contains(t, res.Message, "checked against the embedded keys")
+	})
+
+	t.Run("an external key source does not name the key set when the record cannot be read", func(t *testing.T) {
+		t.Parallel()
+
+		props := withAuthority("update:\n  key_source: external\n")
+		props.FS = afero.NewMemMapFs()
+		writeRotationRecord(t, props, "{")
+
+		res := checkKeyRotation(context.Background(), props)
+		require.Equal(t, CheckFail, res.Status, res.Message)
+		assert.NotContains(t, res.Message, "checked against")
+	})
+
+	t.Run("the default key source does not mention it", func(t *testing.T) {
+		t.Parallel()
+
+		props := withAuthority("{}\n")
+		props.FS = afero.NewMemMapFs()
+		assert.NotContains(t, checkKeyRotation(context.Background(), props).Message, "checked against")
+	})
+
 	t.Run("turned off warns and names the key", func(t *testing.T) {
 		t.Parallel()
 
@@ -209,6 +255,23 @@ func testCheckKeyRotation(t *testing.T, style p.ConfigDir) {
 
 		assert.True(t, found, "checkKeyRotation must be a default check")
 	})
+}
+
+func writeRotationRecord(t *testing.T, props *p.Props, record string) {
+	t.Helper()
+
+	dir := setup.ConfigDir(props.Tool)
+	require.NotEmpty(t, dir)
+	require.NoError(t, afero.WriteFile(props.FS, filepath.Join(dir, "rotation.json"), []byte(record), 0o600))
+}
+
+func fingerprint(t *testing.T, armored []byte) string {
+	t.Helper()
+
+	ring, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(armored))
+	require.NoError(t, err)
+
+	return fmt.Sprintf("%X", ring[0].PrimaryKey.Fingerprint)
 }
 
 func armoredReleaseKey(t *testing.T) []byte {
