@@ -74,6 +74,12 @@ include:
     inputs:
       args: "release --clean --parallelism=1"
       pro: true
+  # Pushes the cask GoReleaser renders (skip_upload: true) to
+  # phpboyscout/homebrew with the CI job token, which the tap allowlists;
+  # GoReleaser's own token: field is GitHub-only (spec 0212).
+  - component: gitlab.com/phpboyscout/cicd/homebrew-tap@main
+    inputs:
+      name: gtb
   - component: gitlab.com/phpboyscout/cicd/zensical-pages@main
 
   # Release MR machinery — colophon, the estate's own orchestrator. It
@@ -211,30 +217,6 @@ goreleaser:
   before_script:
     - echo "$AWS_WEB_IDENTITY_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
     - test -f cli/pkg/cmd/root/assets/site/index.html || { echo "the docs site artefact is missing; gtb docs serve would ship empty"; exit 1; }
-  # The component keeps only dist/artifacts.json, which colophon reads; an
-  # overlay replaces that list, so it is restated beside the rendered cask the
-  # homebrew-tap job pushes.
-  artifacts:
-    paths:
-      - dist/artifacts.json
-      - dist/**/Casks/gtb.rb
-
-# homebrew-tap — publishes the cask GoReleaser rendered (skip_upload: true) to
-# phpboyscout/homebrew with the CI job token, which the tap allowlists. It
-# replaced GoReleaser's own push, which needed an SSH deploy key because its
-# token: field is GitHub-only. The tag pattern is the goreleaser component's.
-# The script is the one gtb scaffolds for a generated project's tap (spec
-# 0212), kept identical to it.
-homebrew-tap:
-  stage: release
-  image: registry.gitlab.com/phpboyscout/images/ci-base:v0.3.6
-  needs:
-    - job: goreleaser
-      artifacts: true
-  rules:
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
-  script:
-    - bash scripts/push-homebrew-cask.sh gtb phpboyscout/homebrew
 
 # gtb-docs-site — the static site the release binary embeds for `docs serve`.
 # The zensical-pages component never runs on tags and goreleaser's image has

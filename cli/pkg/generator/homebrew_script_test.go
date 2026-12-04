@@ -1,7 +1,6 @@
 package generator
 
 import (
-	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,24 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The scaffold's copy is canonical and gtb's own release runs the same bytes
-// (spec 0212 D5).
-const (
-	ownHomebrewScript      = "../../../scripts/push-homebrew-cask.sh"
-	scaffoldHomebrewScript = "assets/skeleton/scripts/push-homebrew-cask.sh"
-)
-
-func TestHomebrewScripts_AreIdentical(t *testing.T) {
-	t.Parallel()
-
-	own, err := os.ReadFile(ownHomebrewScript)
-	require.NoError(t, err)
-
-	scaffold, err := os.ReadFile(scaffoldHomebrewScript)
-	require.NoError(t, err)
-
-	assert.True(t, bytes.Equal(own, scaffold), "scripts/push-homebrew-cask.sh and the scaffold's copy have drifted")
-}
+const scaffoldHomebrewScript = "assets/skeleton/scripts/push-homebrew-cask.sh"
 
 // The fixtures are fixed bash scripts that take their paths from the
 // environment, so no command line is assembled from a variable.

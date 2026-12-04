@@ -247,7 +247,7 @@ snapshot:
 
 # Homebrew cask published to the GitLab-hosted tap at
 # gitlab.com/phpboyscout/homebrew (mirrored from the previous GitHub
-# tap during the GitLab migration). The homebrew-tap job pushes it with
+# tap during the GitLab migration). cicd's homebrew-tap component pushes it with
 # the CI job token, which the tap's allowlist names go-tool-base for.
 homebrew_casks:
   # binary: is deprecated in favour of binaries:, and is omitted rather than
@@ -277,10 +277,10 @@ homebrew_casks:
     dependencies:
       - formula: go
       - formula: golangci-lint
-    # GoReleaser only renders the cask into dist/; the homebrew-tap job in
-    # .gitlab-ci.yml pushes it to phpboyscout/homebrew with the CI job token
-    # (scripts/push-homebrew-cask.sh). GoReleaser's own push needed an SSH
-    # deploy key, because its `token:` field is GitHub-only.
+    # GoReleaser only renders the cask into dist/; cicd's homebrew-tap
+    # component pushes it to phpboyscout/homebrew with the CI job token.
+    # GoReleaser's own push needed an SSH deploy key, because its `token:`
+    # field is GitHub-only.
     skip_upload: true
     repository:
       owner: phpboyscout
