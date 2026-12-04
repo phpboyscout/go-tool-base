@@ -92,6 +92,13 @@ func resolveString(cfg config.Reader, key, toolDefault, frameworkDefault string)
 	return frameworkDefault
 }
 
+// ExternalKeyEmail is the WKD address update fetches the release key from:
+// the config key, else the tool's Signing.ExternalKeyEmail, with a blank value
+// counting as unset. Empty means no external release key.
+func ExternalKeyEmail(cfg config.Reader, signing props.SigningConfig) string {
+	return resolveString(cfg, ConfigKeyUpdateExternalKeyEmail, signing.ExternalKeyEmail, externalKeyEmailDefault)
+}
+
 // verifyManifestSignature resolves the trust set, fetches the detached
 // signature, and verifies it against the raw manifest bytes. It runs
 // before the manifest is parsed (spec decision 17).

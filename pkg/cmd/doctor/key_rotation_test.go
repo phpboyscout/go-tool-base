@@ -84,6 +84,52 @@ func testCheckKeyRotation(t *testing.T, style p.ConfigDir) {
 		assert.Equal(t, CheckFail, checkKeyRotation(context.Background(), props).Status)
 	})
 
+	// Update never parses the authority keys in these two cases, so it does
+	// not refuse, and doctor must not say it does (go-tool-base#270).
+	t.Run("a malformed authority key with no release key only warns", func(t *testing.T) {
+		t.Parallel()
+
+		props := withAuthority("{}\n")
+		props.Tool.Signing.EmbeddedKeys = nil
+		props.Tool.Signing.RotationAuthorityKeys = []string{"RWkey"}
+		res := checkKeyRotation(context.Background(), props)
+		require.Equal(t, CheckWarn, res.Status, res.Message)
+		assert.Contains(t, res.Message, "nothing to rotate")
+	})
+
+	// The tool's own Signing.ExternalKeyEmail is a release key to update, as
+	// the config key is, so update parses the authority keys and refuses.
+	t.Run("a malformed authority key with only the tool's external key email fails", func(t *testing.T) {
+		t.Parallel()
+
+		props := withAuthority("{}\n")
+		props.Tool.Signing.EmbeddedKeys = nil
+		props.Tool.Signing.ExternalKeyEmail = "release@example.org"
+		props.Tool.Signing.RotationAuthorityKeys = []string{"RWkey"}
+		res := checkKeyRotation(context.Background(), props)
+		assert.Equal(t, CheckFail, res.Status, res.Message)
+	})
+
+	t.Run("the tool's external key email counts as a release key", func(t *testing.T) {
+		t.Parallel()
+
+		props := withAuthority("{}\n")
+		props.Tool.Signing.EmbeddedKeys = nil
+		props.Tool.Signing.ExternalKeyEmail = "release@example.org"
+		res := checkKeyRotation(context.Background(), props)
+		assert.NotContains(t, res.Message, "nothing to rotate")
+	})
+
+	t.Run("a malformed authority key with rotation off only warns", func(t *testing.T) {
+		t.Parallel()
+
+		props := withAuthority("update:\n  rotation:\n    enabled: false\n")
+		props.Tool.Signing.RotationAuthorityKeys = []string{"RWkey"}
+		res := checkKeyRotation(context.Background(), props)
+		require.Equal(t, CheckWarn, res.Status, res.Message)
+		assert.Contains(t, res.Message, setup.ConfigKeyUpdateRotationEnabled)
+	})
+
 	t.Run("authority keys with no release key warn", func(t *testing.T) {
 		t.Parallel()
 
