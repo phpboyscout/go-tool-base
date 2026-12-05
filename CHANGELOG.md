@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.57.1](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.57.1)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.57.0...v0.57.1)
+
+### Bug Fixes
+
+- **deps**: update go modules ([fc9a16b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/fc9a16b46b6de9f7a5b2aa91d1e38d2497f5d90e))
+- **doctor**: say which keys the rotation record was checked against ([7b48043](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7b4804382809b23d5923c7630662a335f8aa965d))
+
 ## [v0.57.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.57.0)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.56.0...v0.57.0)
