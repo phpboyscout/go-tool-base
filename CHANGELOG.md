@@ -1,5 +1,32 @@
 # Changelog
 
+## [v0.58.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.58.0)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.57.0...v0.58.0)
+
+### Notes
+
+- doctor warns, and generate and regenerate print a hint, while a tool with a release key does not require signatures on update.
+
+- a generated GitLab project with a Homebrew tap now pushes its cask through cicd's homebrew-tap component; regenerate removes the old job and script.
+
+- newly generated projects build reproducible release binaries (commit date and file times instead of build time).
+
+- A release signed by a revoked key now names the key, and the date it was revoked when the stored rotation record has one (a record saved before this release, or a manifest revoke without a date, gives none); scripts matching the old "signed by a key that a rotation manifest revoked" text need updating.
+
+### Features
+
+- **signing**: warn while a tool with a release key does not require signatures ([6a678ff](https://gitlab.com/phpboyscout/go-tool-base/-/commit/6a678ff564f507f40caffa55e8fd6afa35f13f53))
+- **generator**: push a scaffolded project's Homebrew cask through cicd's homebrew-tap component ([2e42312](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2e42312a041041b7338cb7c21ba421aee797ad4e))
+- **generator**: scaffold release builds that give the same bytes from the same tag ([43b2aa9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/43b2aa98f3daf4fc24f18cf5e3b14a2978ea9d52))
+- **update**: name the revoked key and its revoke date ([1ef4304](https://gitlab.com/phpboyscout/go-tool-base/-/commit/1ef430418219983bdf8e0722fb7a0099b1b0fece))
+
+### Bug Fixes
+
+- **deps**: update go modules ([5cb1ff6](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5cb1ff6210f6a3c03f867fafab2667134d344a83))
+- **deps**: update go modules ([fc9a16b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/fc9a16b46b6de9f7a5b2aa91d1e38d2497f5d90e))
+- **doctor**: say which keys the rotation record was checked against ([7b48043](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7b4804382809b23d5923c7630662a335f8aa965d))
+
 ## [v0.57.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.57.0)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.56.0...v0.57.0)
