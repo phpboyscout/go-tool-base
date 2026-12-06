@@ -67,8 +67,13 @@ builds:
       - -s -w
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
-      - -X main.date={{.Date}}
+      - -X main.date={{.CommitDate}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
 ```
+
+`{{.CommitDate}}` and `{{ .CommitTimestamp }}` take the commit's time rather
+than the build's, so two builds of one tag give the same bytes. A project
+`gtb generate` scaffolds gets both, with `-trimpath`.
 
 ---
 

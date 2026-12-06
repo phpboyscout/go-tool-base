@@ -35,11 +35,14 @@ builds:
       # user pastes reads "example.com/mod@v1.2.3/file.go:42" rather than naming
       # the directory the release happened to be built in.
       - -trimpath
+    # The commit's time rather than the build's, for the version date and the
+    # file times, so two builds of one tag give the same bytes.
+    mod_timestamp: "{{ "{{" }} .CommitTimestamp {{ "}}" }}"
     ldflags:
       - -s -w
       - -X {{ .ModulePath }}/internal/version.version={{ "{{" }}.Version{{ "}}" }}
       - -X {{ .ModulePath }}/internal/version.commit={{ "{{" }}.Commit{{ "}}" }}
-      - -X {{ .ModulePath }}/internal/version.date={{ "{{" }}.Date{{ "}}" }}
+      - -X {{ .ModulePath }}/internal/version.date={{ "{{" }}.CommitDate{{ "}}" }}
     # Run the binary once before anything is published: a release whose
     # binary cannot start (a link file left out of the build, a feature
     # enabled with no adapter) ships green from a pipeline that never ran it,
