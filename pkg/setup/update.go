@@ -155,6 +155,9 @@ type SelfUpdater struct {
 	// rotationStore holds the applied record; nil is the file under the
 	// tool's config directory.
 	rotationStore trust.RotationStore
+	// rotationInUse is the store the resolver applies rotation through, read
+	// for the date a revoked key was revoked.
+	rotationInUse trust.RotationStore
 	// rotationNotKept is why rotationStore's default cannot keep the record.
 	rotationNotKept error
 	// rotationApplier is the resolver's rotation half, set only when the
@@ -735,7 +738,7 @@ func (s *SelfUpdater) buildDefaultKeyResolver() error {
 			return errors.Wrap(err, "configuring update signature verification")
 		}
 
-		s.rotationApplier, r = rotating, rotating
+		s.rotationApplier, s.rotationInUse, r = rotating, store, rotating
 	}
 
 	s.keyResolver = r

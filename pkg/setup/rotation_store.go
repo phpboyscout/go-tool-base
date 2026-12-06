@@ -5,10 +5,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	iofs "io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/spf13/afero"
 
@@ -120,7 +122,8 @@ func (s *fileRotationStore) Load(context.Context) (trust.RotationRecord, error) 
 
 // Save refuses a lower epoch, other keys at the stored epoch, and a record
 // lacking a revoke it holds, because revocation is permanent (spec 0101 D20)
-// and ApplyRotation does not serialise Load and Save. The record is written to
+// and ApplyRotation does not serialise Load and Save. For the same reason it
+// keeps every revoke date it holds over the record's (D11). The record is written to
 // a temporary file and renamed over the old one, so a crash leaves one record
 // or the other.
 func (s *fileRotationStore) Save(_ context.Context, rec trust.RotationRecord) error {
@@ -143,6 +146,8 @@ func (s *fileRotationStore) Save(_ context.Context, rec trust.RotationRecord) er
 	if dropped := droppedRevokes(stored, rec); len(dropped) > 0 {
 		return errors.Wrapf(trust.ErrRotationRefused, "epoch %d drops the stored revoke of %s", rec.Epoch, strings.Join(dropped, ", "))
 	}
+
+	rec.RevokedSince = keepStoredRevokeDates(stored.RevokedSince, rec.RevokedSince)
 
 	data, err := json.Marshal(rec)
 	if err != nil {
@@ -257,4 +262,19 @@ func sameSet(a, b []string) bool {
 	slices.Sort(b)
 
 	return slices.Equal(a, b)
+}
+
+func keepStoredRevokeDates(stored, incoming map[string]time.Time) map[string]time.Time {
+	if len(stored) == 0 {
+		return incoming
+	}
+
+	merged := maps.Clone(incoming)
+	if merged == nil {
+		merged = make(map[string]time.Time, len(stored))
+	}
+
+	maps.Copy(merged, stored)
+
+	return merged
 }

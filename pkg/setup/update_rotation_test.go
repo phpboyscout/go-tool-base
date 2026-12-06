@@ -248,9 +248,38 @@ func TestVerifyManifestSignature_AScheduledManifestCanRevoke(t *testing.T) {
 	err := updater(oldProvider).verifyManifestSignature(context.Background(), old, oldChecksums)
 	require.ErrorIs(t, err, verify.ErrSignerRevoked)
 	require.ErrorIs(t, err, verify.ErrSignatureInvalid, "code matching the invalid-signature sentinel still matches")
-	assert.Contains(t, err.Error(), "release v2.0.0 is signed by a key that a rotation manifest revoked")
+	rec, loadErr := store.Load(context.Background())
+	require.NoError(t, loadErr)
+	since := rec.RevokedSince[fingerprintOf(t, f.compromised)]
+	require.False(t, since.IsZero(), "the manifest's revoke date is stored")
+	assert.Contains(t, err.Error(), "release v2.0.0 is signed by key "+fingerprintOf(t, f.compromised)+
+		", which a rotation manifest revoked on "+since.UTC().Format(time.DateOnly))
 	assert.Contains(t, errors.FlattenHints(err), "compromised key or a stale mirror")
 	assert.Contains(t, errors.FlattenHints(err), "Don't install it; report it to the tool's maintainers.")
+}
+
+// A record stored before revoke dates existed has none, and the message still
+// names the key (go-tool-base#275).
+func TestVerifyManifestSignature_AnUndatedRevokeStillNamesTheKey(t *testing.T) {
+	t.Parallel()
+
+	f := newRotationFixture(t)
+	store := newRotationStore(afero.NewMemMapFs(), rotationTestDir)
+	require.NoError(t, store.Save(context.Background(), trust.RotationRecord{
+		Epoch:   1,
+		Added:   []string{string(f.replacement.armoredPub)},
+		Revoked: []string{fingerprintOf(t, f.compromised)},
+	}))
+
+	rel, provider, checksums := rotationRelease(t, f.compromised, nil, nil)
+	s := f.unresolvedUpdater(provider, true)
+	s.rotationStore = store
+	require.NoError(t, s.buildDefaultKeyResolver())
+
+	err := s.verifyManifestSignature(context.Background(), rel, checksums)
+	require.ErrorIs(t, err, verify.ErrSignerRevoked)
+	assert.Contains(t, err.Error(), "is signed by key "+fingerprintOf(t, f.compromised)+", which a rotation manifest revoked")
+	assert.NotContains(t, err.Error(), "revoked on")
 }
 
 // A key nobody trusted is told apart from a revoked one (#214): it is usually

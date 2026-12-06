@@ -30,7 +30,8 @@ Feature: Self-update across a release key rotation
     Given the channel publishes "v1.3.0" signed by the compromised key
     When I run gtb with "update"
     Then the exit code is not 0
-    And stderr contains "release v1.3.0 is signed by a key that a rotation manifest revoked"
+    And stderr contains "release v1.3.0 is signed by key"
+    And stderr contains "which a rotation manifest revoked on"
     And stderr contains "report it to the tool's maintainers"
 
   Scenario: An install that skips the release introducing the manifest picks it up from the next one
@@ -69,7 +70,8 @@ Feature: Self-update across a release key rotation
     Given the channel publishes "v1.3.0" signed by the compromised key
     When I run gtb with "update"
     Then the exit code is not 0
-    And stderr contains "release v1.3.0 is signed by a key that a rotation manifest revoked"
+    And stderr contains "release v1.3.0 is signed by key"
+    And stderr contains "which a rotation manifest revoked on"
     And stderr contains "report it to the tool's maintainers"
 
     Examples:

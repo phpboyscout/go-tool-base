@@ -158,6 +158,36 @@ func (f failingFs) Rename(oldname, newname string) error {
 	return f.Fs.Rename(oldname, newname)
 }
 
+// Two applies that load the same record can race, so Save keeps every revoke
+// date it holds over the incoming record's (spec 0101 D11, go-tool-base#275).
+func TestRotationStore_SaveKeepsEveryStoredRevokeDate(t *testing.T) {
+	t.Parallel()
+
+	fs := afero.NewMemMapFs()
+	store := newRotationStore(fs, rotationTestDir)
+	ctx := context.Background()
+	first := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	later := first.AddDate(0, 1, 0)
+
+	require.NoError(t, store.Save(ctx, trust.RotationRecord{
+		Epoch: 2, Revoked: []string{fp("ABCD")}, RevokedSince: map[string]time.Time{fp("ABCD"): first},
+	}))
+	require.NoError(t, store.Save(ctx, trust.RotationRecord{
+		Epoch: 3, Revoked: []string{fp("ABCD"), fp("EF01")},
+		RevokedSince: map[string]time.Time{fp("ABCD"): first.AddDate(0, -1, 0), fp("EF01"): later},
+	}))
+	require.NoError(t, store.Save(ctx, trust.RotationRecord{
+		Epoch: 4, Revoked: []string{fp("ABCD"), fp("EF01")},
+		RevokedSince: map[string]time.Time{fp("ABCD"): later.AddDate(0, 1, 0), fp("EF01"): later.AddDate(0, 1, 0)},
+	}))
+	require.NoError(t, store.Save(ctx, trust.RotationRecord{Epoch: 5, Revoked: []string{fp("ABCD"), fp("EF01")}}))
+
+	got, err := store.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]time.Time{fp("ABCD"): first, fp("EF01"): later}, got.RevokedSince,
+		"an earlier date, a later one or none never moves a stored date")
+}
+
 // A Save that could not write or replace the record reports it, so the updater
 // never believes a revoke is stored when it is not.
 func TestRotationStore_SaveReportsAFailedWrite(t *testing.T) {

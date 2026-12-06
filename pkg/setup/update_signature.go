@@ -2,7 +2,9 @@ package setup
 
 import (
 	"context"
+	"fmt"
 	"strings"
+	"time"
 
 	"gitlab.com/phpboyscout/go/config"
 
@@ -200,7 +202,7 @@ func (s *SelfUpdater) verifyAgainstTrustSet(ctx context.Context, rel forge.Relea
 
 	fingerprint, err := trustSet.VerifyManifestSignatureSigner(manifest, sig)
 	if errors.Is(err, verify.ErrSignerRevoked) {
-		return explainRevokedSigner(rel, err)
+		return s.explainRevokedSigner(ctx, rel, err)
 	}
 
 	if err != nil {
@@ -247,11 +249,35 @@ func (s *SelfUpdater) findSignatureAsset(rel forge.Release) (forge.ReleaseAsset,
 
 // explainRevokedSigner tells a release signed by a revoked key apart from one
 // signed by an unknown key, because the user should stop and report it rather
-// than check their configuration (#214). The key and the revoke date are not
-// named yet: go/signing-openpgp#1 and go/signing-trust#2.
-func explainRevokedSigner(rel forge.Release, err error) error {
-	return errors.WithHint(
-		errors.Wrapf(err, "release %s is signed by a key that a rotation manifest revoked", rel.GetTagName()),
-		"This release may come from a compromised key or a stale mirror. Don't install it; report it to the tool's maintainers.",
-	)
+// than check their configuration (#214). It names the key, and the date it was
+// revoked when the stored record has one (#275).
+func (s *SelfUpdater) explainRevokedSigner(ctx context.Context, rel forge.Release, err error) error {
+	const hint = "This release may come from a compromised key or a stale mirror. Don't install it; report it to the tool's maintainers."
+
+	var revoked *verify.RevokedSignerError
+	if !errors.As(err, &revoked) {
+		return errors.WithHint(errors.Wrapf(err, "release %s is signed by a key that a rotation manifest revoked", rel.GetTagName()), hint)
+	}
+
+	msg := fmt.Sprintf("release %s is signed by key %s, which a rotation manifest revoked", rel.GetTagName(), revoked.Fingerprint)
+	if since := s.revokedSince(ctx, revoked.Fingerprint); !since.IsZero() {
+		msg += " on " + since.UTC().Format(time.DateOnly)
+	}
+
+	return errors.WithHint(errors.Wrap(err, msg), hint)
+}
+
+// revokedSince is the zero time when no date is stored. The date only feeds
+// the message, so a record that cannot be read leaves it out.
+func (s *SelfUpdater) revokedSince(ctx context.Context, fingerprint string) time.Time {
+	if s.rotationInUse == nil {
+		return time.Time{}
+	}
+
+	rec, err := s.rotationInUse.Load(ctx)
+	if err != nil {
+		return time.Time{}
+	}
+
+	return rec.RevokedSince[fingerprint]
 }

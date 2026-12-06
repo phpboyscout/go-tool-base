@@ -43,7 +43,7 @@ require (
 	gitlab.com/phpboyscout/go/signing v0.16.0
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.0
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
-	gitlab.com/phpboyscout/go/signing-trust v0.1.0
+	gitlab.com/phpboyscout/go/signing-trust v0.2.0
 	gitlab.com/phpboyscout/go/transit v0.3.2
 	gitlab.com/phpboyscout/go/transport v0.6.6
 	gitlab.com/phpboyscout/go/workspace v0.2.3
