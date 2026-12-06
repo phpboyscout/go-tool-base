@@ -87,3 +87,18 @@ Feature: CLI Doctor Command
     Then stdout contains "Chat providers"
     And stdout contains "openai-compatible: no API key resolves, so requests are sent without one"
     And stdout does not contain "an-openai-key"
+
+  # #278. The release scenarios are reused for their trust set: bad-signature
+  # embeds a release key and leaves require_signature off, unsigned turns it on.
+  Scenario: A tool with a release key that does not require signatures is warned, and the run still passes
+    Given I set environment variable "GTB_E2E_RELEASE_SCENARIO" to "bad-signature"
+    When I run gtb with "doctor --ci"
+    Then the exit code is 0
+    And stdout contains "[!!] Update signatures: update.require_signature is off, so update installs a release that carries no signature"
+    And stdout contains "gtb enable signing --require-signature"
+
+  Scenario: A tool that requires signatures is not warned
+    Given I set environment variable "GTB_E2E_RELEASE_SCENARIO" to "unsigned"
+    When I run gtb with "doctor --ci"
+    Then the exit code is 0
+    And stdout contains "[OK] Update signatures: required"

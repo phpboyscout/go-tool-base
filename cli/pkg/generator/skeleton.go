@@ -585,6 +585,8 @@ func (g *Generator) generateSkeleton(ctx context.Context, config SkeletonConfig)
 
 	g.reportConflicts()
 
+	g.hintRequireSignature(config.Signing)
+
 	if err := notVerified(failed); err != nil {
 		g.props.Logger.Warn("generated skeleton, not verified", "path", config.Path)
 

@@ -175,6 +175,13 @@ Phase 1 defends against accidental corruption and single-asset tampering, but a 
 > [Phase 2 Signing Prep](../development/phase2-signing-prep.md) checklist has the
 > N+1 / N+2 / N+3 ordering, and the [Signature Verification component](../explanation/components/setup/signature-verification.md)
 > has the verifier API.
+>
+> Until you turn it on, the tool warns you. `generate` and `regenerate` print a
+> hint when the manifest has `signing.enabled: true` and no
+> `require_signature`, and the tool's `doctor` reports an **Update signatures**
+> warning when it has a release key but does not require signatures. For a
+> generated tool, `gtb enable signing --require-signature` sets it in the
+> manifest and the root.
 
 ### Producing signed releases
 
