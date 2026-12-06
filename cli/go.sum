@@ -395,8 +395,8 @@ github.com/sirupsen/logrus v1.10.2 h1:G2SED73/qrAu6YwbdxOD6peLkCBI3z7L+ykJFTXJBB
 github.com/sirupsen/logrus v1.10.2/go.mod h1:SLEg8TqYulVKKfIGHldVp2K2aYz2DKSVBq4g/H5bR7Q=
 github.com/skeema/knownhosts v1.3.3 h1:tiFvsjIW+xqP5cqVsod7atn/xm57OY6v9KwxB1xWUyA=
 github.com/skeema/knownhosts v1.3.3/go.mod h1:2y0ntYxeqSNxOw5pfqSVDcRyBt2FqfxhzNDPoKz/ifQ=
-github.com/spf13/afero v1.16.0 h1:kZ9/AN8TpbfSHIOFPCqOEO8i9n8uj8zTTs5NJjr3xoA=
-github.com/spf13/afero v1.16.0/go.mod h1:0S9JUKNk8IUgcjRxCWaBZ//MdQXBtIrpRlWFRhSM0/o=
+github.com/spf13/afero v1.16.1 h1:3J6xR0LbGJ/XS0gcwrRzUK5vLGQFbt6PmO/VeWtx3jQ=
+github.com/spf13/afero v1.16.1/go.mod h1:0S9JUKNk8IUgcjRxCWaBZ//MdQXBtIrpRlWFRhSM0/o=
 github.com/spf13/cast v1.10.0 h1:h2x0u2shc1QuLHfxi+cTJvs30+ZAHOGRic8uyGTDWxY=
 github.com/spf13/cast v1.10.0/go.mod h1:jNfB8QC9IA6ZuY2ZjDp0KtFO2LZZlg4S/7bzP6qqeHo=
 github.com/spf13/cobra v1.10.2 h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=
@@ -461,8 +461,8 @@ gitlab.com/phpboyscout/go/browser v0.2.3 h1:HgWhsCwaramnzMgxf3tVzRUP8lyqeEXyOOXC
 gitlab.com/phpboyscout/go/browser v0.2.3/go.mod h1:dRW9IJOhrObJAYigI1Y8kwZDdo+EMKkwpufjmv4KEz8=
 gitlab.com/phpboyscout/go/changelog v0.6.2 h1:YDOCNPorjW1RAdNPIavofgLvz8HrJnZD8YeO9RXGbUE=
 gitlab.com/phpboyscout/go/changelog v0.6.2/go.mod h1:rCjtnLc4scMKj8GJsxbu91eJvs+A2Y4zSV8CjnHx0WM=
-gitlab.com/phpboyscout/go/chat v0.41.0 h1:BmInHu8aSNeWK4e/DxUQzSnZY7q2LGe2r+9bno3Aj4o=
-gitlab.com/phpboyscout/go/chat v0.41.0/go.mod h1:iBfwudyq/SyNodeYP1ZhszBi3cwsALKhMuef99Vu4Cs=
+gitlab.com/phpboyscout/go/chat v0.42.0 h1:tRw9P1MP8xf+s3UX3uoYtAWON7OHXn8Wp20rFFDFL6s=
+gitlab.com/phpboyscout/go/chat v0.42.0/go.mod h1:zuvBbkQ1RYsSQOn8sU4kPFoNvl04TdItMJn7FylIBiw=
 gitlab.com/phpboyscout/go/chat-anthropic v0.22.2 h1:uKzPvn1tmoCZIG3hgIcB8PJ4xa4QcGGeHRfJ/2yNZhs=
 gitlab.com/phpboyscout/go/chat-anthropic v0.22.2/go.mod h1:6xpPTBi8NRUVzQ2hVAeN92LEYz5lkudCx4hbf/HV+XA=
 gitlab.com/phpboyscout/go/chat-bedrock v0.9.1 h1:z+OaZo888kZ2AvhwTHktlz8vcKnpbNP+E1Y4h5qbdfE=

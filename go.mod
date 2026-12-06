@@ -27,7 +27,7 @@ require (
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0
 	github.com/hashicorp/consul/api/v2 v2.0.0
 	github.com/pelletier/go-toml/v2 v2.4.3
-	github.com/spf13/afero v1.16.0
+	github.com/spf13/afero v1.16.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
@@ -36,7 +36,7 @@ require (
 	gitlab.com/phpboyscout/go/azureclient v0.1.5
 	gitlab.com/phpboyscout/go/browser v0.2.3
 	gitlab.com/phpboyscout/go/changelog v0.6.2
-	gitlab.com/phpboyscout/go/chat v0.41.0
+	gitlab.com/phpboyscout/go/chat v0.42.0
 	gitlab.com/phpboyscout/go/config v0.21.4
 	gitlab.com/phpboyscout/go/config-afero v0.1.15
 	gitlab.com/phpboyscout/go/config-aws-s3 v0.3.9
