@@ -23,7 +23,7 @@
 #     create them.
 {{- if .HomebrewPushedByJob }}
 #   • The Homebrew tap's job token allowlist must name this project: the
-#     homebrew-tap job pushes the cask to {{ .HomebrewTap }} with
+#     homebrew-tap component pushes the cask to {{ .HomebrewTap }} with
 #     CI_JOB_TOKEN. Only a Maintainer of the tap can add it (CI/CD settings,
 #     job token permissions).
 #   • APPLE_DEV_CERT, APPLE_DEV_CERT_PASSWORD, APPLE_NOTARY_ISSUER_ID,
@@ -80,6 +80,15 @@ include:
   - component: {{ .CIComponentSource }}/goreleaser@{{ .CICDComponentVersion }}
 {{- end }}
   - component: {{ .CIComponentSource }}/zensical-pages@{{ .CICDComponentVersion }}
+{{- if .HomebrewPushedByJob }}
+  # Pushes the cask GoReleaser rendered to the tap with the CI job token, on a
+  # plain release tag. GoReleaser's own push takes a token only for GitHub
+  # (go-tool-base spec 0212).
+  - component: {{ .CIComponentSource }}/homebrew-tap@{{ .CICDComponentVersion }}
+    inputs:
+      name: {{ .Name | escapeYAML }}
+      tap: {{ .HomebrewTap | escapeYAML }}
+{{- end }}
 
   # Release MR machinery: colophon proposes the release MR on the default
   # branch and tags it when it merges. With assets on, it creates the release
@@ -119,7 +128,7 @@ workflow:
 variables:
   # colophon + goreleaser walk the full commit history.
   GIT_DEPTH: "0"
-{{- if or .StaticChannel .HomebrewPushedByJob .Signing.SignsWithKMS }}
+{{- if or .StaticChannel .Signing.SignsWithKMS }}
 {{ if .StaticChannel }}
 # The static release channel's store (go-tool-base spec 0203 D5). The
 # goreleaser component hands the job the estate store's credentials as
@@ -127,11 +136,6 @@ variables:
 # and bucket .goreleaser.yaml uploads to and moves the pointer on. Change
 # them for a store of your own, and make sure {{ .ReleaseBaseURL }}
 # serves the bucket's "{{ .ReleaseBasePath }}/" prefix.
-{{- end }}
-{{- if .HomebrewPushedByJob }}
-# The component keeps only dist/artifacts.json, which colophon reads, and an
-# overlay replaces that list, so it is restated beside the cask the
-# homebrew-tap job pushes. A component that keeps more needs it added here.
 {{- end }}
 goreleaser:
 {{- if .Signing.SignsWithKMS }}
@@ -155,25 +159,5 @@ goreleaser:
 {{- if .Signing.SignsWithKMS }}
   before_script:
     - echo "$AWS_WEB_IDENTITY_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
-{{- end }}
-{{- if .HomebrewPushedByJob }}
-  artifacts:
-    paths:
-      - dist/artifacts.json
-      - dist/**/Casks/{{ .Name }}.rb
-
-# homebrew-tap publishes the cask GoReleaser rendered (go-tool-base spec
-# 0212) to the tap with the CI job token. GoReleaser's own push takes a token
-# only for GitHub. Only a plain release tag moves the cask.
-homebrew-tap:
-  stage: release
-  image: registry.gitlab.com/phpboyscout/images/ci-base:v0.3.7
-  needs:
-    - job: goreleaser
-      artifacts: true
-  rules:
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
-  script:
-    - bash scripts/push-homebrew-cask.sh {{ .Name | escapeShellArg }} {{ .HomebrewTap | escapeShellArg }}
 {{- end }}
 {{- end }}

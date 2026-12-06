@@ -105,7 +105,7 @@ func TestSetSetting_LeavesNothingForRegenerate(t *testing.T) {
 	}{
 		{"ci.component_source", []string{"gitlab.example.org/cicd"}, ".gitlab-ci.yml"},
 		{"description", []string{"a better widget"}, "zensical.toml"},
-		{"homebrew.tap", []string{"acme/homebrew-tap"}, "scripts/push-homebrew-cask.sh"},
+		{"homebrew.tap", []string{"acme/homebrew-tap"}, ".gitlab-ci.yml"},
 		{"module_path", []string{"gitlab.com/acme/widget2"}, ".golangci.yaml"},
 		{"release_source.host", []string{"gitlab.example.org"}, ".goreleaser.yaml"},
 		{"release_source.repo", []string{"acme/other"}, "zensical.toml"},
@@ -132,10 +132,15 @@ func TestSetSetting_RemovesAFileTheSettingStopsProducing(t *testing.T) {
 	t.Parallel()
 
 	g, fsys, _ := newSettingsSkeletonProject(t)
-	require.NoError(t, g.SetSetting(context.Background(), "homebrew.tap", []string{"acme/homebrew-tap"}))
-	require.NoError(t, g.UnsetSetting(context.Background(), "homebrew.tap"))
+	moveToTheStaticChannel(t, g)
 
-	exists, err := afero.Exists(fsys, settingsSkeletonRoot+"/scripts/push-homebrew-cask.sh")
+	exists, err := afero.Exists(fsys, settingsSkeletonRoot+"/scripts/move-pointer.sh")
+	require.NoError(t, err)
+	require.True(t, exists, "the static channel writes the pointer script")
+
+	require.NoError(t, g.SetSetting(context.Background(), "release_source.type", []string{"gitlab"}))
+
+	exists, err = afero.Exists(fsys, settingsSkeletonRoot+"/scripts/move-pointer.sh")
 	require.NoError(t, err)
 	assert.False(t, exists)
 
@@ -171,15 +176,24 @@ func TestSetSetting_KeepsAHandEditedFileItWouldRemove(t *testing.T) {
 	t.Parallel()
 
 	g, fsys, buf := newSettingsSkeletonProject(t)
-	require.NoError(t, g.SetSetting(context.Background(), "homebrew.tap", []string{"acme/homebrew-tap"}))
+	moveToTheStaticChannel(t, g)
 
-	script := settingsSkeletonRoot + "/scripts/push-homebrew-cask.sh"
+	script := settingsSkeletonRoot + "/scripts/move-pointer.sh"
 	require.NoError(t, afero.WriteFile(fsys, script, []byte("#!/bin/sh\n# mine\n"), 0o755))
 
-	require.NoError(t, g.UnsetSetting(context.Background(), "homebrew.tap"))
+	require.NoError(t, g.SetSetting(context.Background(), "release_source.type", []string{"gitlab"}))
 
 	assert.Equal(t, "#!/bin/sh\n# mine\n", readGenerated(t, fsys, script))
-	assert.True(t, buf.ContainsLevel(logger.WarnLevel, "scripts/push-homebrew-cask.sh was edited by hand"), "%v", buf.Messages())
+	assert.True(t, buf.ContainsLevel(logger.WarnLevel, "scripts/move-pointer.sh was edited by hand"), "%v", buf.Messages())
+}
+
+// moveToTheStaticChannel sets the base URL and then the type, the order a
+// hosted project moves in (#143).
+func moveToTheStaticChannel(t *testing.T, g *Generator) {
+	t.Helper()
+
+	require.NoError(t, g.SetSetting(context.Background(), "release_source.static.base_url", []string{"https://pkg.acme.dev/widget"}))
+	require.NoError(t, g.SetSetting(context.Background(), "release_source.type", []string{"static"}))
 }
 
 func TestSetSetting_LeavesAnIgnoredFile(t *testing.T) {

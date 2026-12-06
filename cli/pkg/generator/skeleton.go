@@ -1238,10 +1238,9 @@ func (g *Generator) walkSkeletonAssets(fsys fs.FS, assetRoot, destPath string, d
 
 // releaseAssets are the scaffold scripts a release configuration calls only
 // in some projects, each with the condition that keeps it: the static
-// channel's pointer move (spec 0203 D5) and the tap job's push (spec 0212 D5).
+// channel's pointer move (spec 0203 D5).
 var releaseAssets = map[string]func(skeletonTemplateData) bool{
-	"scripts/move-pointer.sh":       skeletonTemplateData.StaticChannel,
-	"scripts/push-homebrew-cask.sh": skeletonTemplateData.HomebrewPushedByJob,
+	"scripts/move-pointer.sh": skeletonTemplateData.StaticChannel,
 }
 
 // omittedReleaseAsset reports whether relPath is a release script the

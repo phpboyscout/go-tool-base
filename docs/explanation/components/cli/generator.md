@@ -125,11 +125,13 @@ gets a `homebrew_casks` entry and a `notarize:` block in `.goreleaser.yaml`,
 gated on `APPLE_DEV_CERT`, and the build gains an `id` for that block to name.
 How the cask reaches the tap depends on the forge:
 
--   **GitLab:** GoReleaser only renders the cask (`skip_upload: true`). The
-    `homebrew-tap` job in `.gitlab-ci.yml` pushes it with the CI job token
-    through `scripts/push-homebrew-cask.sh`, which only a GitLab project with a
-    tap gets. A `goreleaser:` overlay keeps the rendered cask as an artefact
-    for that job. gtb's own release runs the same script.
+-   **GitLab:** GoReleaser only renders the cask (`skip_upload: true`).
+    `.gitlab-ci.yml` includes cicd's `homebrew-tap` component, with the tool's
+    name and the tap as inputs, and it pushes the cask with the CI job token.
+    The `goreleaser` component keeps the rendered cask as an artefact on its
+    own. gtb's own release uses the same component. A project generated before
+    this carried a `homebrew-tap` job and `scripts/push-homebrew-cask.sh`, and
+    regenerate removes the script while it is unedited.
 -   **GitHub:** GoReleaser pushes the cask itself with `HOMEBREW_TAP_TOKEN`,
     which the goreleaser workflow passes from a secret. A prerelease tag leaves
     the cask alone (`skip_upload: auto`).
