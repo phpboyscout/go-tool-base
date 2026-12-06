@@ -25,9 +25,12 @@ builds:
       - arm64
     flags:
       - -trimpath
+    # Commit time rather than build time, for the version date and file
+    # times, so two builds of one tag give the same bytes (#277).
+    mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags:
       - -s -w
-      - -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.version={{.Version}} -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.commit={{.Commit}} -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.date={{.Date}}
+      - -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.version={{.Version}} -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.commit={{.Commit}} -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.date={{.CommitDate}}
       - -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/cmd/root.otelAuth={{.Env.GTB_OTEL_AUTH}}
     # Run the binary once before anything is published: a release whose
     # binary cannot start (a link file left out of the build, a feature
@@ -50,9 +53,12 @@ builds:
       - arm64
     flags:
       - -trimpath
+    # Commit time rather than build time, for the version date and file
+    # times, so two builds of one tag give the same bytes (#277).
+    mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags:
       - -s -w
-      - -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.version={{.Version}} -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.commit={{.Commit}} -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.date={{.Date}}
+      - -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.version={{.Version}} -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.commit={{.Commit}} -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/version.date={{.CommitDate}}
       - -X gitlab.com/phpboyscout/go-tool-base/cli/pkg/cmd/root.otelAuth={{.Env.GTB_OTEL_AUTH}}
     # Run the binary once before anything is published: a release whose
     # binary cannot start (a link file left out of the build, a feature

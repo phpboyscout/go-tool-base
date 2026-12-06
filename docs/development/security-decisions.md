@@ -223,6 +223,39 @@ Spec: [`0162-gtb-framework-followups`](https://gitlab.com/phpboyscout/go-tool-ba
 
 ---
 
+## Review: 2026-12-06 (release trust, phase 0)
+
+### Accepted Risks
+
+#### P0-14: Telemetry token compiled into gtb's release binaries
+
+**Severity:** Low | **Status:** Accepted
+
+gtb's own release binaries carry the Grafana Cloud token they send telemetry with, injected at build time from the `GTB_OTEL_AUTH` CI variable. Anyone holding a binary can read it out with a decompiler, so it is hidden rather than secret.
+
+**Rationale.** The token writes only to a Grafana Cloud instance kept outside the estate, and it can be rotated. A public ingest endpoint with no credential was the alternative, and it was rejected. A new token is issued at each major version, and the previous major's token stays valid so binaries from the last major keep reporting while users upgrade. A token found to be misused is rotated at once.
+
+**Tool author guidance.** This applies to gtb's own binary only. A tool built on gtb sets its own endpoint and headers in `props.Tool.Telemetry`, and decides for itself whether to compile a credential in.
+
+Spec: [`0012-opt-in-telemetry`](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0012-opt-in-telemetry), GTB Binary Configuration, note of 2026-12-06.
+
+---
+
+### Remediated
+
+#### P0-15: Release builds were not reproducible
+
+**Severity:** Low | **Status:** Remediated, with two limits
+
+gtb's release build stamped the build time into the binary and its archived files, so no two builds of one tag matched. It now uses the commit's date for `version.date` and the commit's timestamp for file times (`mod_timestamp`), alongside `-trimpath`, so two builds of the same tag with the same inputs give the same bytes.
+
+**Limits.**
+
+- **An outside rebuild of linux and windows binaries differs from the published one** by the telemetry token above, which comes from a CI variable nobody outside the release pipeline holds. Rebuilt with the same value, the binaries match.
+- **darwin binaries are signed and notarised** after the build, which changes their bytes. A rebuild cannot match them byte for byte. Compare after stripping the signature, or check the linux and windows binaries instead.
+
+---
+
 ## Adding New Entries
 
 When a new security audit or review produces findings, add them to this document under a dated audit heading. Each entry should include:
