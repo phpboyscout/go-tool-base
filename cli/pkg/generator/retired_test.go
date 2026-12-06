@@ -71,4 +71,19 @@ func TestRetireSkeletonFiles(t *testing.T) {
 		assert.True(t, exists)
 		assert.True(t, log.ContainsLevel(logger.WarnLevel, rp))
 	})
+
+	t.Run("the Homebrew cask script cicd's component replaced is retired", func(t *testing.T) {
+		t.Parallel()
+
+		const script = "scripts/push-homebrew-cask.sh"
+
+		fs := afero.NewMemMapFs()
+		g := New(&props.Props{FS: fs, Logger: logger.NewNoop()}, &Config{Path: "/work"})
+		require.NoError(t, afero.WriteFile(fs, "/work/"+script, []byte("generated\n"), 0o755))
+
+		g.retireSkeletonFiles(map[string]string{script: calculateHash([]byte("generated\n"))})
+
+		exists, _ := afero.Exists(fs, "/work/"+script)
+		assert.False(t, exists, "#274")
+	})
 }

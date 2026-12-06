@@ -1,8 +1,8 @@
 @generator @integration @homebrew-tap
 Feature: A generated tool can publish itself to a Homebrew tap
   A project names a tap on its own GitLab or GitHub, and each release then
-  renders a cask and publishes it there. On GitLab the pipeline pushes it with
-  the CI job token through a scaffolded script; on GitHub GoReleaser pushes it
+  renders a cask and publishes it there. On GitLab cicd's homebrew-tap
+  component pushes it with the CI job token; on GitHub GoReleaser pushes it
   with a tap-token secret. A project that names no tap renders none of it.
 
   Covers https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0212-a-generated-tool-can-publish-to-a-homebrew-tap
@@ -14,9 +14,8 @@ Feature: A generated tool can publish itself to a Homebrew tap
     And the project manifest contains "tap: acme/homebrew"
     And the generated ".goreleaser.yaml" file contains "homebrew_casks:"
     And the generated ".goreleaser.yaml" file contains "skip_upload: true"
-    And the generated ".gitlab-ci.yml" file contains "homebrew-tap:"
-    And the generated ".gitlab-ci.yml" file contains "bash scripts/push-homebrew-cask.sh"
-    And the generated "scripts/push-homebrew-cask.sh" file contains "CI_JOB_TOKEN"
+    And the generated ".gitlab-ci.yml" file contains "/homebrew-tap@"
+    And the generated "scripts/push-homebrew-cask.sh" file does not exist
     When I run gtb in the project with "unset homebrew.tap"
     And I run gtb in the project with "regenerate project --overwrite allow"
     Then the project exit code is 0

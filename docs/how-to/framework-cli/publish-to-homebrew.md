@@ -44,7 +44,9 @@ downloads the release without credentials.
 
 ## 2. Grant the push
 
-**GitLab.** The `homebrew-tap` job pushes the cask with the CI job token, so
+**GitLab.** cicd's
+[`homebrew-tap` component](https://cicd-34b8aa.gitlab.io/reference/go/homebrew-tap/),
+which the generated `.gitlab-ci.yml` includes, pushes the cask with the CI job token, so
 the tap must allow this project's job token. A Maintainer of the tap adds the
 project under the tap's **Settings > CI/CD > Job token permissions**. The tap
 must be on the same GitLab instance as the project.

@@ -697,8 +697,9 @@ func (d skeletonTemplateData) ReleaseBasePath() string {
 // HomebrewCask reports whether a release publishes a cask (spec 0212 D1).
 func (d skeletonTemplateData) HomebrewCask() bool { return d.HomebrewTap != "" }
 
-// HomebrewPushedByJob reports whether the pipeline pushes the cask with the
-// job token rather than GoReleaser pushing it: GitLab's path (spec 0212 D3).
+// HomebrewPushedByJob reports whether cicd's homebrew-tap component pushes the
+// cask with the job token rather than GoReleaser pushing it: GitLab's path
+// (spec 0212 D3).
 func (d skeletonTemplateData) HomebrewPushedByJob() bool {
 	return d.HomebrewCask() && d.GitLabCI()
 }

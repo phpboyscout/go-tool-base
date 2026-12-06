@@ -10,8 +10,10 @@ import (
 // does. Regenerate removes each from a project that still has it as
 // generated, because a stale one keeps working against its replacement: the
 // releaser-pleaser workflow would run beside colophon's on every push (#110).
+// The cask script went when cicd's homebrew-tap component took its job (#274).
 var retiredSkeletonFiles = []string{
 	".github/workflows/releaser-pleaser.yaml",
+	"scripts/push-homebrew-cask.sh",
 }
 
 // retireSkeletonFiles removes the retired files whose content is still what

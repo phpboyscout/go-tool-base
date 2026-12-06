@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/forge"
@@ -50,16 +51,16 @@ func TestGenerateSkeleton_HomebrewTapOnGitLab(t *testing.T) {
 	assert.Contains(t, gr, "        - hbtool\n", "notarize names the build")
 
 	ci := readGenerated(t, fs, "/work/.gitlab-ci.yml")
-	assert.Contains(t, ci, "homebrew-tap:")
-	assert.Contains(t, ci, "bash scripts/push-homebrew-cask.sh 'hbtool' 'acme/tools/homebrew'")
-	assert.Contains(t, ci, "- dist/artifacts.json")
-	assert.Contains(t, ci, "- dist/**/Casks/hbtool.rb")
-	assert.Contains(t, ci, `$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/`)
+	assert.Equal(t, map[string]any{"name": "hbtool", "tap": "acme/tools/homebrew"}, homebrewTapInputs(t, ci),
+		"cicd's homebrew-tap component pushes the cask (#274)")
+	assert.NotContains(t, ci, "\nhomebrew-tap:", "no job of the project's own")
+	assert.NotContains(t, ci, "push-homebrew-cask.sh")
+	assert.NotContains(t, ci, "\ngoreleaser:", "the goreleaser component keeps the cask itself")
 	assert.Contains(t, ci, "job token allowlist")
 	assert.Contains(t, ci, "APPLE_DEV_CERT")
 
-	script := readGenerated(t, fs, "/work/scripts/push-homebrew-cask.sh")
-	assert.Contains(t, script, "CI_JOB_TOKEN")
+	exists, _ := afero.Exists(fs, "/work/scripts/push-homebrew-cask.sh")
+	assert.False(t, exists)
 
 	g.config.Path = "/work"
 	m, err := g.loadManifest()
@@ -112,7 +113,8 @@ func TestGenerateSkeleton_HomebrewTapOnTheStaticChannel(t *testing.T) {
 	ci := readGenerated(t, fs, "/work/.gitlab-ci.yml")
 	assert.Equal(t, 1, strings.Count(ci, "\ngoreleaser:\n"), "one overlay")
 	assert.Contains(t, ci, "RELEASE_STORE_BUCKET: pbs-release-binaries")
-	assert.Contains(t, ci, "- dist/**/Casks/hbtool.rb")
+	assert.NotContains(t, ci, "artifacts:", "the store overlay restates no artefact list")
+	assert.Equal(t, "hbtool", homebrewTapInputs(t, ci)["name"])
 }
 
 // No tap, no change: none of the pieces render, and a script an earlier tap
@@ -137,12 +139,30 @@ func TestGenerateSkeleton_NoHomebrewTapRendersNothing(t *testing.T) {
 
 	exists, _ := afero.Exists(fs, "/work/scripts/push-homebrew-cask.sh")
 	assert.False(t, exists)
+}
 
-	require.NoError(t, afero.WriteFile(fs, "/work/scripts/push-homebrew-cask.sh", []byte("#!/bin/sh\n"), 0o755))
-	require.NoError(t, g.GenerateSkeleton(context.Background(), cfg))
+// homebrewTapInputs returns the inputs of the generated pipeline's
+// homebrew-tap component include, failing when there is none.
+func homebrewTapInputs(t *testing.T, ci string) map[string]any {
+	t.Helper()
 
-	exists, _ = afero.Exists(fs, "/work/scripts/push-homebrew-cask.sh")
-	assert.False(t, exists, "a tap's script left behind is removed")
+	var doc struct {
+		Include []struct {
+			Component string         `yaml:"component"`
+			Inputs    map[string]any `yaml:"inputs"`
+		} `yaml:"include"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(ci), &doc))
+
+	for _, inc := range doc.Include {
+		if strings.HasSuffix(inc.Component, "/homebrew-tap@"+CICDComponentVersion) {
+			return inc.Inputs
+		}
+	}
+
+	require.Failf(t, "no homebrew-tap component", "includes: %+v", doc.Include)
+
+	return nil
 }
 
 func TestValidateHomebrewTap(t *testing.T) {
