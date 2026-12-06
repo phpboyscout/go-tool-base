@@ -230,6 +230,19 @@ func (g *Generator) syncSigningFiles(m Manifest) error {
 	return g.removeGeneratedSigningGo()
 }
 
+// hintRequireSignature reminds the author that a signing-enabled tool still
+// installs unsigned updates. require_signature is held back for the first
+// signed release (spec 0197 D5), and nothing else prompts the flip (#278).
+func (g *Generator) hintRequireSignature(signing ManifestSigning) {
+	if !signing.Enabled || signing.RequireSignature {
+		return
+	}
+
+	g.props.Logger.Warn("signing is enabled but require_signature is off, so the tool installs an update that " +
+		"carries no signature. Once a signed release has shipped, run " +
+		"`gtb enable signing --require-signature`.")
+}
+
 // removeGeneratedSigningGo deletes the pkg/cmd/root/signing.go an older gtb
 // generated, if present. It deliberately leaves internal/trustkeys and any author
 // *.asc keys in place.

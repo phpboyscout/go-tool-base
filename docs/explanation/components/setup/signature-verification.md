@@ -248,6 +248,8 @@ The signing baseline is four fields on `props.Tool.Signing`, set in the tool's r
 | `RequireExternalCrosscheck` (`*bool`) | `false` | When `true`, a WKD fetch failure aborts the update rather than silently falling back to embedded-only. |
 | `ExternalKeyEmail` (`string`) | `""` | Email used to derive the WKD URL; set to the tool's release email. |
 
+Until `RequireSignature` is on, nothing stops an update that carries no signature, so two things remind the author. The tool's `doctor` reports an **Update signatures** warning while it has a release key (an embedded key, or an external key email) and `update.require_signature` resolves false. `gtb generate` and `gtb regenerate` print a hint when the manifest has `signing.enabled` without `require_signature`. Both name `gtb enable signing --require-signature`, and neither changes the default.
+
 The `Default*` variables on `gitlab.com/phpboyscout/go/signing/verify` are no longer read. A tool that still sets one is refused before any command runs, with `ErrOldSigningDefault` naming the field to use instead (spec 0225 D3). The [migration note](../../../reference/migration/v0.x-signing-defaults-on-the-tool.md) has a before and after for each.
 
 ## Wiring into SelfUpdater

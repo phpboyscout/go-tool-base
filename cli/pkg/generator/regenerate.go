@@ -165,6 +165,7 @@ func (g *Generator) regenerateProjectFiles(ctx context.Context) error {
 	}
 
 	g.warnBuiltinCommandNames(m)
+	g.hintRequireSignature(m.Properties.Signing)
 
 	g.props.Logger.Info("Regenerating project from manifest...")
 	g.props.Logger.Debug("manifest loaded", "name", m.Properties.Name, "commands", len(m.Commands))

@@ -94,6 +94,12 @@ func resolveString(cfg config.Reader, key, toolDefault, frameworkDefault string)
 	return frameworkDefault
 }
 
+// RequireSignature reports whether update refuses a release whose signature is
+// missing or does not verify: the config key, else the tool's baseline.
+func RequireSignature(cfg config.Reader, signing props.SigningConfig) bool {
+	return resolveBool(cfg, ConfigKeyUpdateRequireSignature, signing.RequireSignature)
+}
+
 // KeySource is the update.key_source update verifies with: the config key, else
 // the tool's Signing.KeySource, else props.KeySourceDefault.
 func KeySource(cfg config.Reader, signing props.SigningConfig) string {
