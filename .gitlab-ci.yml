@@ -288,7 +288,7 @@ osv-scanner:
 # its own fixture, so this is the only job that sees the real one (#39).
 gtb-embedded-assets:
   stage: test
-  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.13
+  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.14
   needs: []
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -317,7 +317,7 @@ gtb-embedded-assets:
 # job runs there for the same reason.
 generated-project-builds:
   stage: test
-  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.13
+  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.14
   needs: []
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -338,7 +338,7 @@ generated-project-builds:
 # /proc/self/exe and dies before the probe starts (#184).
 home-resolution:
   stage: test
-  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.13
+  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.14
   tags: [saas-linux-small-amd64]
   needs: []
   rules:
@@ -356,7 +356,7 @@ home-resolution:
 # miss on the MR that caused it.
 go-work-sync:
   stage: lint
-  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.13
+  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.14
   needs: []
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -390,7 +390,7 @@ go-work-sync:
 # #220). Widening go-test's `changes` would start e2e on every such edit.
 error-catalogue:
   stage: test
-  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.13
+  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.14
   needs: []
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -404,7 +404,7 @@ error-catalogue:
 
 apidiff:
   stage: test
-  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.13
+  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.14
   needs: []
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -433,7 +433,7 @@ apidiff:
 # package to .coverage-policy.yaml `excluded:` with a rationale.
 coverage-policy:
   stage: test
-  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.13
+  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.5.14
   # Reads go-test's cover.out rather than running the module's tests a second
   # time (cicd spec 0079 D8). `optional: true` so a drift between this rule and
   # go-test's `changes` surfaces as this job failing with a reason, rather than
