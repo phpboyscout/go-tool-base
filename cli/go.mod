@@ -21,7 +21,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	gitlab.com/phpboyscout/go-tool-base v0.58.0
 	gitlab.com/phpboyscout/go/chat v0.42.1
-	gitlab.com/phpboyscout/go/chat-anthropic v0.23.0
+	gitlab.com/phpboyscout/go/chat-anthropic v0.24.0
 	gitlab.com/phpboyscout/go/chat-bedrock v0.9.2
 	gitlab.com/phpboyscout/go/chat-gemini v0.21.2
 	gitlab.com/phpboyscout/go/chat-mcptools v0.3.3
@@ -40,7 +40,7 @@ require (
 	gitlab.com/phpboyscout/go/forge-gitlab v0.33.3
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/repo v0.9.4
-	gitlab.com/phpboyscout/go/signing v0.16.1
+	gitlab.com/phpboyscout/go/signing v0.16.2
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.1
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.0

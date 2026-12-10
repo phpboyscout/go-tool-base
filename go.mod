@@ -49,11 +49,11 @@ require (
 	gitlab.com/phpboyscout/go/config-dotenv v0.2.16
 	gitlab.com/phpboyscout/go/config-gcp-gcs v0.3.11
 	gitlab.com/phpboyscout/go/config-gcp-parameter v0.3.10
-	gitlab.com/phpboyscout/go/config-gcp-secret v0.3.11
+	gitlab.com/phpboyscout/go/config-gcp-secret v0.3.12
 	gitlab.com/phpboyscout/go/config-hcl v0.2.15
 	gitlab.com/phpboyscout/go/config-ini v0.2.16
 	gitlab.com/phpboyscout/go/config-json v0.2.16
-	gitlab.com/phpboyscout/go/config-keychain v0.2.14
+	gitlab.com/phpboyscout/go/config-keychain v0.2.15
 	gitlab.com/phpboyscout/go/config-properties v0.2.16
 	gitlab.com/phpboyscout/go/config-toml v0.3.14
 	gitlab.com/phpboyscout/go/config-vault v0.4.9
@@ -72,7 +72,7 @@ require (
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/regexutil v0.2.4
 	gitlab.com/phpboyscout/go/repo v0.9.4
-	gitlab.com/phpboyscout/go/signing v0.16.1
+	gitlab.com/phpboyscout/go/signing v0.16.2
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.1
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.0
