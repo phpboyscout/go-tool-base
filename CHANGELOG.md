@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.58.1](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.58.1)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.58.0...v0.58.1)
+
+### Bug Fixes
+
+- **deps**: update module go.opentelemetry.io/contrib/bridges/otelslog to v0.21.1 ([5768661](https://gitlab.com/phpboyscout/go-tool-base/-/commit/576866129de75ba340215f57650c588cbd576f63))
+- **deps**: update go modules ([650c800](https://gitlab.com/phpboyscout/go-tool-base/-/commit/650c800d7b067e826cd8d2064330b92c25b4670b))
+- **deps**: update go modules ([930d5c3](https://gitlab.com/phpboyscout/go-tool-base/-/commit/930d5c32562577be72412efc96af5f2e8034ae21))
+- **deps**: update opentelemetry-go monorepo ([368f507](https://gitlab.com/phpboyscout/go-tool-base/-/commit/368f507e21c214643d1b4fc9d2d973b3eb545814))
+- **deps**: update aws-sdk-go-v2 monorepo ([2e635cb](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2e635cb262ab739677e3665aa874e148e478a283))
+- **deps**: update go modules ([184bc61](https://gitlab.com/phpboyscout/go-tool-base/-/commit/184bc6197fae2f12f1ad2a4477f483797cbc7cf9))
+
 ## [v0.58.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.58.0)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.57.0...v0.58.0)
