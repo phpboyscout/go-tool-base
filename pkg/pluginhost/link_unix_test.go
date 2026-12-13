@@ -1,0 +1,305 @@
+//go:build unix
+
+package pluginhost_test
+
+import (
+	"bytes"
+	"os"
+	"os/user"
+	"path/filepath"
+	"testing"
+
+	"github.com/spf13/afero"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"gitlab.com/phpboyscout/go/features"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
+)
+
+func TestImportDeclaresTheLinkFeature(t *testing.T) {
+	t.Parallel()
+
+	snapshot := features.Default().Snapshot()
+
+	d, ok := snapshot.Lookup(props.PluginsCmd)
+	require.True(t, ok)
+	assert.Equal(t, props.KindLink, d.FeatureKind())
+	assert.True(t, d.DefaultOn())
+
+	fd, isGTB := d.(props.FeatureDescriptor)
+	require.True(t, isGTB)
+	assert.Equal(t, pluginhost.PackagePath, fd.ConstPackage)
+
+	p, err := props.New(props.Tool{Name: "linked"}, logger.NewNoop(), afero.NewMemMapFs())
+	require.NoError(t, err)
+
+	roots := setup.RootCommandsIn(snapshot)[props.PluginsCmd]
+	require.Len(t, roots, 1)
+	assert.Equal(t, "plugin", roots[0](p).Name())
+	require.Len(t, setup.ChecksIn(snapshot)[props.PluginsCmd], 1)
+}
+
+func (f *hostFixture) run(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+
+	var out bytes.Buffer
+
+	cmd := f.host.Command()
+	cmd.SetArgs(args)
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+
+	err := cmd.ExecuteContext(t.Context())
+
+	return out.String(), err
+}
+
+func TestPluginCommand_IsKeptFromMCP(t *testing.T) {
+	t.Parallel()
+
+	cmd := newHostFixture(t).host.Command()
+	assert.False(t, setup.IsExposedToMCP(cmd.Command))
+	assert.True(t, cmd.HasAlias("plugins"))
+
+	trust, _, err := cmd.Find([]string{"trust"})
+	require.NoError(t, err)
+	assert.True(t, setup.SkipsConfigCheck(trust), "trust reads no config, so a fresh install can run it")
+}
+
+func TestPluginTrust_TrustsListsAndForgets(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+
+	out, err := f.run(t, "trust", "--list")
+	require.NoError(t, err)
+	assert.Contains(t, out, "no trusted plugins")
+
+	out, err = f.run(t, "trust", "heavy")
+	require.NoError(t, err)
+	assert.Contains(t, out, "trusted heavy "+pluginhost.Digest([]byte("plugin v1")))
+	assert.Contains(t, out, "signed by "+pluginKey.fingerprint())
+
+	out, err = f.run(t, "trust", "--list")
+	require.NoError(t, err)
+	assert.Regexp(t, `heavy\s+user\s+sha256:`, out)
+
+	out, err = f.run(t, "trust", "heavy", "--forget")
+	require.NoError(t, err)
+	assert.Contains(t, out, "no longer trusting heavy")
+
+	out, err = f.run(t, "trust", "heavy", "--forget")
+	require.NoError(t, err)
+	assert.Contains(t, out, "was not trusted")
+}
+
+func TestPluginTrust_Refuses(t *testing.T) {
+	t.Parallel()
+
+	me, err := user.Current()
+	require.NoError(t, err)
+
+	for name, tc := range map[string]struct {
+		arrange func(f *hostFixture)
+		args    []string
+		is      error
+	}{
+		"no name":                      {args: []string{"trust"}},
+		"the command's own name":       {args: []string{"trust", "plugins"}, is: pluginhost.ErrReservedPluginName},
+		"--as without --system":        {args: []string{"trust", "heavy", "--as", me.Username}, is: pluginhost.ErrSystemTrustRefused},
+		"--system with no system file": {args: []string{"trust", "heavy", "--system", "--as", me.Username}, is: pluginhost.ErrSystemTrustUnsupported},
+		"--system without --as": {
+			arrange: asRootWithSystemDir(t),
+			args:    []string{"trust", "heavy", "--system"},
+			is:      pluginhost.ErrSystemTrustRefused,
+		},
+		"--system as nobody known": {
+			arrange: asRootWithSystemDir(t),
+			args:    []string{"trust", "heavy", "--system", "--as", "no-such-user-here"},
+			is:      pluginhost.ErrSystemTrustRefused,
+		},
+		"--system with verification off": {
+			arrange: func(f *hostFixture) {
+				asRootWithSystemDir(t)(f)
+				f.host.Tool.Plugins.Unverified = true
+			},
+			args: []string{"trust", "heavy", "--system", "--as", me.Username},
+			is:   pluginhost.ErrSystemTrustRefused,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newHostFixture(t)
+			if tc.arrange != nil {
+				tc.arrange(f)
+			}
+
+			_, err := f.run(t, tc.args...)
+			require.Error(t, err)
+
+			if tc.is != nil {
+				require.ErrorIs(t, err, tc.is)
+			}
+		})
+	}
+}
+
+func withSystemDir(t *testing.T) func(f *hostFixture) {
+	t.Helper()
+
+	return func(f *hostFixture) {
+		f.host.SystemDir = filepath.Join(privateTempDir(t), "etc-mytool")
+	}
+}
+
+func asRootWithSystemDir(t *testing.T) func(f *hostFixture) {
+	t.Helper()
+
+	return func(f *hostFixture) {
+		withSystemDir(t)(f)
+		f.host.Euid = func() int { return 0 }
+	}
+}
+
+func TestPluginTrust_SystemAsRoot(t *testing.T) {
+	t.Parallel()
+
+	me, err := user.Current()
+	require.NoError(t, err)
+
+	f := newHostFixture(t)
+	asRootWithSystemDir(t)(f)
+
+	out, err := f.run(t, "trust", "heavy", "--system", "--as", me.Username)
+	require.NoError(t, err)
+	assert.Contains(t, out, "trusted heavy")
+	assertMode(t, f.host.TrustFilePath(pluginhost.ScopeSystem), 0o644)
+
+	out, err = f.run(t, "trust", "heavy", "--system", "--forget")
+	require.NoError(t, err)
+	assert.Contains(t, out, "no longer trusting heavy")
+}
+
+func TestPluginTrust_SystemNeedsRoot(t *testing.T) {
+	t.Parallel()
+
+	me, err := user.Current()
+	require.NoError(t, err)
+
+	f := newHostFixture(t)
+	withSystemDir(t)(f)
+
+	_, err = f.run(t, "trust", "heavy", "--system", "--as", me.Username)
+	require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused)
+	assert.Contains(t, err.Error(), "system trust file")
+
+	_, err = f.run(t, "trust", "heavy", "--system", "--forget")
+	require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused, "forgetting writes the system trust file too")
+}
+
+func TestPluginCommands(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+
+	cmds := f.host.PluginCommands()
+	require.Len(t, cmds, 1)
+	assert.Equal(t, "heavy", cmds[0].Name())
+	assert.False(t, setup.IsExposedToMCP(cmds[0].Command))
+
+	err := cmds[0].RunE(cmds[0].Command, nil)
+	require.ErrorIs(t, err, pluginhost.ErrPluginNotTrusted)
+
+	f.trust(t)
+	err = cmds[0].RunE(cmds[0].Command, nil)
+	require.ErrorIs(t, err, pluginhost.ErrLaunchUnavailable)
+}
+
+func TestPluginCommands_AnUnreadableDirectoryListsNothing(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	require.NoError(t, os.Chmod(f.host.PluginDir(), 0o000))
+	t.Cleanup(func() { _ = os.Chmod(f.host.PluginDir(), 0o700) })
+
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any directory")
+	}
+
+	assert.Empty(t, f.host.PluginCommands())
+	assert.Contains(t, f.log.String(), "plugins could not be listed")
+}
+
+func (f *hostFixture) check(t *testing.T, i int) setup.CheckResult {
+	t.Helper()
+
+	return f.host.Checks()[i](t.Context(), nil)
+}
+
+const (
+	verificationCheck = iota
+	trustFilesCheck
+	pluginsCheck
+)
+
+func TestChecks_Verification(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	assert.Equal(t, "pass", f.check(t, verificationCheck).Status)
+
+	f.host.Tool.Plugins.Partners = []props.PluginPartner{{Name: "acme", Key: partnerKey.pub}}
+	refused := f.check(t, verificationCheck)
+	assert.Equal(t, "fail", refused.Status)
+	assert.Contains(t, refused.Details, "acme")
+
+	f.host.Tool.Plugins = props.PluginHostConfig{}
+	assert.Equal(t, "fail", f.check(t, verificationCheck).Status, "no plugin key")
+
+	f.host.Tool.Plugins.Unverified = true
+	off := f.check(t, verificationCheck)
+	assert.Equal(t, "fail", off.Status)
+	assert.Contains(t, off.Message, "verification off")
+}
+
+func TestChecks_TrustFiles(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	assert.Equal(t, "pass", f.check(t, trustFilesCheck).Status)
+
+	withSystemDir(t)(f)
+	f.trust(t)
+	_, err := f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem})
+	require.NoError(t, err)
+
+	both := f.check(t, trustFilesCheck)
+	assert.Equal(t, "warn", both.Status)
+	assert.Contains(t, both.Message, "heavy")
+
+	require.NoError(t, os.WriteFile(f.host.TrustFilePath(pluginhost.ScopeUser), []byte("version: 2\n"), 0o600))
+	assert.Equal(t, "fail", f.check(t, trustFilesCheck).Status)
+}
+
+func TestChecks_Plugins(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+
+	untrusted := f.check(t, pluginsCheck)
+	assert.Equal(t, "fail", untrusted.Status)
+	assert.Contains(t, untrusted.Details, "plugin trust heavy")
+
+	f.trust(t)
+	assert.Equal(t, "pass", f.check(t, pluginsCheck).Status)
+
+	require.NoError(t, os.Remove(f.plugin))
+	require.NoError(t, os.Remove(f.plugin+".sig"))
+	assert.Contains(t, f.check(t, pluginsCheck).Message, "none installed")
+}

@@ -72,3 +72,30 @@ func TestPrintVersionText_Managed(t *testing.T) {
 	printVersionText(&out, &VersionInfo{Version: "v1.0.0", Current: true, ManagedBy: "mise"})
 	assert.Contains(t, out.String(), "Managed: mise\n")
 }
+
+func TestNewCmdVersion_SaysWhenPluginsAreUnverified(t *testing.T) {
+	// Serial (no t.Parallel): uses t.Setenv via newTestProps.
+	props := newTestProps(t, failingReleaseProvider())
+	props.Version = ver.NewInfo("v1.2.3-dev", "abc123", "2026-06-20")
+	props.Tool.Plugins.Unverified = true
+
+	text, err := runVersionCmd(t, props, "text")
+	require.NoError(t, err)
+	assert.Contains(t, text, "Plugins: verification off")
+
+	js, err := runVersionCmd(t, props, "json")
+	require.NoError(t, err)
+	assert.Contains(t, js, `"plugins_unverified": true`)
+}
+
+func TestPrintVersionText_PluginsUnverified(t *testing.T) {
+	t.Parallel()
+
+	var out bytes.Buffer
+
+	printVersionText(&out, &VersionInfo{Version: "v1.0.0", Current: true})
+	assert.NotContains(t, out.String(), "Plugins:")
+
+	printVersionText(&out, &VersionInfo{Version: "v1.0.0", Current: true, PluginsUnverified: true})
+	assert.Contains(t, out.String(), "Plugins: verification off")
+}
