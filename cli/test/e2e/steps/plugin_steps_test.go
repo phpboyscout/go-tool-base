@@ -1,0 +1,169 @@
+package steps_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/cucumber/godog"
+
+	minisign "gitlab.com/phpboyscout/go/signing-minisign"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
+)
+
+// The variables the e2e binary reads its plugin trust from (cli/cmd/e2e/plugins.go).
+const (
+	pluginKeyEnv       = "GTB_E2E_PLUGIN_KEY"
+	pluginAuthorityEnv = "GTB_E2E_PLUGIN_AUTHORITY"
+)
+
+type pluginWorldKey struct{}
+
+// pluginWorld is the plugin key a scenario's binary was built with, and a
+// stranger's key it was not (spec 0223 D60).
+type pluginWorld struct {
+	key      *openpgp.Entity
+	stranger *openpgp.Entity
+}
+
+func initPluginSteps(ctx *godog.ScenarioContext) {
+	ctx.Step(`^the tool is built with a test plugin key$`, theToolIsBuiltWithATestPluginKey)
+	ctx.Step(`^a plugin "([^"]*)" signed by the (plugin|stranger's) key$`, aPluginSignedBy)
+	ctx.Step(`^a new build of the plugin "([^"]*)" signed by the plugin key$`, aNewBuildOfThePlugin)
+	ctx.Step(`^a revocation list beside the plugin "([^"]*)" revokes the plugin key$`, aRevocationListBesideThePlugin)
+}
+
+func getPluginWorld(ctx context.Context) (*pluginWorld, error) {
+	pw, ok := ctx.Value(pluginWorldKey{}).(*pluginWorld)
+	if !ok {
+		return nil, fmt.Errorf("no test plugin key: start the scenario with \"the tool is built with a test plugin key\"")
+	}
+
+	return pw, nil
+}
+
+func theToolIsBuiltWithATestPluginKey(ctx context.Context) (context.Context, error) {
+	key, err := newReleaseEntity("Test Plugin Key")
+	if err != nil {
+		return ctx, err
+	}
+
+	stranger, err := newReleaseEntity("Stranger's Key")
+	if err != nil {
+		return ctx, err
+	}
+
+	pub, err := armoredPublicKey(key)
+	if err != nil {
+		return ctx, err
+	}
+
+	w := getCLIWorld(ctx)
+	if w.envVars == nil {
+		w.envVars = make(map[string]string)
+	}
+
+	w.envVars[pluginKeyEnv] = pub
+
+	return context.WithValue(ctx, pluginWorldKey{}, &pluginWorld{key: key, stranger: stranger}), nil
+}
+
+// pluginPath is where the binary, whose tool is gtb and whose HOME is the
+// scenario's config directory, finds a plugin.
+func pluginPath(ctx context.Context, name string) string {
+	return filepath.Join(getCLIWorld(ctx).configDir, ".gtb", "plugins", "gtb-"+name)
+}
+
+func aPluginSignedBy(ctx context.Context, name, signer string) error {
+	pw, err := getPluginWorld(ctx)
+	if err != nil {
+		return err
+	}
+
+	key := pw.key
+	if signer == "stranger's" {
+		key = pw.stranger
+	}
+
+	return writeSignedPlugin(pluginPath(ctx, name), "#!/bin/sh\necho build 1\n", key)
+}
+
+func aNewBuildOfThePlugin(ctx context.Context, name string) error {
+	pw, err := getPluginWorld(ctx)
+	if err != nil {
+		return err
+	}
+
+	return writeSignedPlugin(pluginPath(ctx, name), "#!/bin/sh\necho build 2\n", pw.key)
+}
+
+func writeSignedPlugin(path, content string, key *openpgp.Entity) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+
+	if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
+		return err
+	}
+
+	var sig bytes.Buffer
+	if err := openpgp.ArmoredDetachSign(&sig, key, bytes.NewReader([]byte(content)), nil); err != nil {
+		return err
+	}
+
+	return os.WriteFile(path+".sig", sig.Bytes(), 0o600)
+}
+
+// aRevocationListBesideThePlugin signs a list revoking the plugin key with a
+// fresh rotation authority, which the binary is then built to trust, and puts
+// it beside the plugin, where an offline host finds it (spec 0223 D65).
+func aRevocationListBesideThePlugin(ctx context.Context, name string) error {
+	pw, err := getPluginWorld(ctx)
+	if err != nil {
+		return err
+	}
+
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return err
+	}
+
+	authority, err := minisign.NewPublicKey(pub)
+	if err != nil {
+		return err
+	}
+
+	revoked, err := fingerprint(pw.key)
+	if err != nil {
+		return err
+	}
+
+	now := time.Now()
+
+	manifest, sig, err := trust.SignRotationManifest(priv, trust.RotationManifest{
+		Schema:   trust.RotationSchema,
+		IssuedAt: now.Add(-time.Minute),
+		NotAfter: now.Add(24 * time.Hour),
+		Reason:   trust.RotationReasonCompromise,
+		Revoke:   []trust.RotationRevoke{{Fingerprint: revoked, Since: now.Add(-time.Hour)}},
+		Epoch:    1,
+	})
+	if err != nil {
+		return err
+	}
+
+	getCLIWorld(ctx).envVars[pluginAuthorityEnv] = authority.Encode()
+
+	target := pluginPath(ctx, name)
+	if err := os.WriteFile(target+"."+trust.RotationManifestFile, manifest, 0o600); err != nil {
+		return err
+	}
+
+	return os.WriteFile(target+"."+trust.RotationSignatureFile, sig, 0o600)
+}
