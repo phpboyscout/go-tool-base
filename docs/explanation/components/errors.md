@@ -222,6 +222,7 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 | `ErrPluginSignature` | the plugin's signature does not verify | The `.sig` beside the plugin is missing, does not match the plugin, or was made by a key the tool was not built with or that has been revoked. Get a signed build from the plugin's publisher. |
 | `ErrNoPluginKey` | this tool has no plugin key, so it runs no plugins | The tool was built with plugins enabled but no plugin key. It is a build mistake for the tool's author. |
 | `ErrPartnerNotEndorsed` | the partner key is not endorsed by the plugin key | A partner key built into the tool has no valid endorsement, so plugins it signs are refused. `doctor` reports it; it is for the tool's author to fix. |
+| `ErrSystemTrustUnsupported` | there is no system plugin trust file on this platform | `--system` was used where there is no system trust file, which in the first release is Windows. Trust the plugin per user instead. |
 
 ---
 
