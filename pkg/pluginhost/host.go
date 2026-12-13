@@ -1,0 +1,553 @@
+package pluginhost
+
+import (
+	"context"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"time"
+
+	"github.com/spf13/afero"
+
+	"gitlab.com/phpboyscout/go/errors"
+	"gitlab.com/phpboyscout/go/httpclient"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
+)
+
+// The system trust file is world-readable because every user reads it, and
+// one they cannot read refuses all their plugins (spec 0223 D62).
+const (
+	userDirPerm    = 0o700
+	userFilePerm   = 0o600
+	systemDirPerm  = 0o755
+	systemFilePerm = 0o644
+)
+
+// ErrSystemTrustUnsupported is --system where the host keeps no system trust
+// file (spec 0223 D54).
+var ErrSystemTrustUnsupported = errors.NewSentinel("gtb.pluginhost.system_trust_unsupported",
+	"there is no system plugin trust file on this platform")
+
+// Host is the plugin host for one tool: where its plugins and trust files are,
+// and the keys it was built with.
+type Host struct {
+	Tool       props.Tool
+	FS         afero.Fs
+	Logger     *slog.Logger
+	HTTPClient *http.Client
+	Now        func() time.Time
+	// UserDir is the tool's config directory, holding the plugin directory
+	// and the user's trust file.
+	UserDir string
+	// SystemDir holds the system trust file, or is empty where there is none.
+	SystemDir string
+	// Euid is the effective user ID, which --system requires to be root.
+	// Nil means the process's own.
+	Euid func() int
+}
+
+// NewHost is the plugin host for p's tool.
+func NewHost(p *props.Props) *Host {
+	return &Host{
+		Tool:       p.Tool,
+		FS:         p.FS,
+		Logger:     props.SlogLogger(p),
+		HTTPClient: httpclient.NewClient(),
+		Now:        time.Now,
+		UserDir:    setup.ConfigDir(p.Tool),
+		SystemDir:  systemDir(p.Tool.Name),
+		Euid:       os.Geteuid,
+	}
+}
+
+func (h *Host) euid() int {
+	if h.Euid == nil {
+		return os.Geteuid()
+	}
+
+	return h.Euid()
+}
+
+// systemDir is /etc/<tool>. Windows has none: the framework's equivalent is on
+// the current drive's root, where ordinary users can create directories.
+func systemDir(tool string) string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+
+	return filepath.Join("/etc", tool)
+}
+
+// PluginDir is where the tool's plugins are found.
+func (h *Host) PluginDir() string {
+	return filepath.Join(h.UserDir, DirName)
+}
+
+// Discover lists the tool's plugins.
+func (h *Host) Discover() (Found, error) {
+	return Discover(h.PluginDir(), h.Tool.Name)
+}
+
+// Find is the plugin called name.
+func (h *Host) Find(name string) (Plugin, error) {
+	found, err := h.Discover()
+	if err != nil {
+		return Plugin{}, err
+	}
+
+	for _, p := range found.Plugins {
+		if p.Name == name {
+			return p, nil
+		}
+	}
+
+	return Plugin{}, errors.WithHintf(errors.Wrapf(ErrPluginMissing, "no plugin %s in %s", name, h.PluginDir()),
+		"Put %s-%s in %s, or an entry file %s-%s%s naming it.", h.Tool.Name, name, h.PluginDir(), h.Tool.Name, name, EntrySuffix)
+}
+
+// TrustFilePath is the trust file of scope, or empty where there is none.
+func (h *Host) TrustFilePath(scope Scope) string {
+	switch scope {
+	case ScopeUser:
+		return filepath.Join(h.UserDir, TrustFileName)
+	case ScopeSystem:
+		if h.SystemDir == "" {
+			return ""
+		}
+
+		return filepath.Join(h.SystemDir, TrustFileName)
+	default:
+		return ""
+	}
+}
+
+// TrustFiles reads both trust files. A file that cannot be read refuses every
+// plugin and never falls back to the other (spec 0223 D62).
+func (h *Host) TrustFiles() (TrustFiles, error) {
+	user, err := h.readTrustFile(ScopeUser)
+	if err != nil {
+		return TrustFiles{}, err
+	}
+
+	system, err := h.readTrustFile(ScopeSystem)
+	if err != nil {
+		return TrustFiles{}, err
+	}
+
+	return TrustFiles{User: user, System: system}, nil
+}
+
+func (h *Host) readTrustFile(scope Scope) (TrustFile, error) {
+	path := h.TrustFilePath(scope)
+	if path == "" {
+		return TrustFile{}, nil
+	}
+
+	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		return TrustFile{}, nil
+	}
+
+	if err := checkOwnership(path, os.Getuid()); err != nil {
+		return TrustFile{}, errors.WithHint(errors.Wrapf(ErrTrustFileInvalid, "%v", err),
+			"A trust file, and every directory above it, must be owned by you or root and writable by nobody else.")
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return TrustFile{}, errors.Wrapf(ErrTrustFileInvalid, "%s: %v", path, err)
+	}
+
+	f, err := ParseTrustFile(data)
+	if err != nil {
+		return TrustFile{}, errors.WithHintf(errors.Wrap(err, path),
+			"Fix %s, or remove it and trust your plugins again.", path)
+	}
+
+	return f, nil
+}
+
+// Prepared is a plugin build ready to launch: the bytes that will run, and
+// the record that applies to them.
+type Prepared struct {
+	Plugin    Plugin
+	Binary    []byte
+	Digest    string
+	Signer    Signer
+	Selection Selection
+}
+
+// Prepare reads the plugin once and checks what it read: its signature
+// against the keys the tool was built with, less every revoked key, then its
+// digest against the trust files (spec 0223 D15, D48, D56, D62, D65). It makes
+// no network call. On a host built with verification off it checks nothing
+// but still picks the record that applies, and warns.
+func (h *Host) Prepare(ctx context.Context, name string) (Prepared, error) {
+	plugin, binary, err := h.read(name)
+	if err != nil {
+		return Prepared{}, err
+	}
+
+	files, err := h.TrustFiles()
+	if err != nil {
+		return Prepared{}, err
+	}
+
+	prepared := Prepared{Plugin: plugin, Binary: binary, Digest: Digest(binary)}
+
+	if h.Tool.Plugins.Unverified {
+		h.Logger.Warn(UnverifiedWarning(h.Tool.Name), slog.String("plugin", name))
+
+		prepared.Selection, err = files.Select(name, prepared.Digest, false)
+
+		return prepared, err
+	}
+
+	if prepared.Signer, err = h.verify(ctx, plugin, binary); err != nil {
+		return Prepared{}, err
+	}
+
+	prepared.Selection, err = files.Select(name, prepared.Digest, true)
+	if err != nil {
+		return Prepared{}, err
+	}
+
+	return prepared, nil
+}
+
+func (h *Host) read(name string) (Plugin, []byte, error) {
+	plugin, err := h.Find(name)
+	if err != nil {
+		return Plugin{}, nil, err
+	}
+
+	if plugin.Problem != nil {
+		return plugin, nil, plugin.Problem
+	}
+
+	binary, err := os.ReadFile(plugin.Target)
+	if err != nil {
+		return plugin, nil, errors.Wrapf(ErrPluginRefused, "reading %s: %v", plugin.Target, err)
+	}
+
+	return plugin, binary, nil
+}
+
+// UnverifiedWarning is what a host built with verification off says on every
+// launch, in doctor and in version (spec 0223 D68).
+func UnverifiedWarning(tool string) string {
+	return tool + " was built with plugin verification off: it runs plugins without checking who signed them"
+}
+
+func (h *Host) verify(ctx context.Context, plugin Plugin, binary []byte, carried ...RevocationList) (Signer, error) {
+	keys, err := LoadKeys(h.Tool.Plugins)
+	if err != nil {
+		return Signer{}, err
+	}
+
+	for _, refused := range keys.Refused() {
+		h.Logger.Warn("an embedded partner key is ignored", slog.String("reason", refused.Error()))
+	}
+
+	carried = append(h.carriedLists(plugin), carried...)
+	if keys, err = h.revocations().Apply(ctx, keys, carried...); err != nil {
+		return Signer{}, err
+	}
+
+	sig, err := readSignature(plugin.Target + ".sig")
+	if err != nil {
+		return Signer{}, err
+	}
+
+	signer, err := keys.Verify(binary, sig)
+	if err != nil {
+		return Signer{}, errors.Wrap(err, plugin.Name)
+	}
+
+	return signer, nil
+}
+
+func (h *Host) revocations() Revocations {
+	return Revocations{
+		AuthorityKeys: h.Tool.Signing.RotationAuthorityKeys,
+		Store:         setup.PluginRotationStore(h.FS, h.Tool),
+		Logger:        h.Logger,
+		Now:           h.Now,
+	}
+}
+
+// carriedLists are the lists the host carries offline: the one it was built
+// with and the one beside the plugin.
+func (h *Host) carriedLists(plugin Plugin) []RevocationList {
+	var lists []RevocationList
+
+	if len(h.Tool.Plugins.RevocationList) > 0 {
+		lists = append(lists, RevocationList{
+			From:      "the list " + h.Tool.Name + " was built with",
+			Manifest:  h.Tool.Plugins.RevocationList,
+			Signature: h.Tool.Plugins.RevocationListSignature,
+		})
+	}
+
+	manifestPath, signaturePath := RevocationFiles(plugin.Target)
+
+	manifest, err := readBounded(manifestPath, trust.MaxRotationManifestSize)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			h.Logger.Warn("ignoring the plugin revocation list beside the plugin", slog.String("reason", err.Error()))
+		}
+
+		return lists
+	}
+
+	signature, err := readBounded(signaturePath, verify.MaxSignatureSize)
+	if err != nil {
+		h.Logger.Warn("ignoring the plugin revocation list beside the plugin", slog.String("reason", err.Error()))
+
+		return lists
+	}
+
+	return append(lists, RevocationList{From: manifestPath, Manifest: manifest, Signature: signature})
+}
+
+func readSignature(path string) ([]byte, error) {
+	sig, err := readBounded(path, verify.MaxSignatureSize)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errors.WithHint(errors.Wrapf(ErrPluginSignature, "%s is missing", path),
+			"A plugin is signed: its .sig sits beside it.")
+	}
+
+	if err != nil {
+		return nil, errors.Wrapf(ErrPluginSignature, "reading %s: %v", path, err)
+	}
+
+	return sig, nil
+}
+
+func readBounded(path string, limit int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+
+	if int64(len(data)) > limit {
+		return nil, errors.Newf("%s is larger than %d bytes", path, limit)
+	}
+
+	return data, nil
+}
+
+// TrustOptions are how a plugin is trusted.
+type TrustOptions struct {
+	Scope Scope
+}
+
+// Trust verifies the plugin called name and records its digest and signer in
+// the trust file of opts.Scope (spec 0223 D29, D56). Unlike a launch, it may
+// use the network: it fetches the keys site's revocation list, and for a key
+// source of "external" or "both" it requires the plugin key's WKD copy to
+// hold the key that signed. Trusting a plugin again keeps the transport its
+// record pinned.
+func (h *Host) Trust(ctx context.Context, name string, opts TrustOptions) (Record, error) {
+	path := h.TrustFilePath(opts.Scope)
+	if path == "" {
+		return Record{}, ErrSystemTrustUnsupported
+	}
+
+	plugin, binary, err := h.read(name)
+	if err != nil {
+		return Record{}, err
+	}
+
+	record := Record{Digest: Digest(binary)}
+
+	if !h.Tool.Plugins.Unverified {
+		signer, err := h.verify(ctx, plugin, binary, h.fetchRevocationList(ctx)...)
+		if err != nil {
+			return Record{}, err
+		}
+
+		if err := h.checkKeySource(ctx, signer); err != nil {
+			return Record{}, err
+		}
+
+		record.Signer = signer.Fingerprint
+	}
+
+	file, err := h.readTrustFile(opts.Scope)
+	if err != nil {
+		return Record{}, err
+	}
+
+	file.Put(name, record)
+
+	if err := writeTrustFile(path, &file, opts.Scope); err != nil {
+		return Record{}, err
+	}
+
+	return file.Plugins[name], nil
+}
+
+// Forget removes name's record from the trust file of scope, reporting whether
+// there was one.
+func (h *Host) Forget(name string, scope Scope) (bool, error) {
+	path := h.TrustFilePath(scope)
+	if path == "" {
+		return false, ErrSystemTrustUnsupported
+	}
+
+	file, err := h.readTrustFile(scope)
+	if err != nil {
+		return false, err
+	}
+
+	if !file.Forget(name) {
+		return false, nil
+	}
+
+	return true, writeTrustFile(path, &file, scope)
+}
+
+// checkKeySource applies the build's key source to the plugin key that
+// signed. A partner key is always the embedded one (spec 0223 D56, D67).
+func (h *Host) checkKeySource(ctx context.Context, signer Signer) error {
+	source := h.Tool.Plugins.KeySource
+	if source == "" || source == props.PluginKeySourceDefault || signer.Partner != "" {
+		return nil
+	}
+
+	resolver, err := verify.BuildKeyResolver(verify.KeyResolverConfig{
+		KeySource:                 source,
+		ExternalKeyEmail:          h.Tool.Plugins.KeyEmail,
+		RequireExternalCrosscheck: true,
+		HTTPClient:                h.HTTPClient,
+		Logger:                    h.Logger,
+	}, h.Tool.Plugins.Keys...)
+	if err != nil {
+		return errors.Wrap(err, "configuring the plugin key source")
+	}
+
+	set, err := resolver.Resolve(ctx)
+	if err != nil {
+		return errors.Wrapf(err, "checking the plugin key at %s", h.Tool.Plugins.KeyEmail)
+	}
+
+	if !slices.Contains(set.Fingerprints(), signer.Fingerprint) {
+		return errors.Wrapf(ErrPluginSignature, "the key that signed, %s, is not the plugin key published for %s",
+			signer.Fingerprint, h.Tool.Plugins.KeyEmail)
+	}
+
+	return nil
+}
+
+// fetchRevocationList is the keys site's list, or nothing when the tool names
+// no keys site or it cannot be fetched, which is logged: a launch still has
+// the lists it carries.
+func (h *Host) fetchRevocationList(ctx context.Context) []RevocationList {
+	url := h.Tool.Plugins.RevocationListURL
+	if url == "" {
+		return nil
+	}
+
+	manifest, err := h.fetch(ctx, url, trust.MaxRotationManifestSize)
+	if err != nil {
+		h.Logger.Warn("the keys site's plugin revocation list could not be fetched", slog.String("reason", err.Error()))
+
+		return nil
+	}
+
+	signature, err := h.fetch(ctx, url+".minisig", verify.MaxSignatureSize)
+	if err != nil {
+		h.Logger.Warn("the keys site's plugin revocation list could not be fetched", slog.String("reason", err.Error()))
+
+		return nil
+	}
+
+	return []RevocationList{{From: url, Manifest: manifest, Signature: signature}}
+}
+
+func (h *Host) fetch(ctx context.Context, url string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := h.HTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, errors.Newf("%s: %s", url, resp.Status)
+	}
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+
+	if int64(len(data)) > limit {
+		return nil, errors.Newf("%s is larger than %d bytes", url, limit)
+	}
+
+	return data, nil
+}
+
+// makeTrustDir creates dir at perm whatever the umask, since a root umask of
+// 027 or 077 would hide the system trust file from other users. A directory
+// that already exists keeps the mode its owner gave it.
+func makeTrustDir(dir string, perm os.FileMode) error {
+	if _, err := os.Stat(dir); err == nil {
+		return nil
+	}
+
+	if err := os.MkdirAll(dir, perm); err != nil {
+		return errors.Wrapf(err, "creating %s", dir)
+	}
+
+	return errors.Wrapf(os.Chmod(dir, perm), "setting the mode of %s", dir)
+}
+
+// writeTrustFile replaces path with f through a rename, so a crash leaves one
+// file or the other.
+func writeTrustFile(path string, f *TrustFile, scope Scope) error {
+	data, err := f.Marshal()
+	if err != nil {
+		return errors.Wrap(err, "encoding the plugin trust file")
+	}
+
+	dirPerm, filePerm := os.FileMode(userDirPerm), os.FileMode(userFilePerm)
+	if scope == ScopeSystem {
+		dirPerm, filePerm = systemDirPerm, systemFilePerm
+	}
+
+	if err := makeTrustDir(filepath.Dir(path), dirPerm); err != nil {
+		return err
+	}
+
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, filePerm); err != nil {
+		return errors.Wrapf(err, "writing %s", tmp)
+	}
+
+	if err := os.Chmod(tmp, filePerm); err != nil {
+		return errors.Wrapf(err, "setting the mode of %s", tmp)
+	}
+
+	return errors.Wrapf(os.Rename(tmp, path), "replacing %s", path)
+}
