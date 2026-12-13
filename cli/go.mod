@@ -48,7 +48,7 @@ require (
 	gitlab.com/phpboyscout/go/transport v0.6.7
 	gitlab.com/phpboyscout/go/workspace v0.2.4
 	golang.org/x/mod v0.43.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/text v0.44.0
 	google.golang.org/grpc v1.85.0
 	gopkg.in/yaml.v3 v3.0.1
