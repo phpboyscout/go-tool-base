@@ -1,0 +1,109 @@
+package pluginhost
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
+)
+
+const (
+	checkPass = "pass"
+	checkWarn = "warn"
+	checkFail = "fail"
+)
+
+// Checks are doctor's plugin checks: verification off, partner keys left out,
+// the trust files, and every plugin that would be refused (spec 0223 D26, D30,
+// D53, D62, D67, D68).
+func (h *Host) Checks() []setup.CheckFunc {
+	return []setup.CheckFunc{
+		func(context.Context, *props.Props) setup.CheckResult { return h.checkVerification() },
+		func(context.Context, *props.Props) setup.CheckResult { return h.checkTrustFiles() },
+		func(ctx context.Context, _ *props.Props) setup.CheckResult { return h.checkPlugins(ctx) },
+	}
+}
+
+func (h *Host) checkVerification() setup.CheckResult {
+	const name = "Plugin verification"
+
+	if h.Tool.Plugins.Unverified {
+		return setup.CheckResult{Name: name, Status: checkFail, Message: UnverifiedWarning(h.Tool.Name)}
+	}
+
+	keys, err := LoadKeys(h.Tool.Plugins)
+	if err != nil {
+		return setup.CheckResult{Name: name, Status: checkFail, Message: err.Error()}
+	}
+
+	if refused := keys.Refused(); len(refused) > 0 {
+		return setup.CheckResult{
+			Name: name, Status: checkFail,
+			Message: fmt.Sprintf("%d partner key(s) built into the tool are ignored", len(refused)),
+			Details: joinErrors(refused),
+		}
+	}
+
+	return setup.CheckResult{Name: name, Status: checkPass, Message: "plugins are checked against the keys the tool was built with"}
+}
+
+func (h *Host) checkTrustFiles() setup.CheckResult {
+	const name = "Plugin trust files"
+
+	files, err := h.TrustFiles()
+	if err != nil {
+		return setup.CheckResult{Name: name, Status: checkFail, Message: err.Error()}
+	}
+
+	if overrides := files.Overrides(); len(overrides) > 0 {
+		return setup.CheckResult{
+			Name: name, Status: checkWarn,
+			Message: "trusted in both files: " + strings.Join(overrides, ", "),
+			Details: "The record whose digest matches the plugin's build applies, and your own when both match.",
+		}
+	}
+
+	return setup.CheckResult{Name: name, Status: checkPass, Message: "readable"}
+}
+
+func (h *Host) checkPlugins(ctx context.Context) setup.CheckResult {
+	const name = "Plugins"
+
+	found, err := h.Discover()
+	if err != nil {
+		return setup.CheckResult{Name: name, Status: checkFail, Message: err.Error()}
+	}
+
+	if len(found.Plugins) == 0 {
+		return setup.CheckResult{Name: name, Status: checkPass, Message: "none installed in " + h.PluginDir()}
+	}
+
+	var refused []error
+
+	for _, plugin := range found.Plugins {
+		if _, err := h.Prepare(ctx, plugin.Name); err != nil {
+			refused = append(refused, err)
+		}
+	}
+
+	if len(refused) > 0 {
+		return setup.CheckResult{
+			Name: name, Status: checkFail,
+			Message: fmt.Sprintf("%d of %d plugin(s) would be refused", len(refused), len(found.Plugins)),
+			Details: joinErrors(refused),
+		}
+	}
+
+	return setup.CheckResult{Name: name, Status: checkPass, Message: fmt.Sprintf("%d plugin(s) trusted", len(found.Plugins))}
+}
+
+func joinErrors(errs []error) string {
+	lines := make([]string, 0, len(errs))
+	for _, err := range errs {
+		lines = append(lines, err.Error())
+	}
+
+	return strings.Join(lines, "\n")
+}

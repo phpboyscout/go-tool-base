@@ -47,6 +47,9 @@ type VersionInfo struct {
 	// and Upgrade its upgrade command (spec 0217 D3).
 	ManagedBy string `json:"managed_by,omitempty"`
 	Upgrade   string `json:"upgrade,omitempty"`
+	// PluginsUnverified marks a build whose plugin host runs plugins without
+	// checking who signed them (spec 0223 D68).
+	PluginsUnverified bool `json:"plugins_unverified,omitempty"`
 }
 
 // inCI agrees with the root's gate: the --ci flag or ci config key through the
@@ -86,6 +89,8 @@ builds.`,
 				Commit:  props.Version.GetCommit(),
 				Date:    props.Version.GetDate(),
 				Current: true,
+
+				PluginsUnverified: props.Tool.Plugins.Unverified,
 			}
 
 			if localOnly(props, info, check) {
@@ -214,5 +219,9 @@ func printVersionText(w io.Writer, info *VersionInfo) {
 		_, _ = fmt.Fprintf(w, "Managed: %s (upgrade with: %s)\n", info.ManagedBy, info.Upgrade)
 	case info.ManagedBy != "":
 		_, _ = fmt.Fprintf(w, "Managed: %s\n", info.ManagedBy)
+	}
+
+	if info.PluginsUnverified {
+		_, _ = fmt.Fprintln(w, "Plugins: verification off, plugins run without a signature check")
 	}
 }

@@ -24,6 +24,7 @@ const (
 	ConfigCmd    = FeatureID("config")
 	ChangelogCmd = FeatureID("changelog")
 	ManCmd       = FeatureID("man")
+	PluginsCmd   = FeatureID("plugins")
 )
 
 // DefaultFeatures is the list of features enabled by default.
