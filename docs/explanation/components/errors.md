@@ -209,6 +209,17 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 
 ---
 
+## `pkg/pluginhost`
+
+| Error | Message | Typical Handling |
+|-------|---------|-----------------|
+| `ErrTrustFileInvalid` | the plugin trust file cannot be read | `plugins.yaml` is malformed, has an unknown key, or fails the ownership check. Every plugin is refused until it is fixed; the other trust file is never used in its place. |
+| `ErrTrustFileVersion` | the plugin trust file was written by a newer version | A newer build of the tool wrote `plugins.yaml`. Upgrade the tool, or remove the file and trust your plugins again. |
+| `ErrPluginNotTrusted` | the plugin is not trusted | The plugin has never been trusted. Run `<tool> plugin trust <name>`. |
+| `ErrPluginChanged` | the plugin has changed since it was trusted | The plugin's build differs from the one trusted, which is also how an upgrade looks. Run `<tool> plugin trust <name>` again. |
+
+---
+
 ## `pkg/release/static`
 
 The static release channel's reader. The update command surfaces these with the
