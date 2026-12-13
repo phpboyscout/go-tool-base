@@ -195,6 +195,41 @@ type SigningConfig struct {
 	ExternalKeyEmail string `json:"-" yaml:"-"`
 }
 
+// PluginHostConfig is the plugin host's security settings. They are fixed when
+// the tool is built and no config can change them (go-tool-base spec 0223 D68).
+type PluginHostConfig struct {
+	// Unverified is a host built with plugin verification off. A generated root
+	// sets it from a Go constant, never a variable, so -ldflags -X cannot flip
+	// it in a release pipeline.
+	Unverified bool `json:"-" yaml:"-"`
+
+	// KeySource is where the plugin key comes from: "embedded", "external" or
+	// "both". Empty means PluginKeySourceDefault.
+	KeySource string `json:"-" yaml:"-"`
+
+	// KeyEmail is the plugin key's WKD address, which is never the release
+	// key's, because update trusts every key published there.
+	KeyEmail string `json:"-" yaml:"-"`
+
+	// Keys are the ASCII-armored public plugin keys.
+	Keys [][]byte `json:"-" yaml:"-"`
+
+	// Partners are the approved partners whose plugins also run, each
+	// endorsed by a plugin key.
+	Partners []PluginPartner `json:"-" yaml:"-"`
+}
+
+// PluginKeySourceDefault is the plugin key source of a tool that names none.
+const PluginKeySourceDefault = "embedded"
+
+// PluginPartner is a partner's public key and the plugin key's endorsement
+// of it: an armored detached signature over the key's primary fingerprint.
+type PluginPartner struct {
+	Name        string `json:"-" yaml:"-"`
+	Key         []byte `json:"-" yaml:"-"`
+	Endorsement []byte `json:"-" yaml:"-"`
+}
+
 // KeySourceDefault is the update.key_source a tool gets when neither config nor
 // SigningConfig.KeySource names one.
 const KeySourceDefault = "both"
@@ -341,6 +376,10 @@ type Tool struct {
 	// Zero-value is safe — verification stays dormant until keys and/or
 	// require_signature are configured.
 	Signing SigningConfig `json:"-" yaml:"-"`
+
+	// Plugins holds what the plugin host fixes when the tool is built. The
+	// zero value verifies every plugin and trusts no key, so it runs none.
+	Plugins PluginHostConfig `json:"-" yaml:"-"`
 
 	// EnvPrefix is the environment variable prefix used by the config package.
 	// When set, only env vars starting with this prefix (e.g., "GTB_") are
