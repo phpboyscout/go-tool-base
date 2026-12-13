@@ -218,6 +218,60 @@ goreleaser:
     - echo "$AWS_WEB_IDENTITY_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
     - test -f cli/pkg/cmd/root/assets/site/index.html || { echo "the docs site artefact is missing; gtb docs serve would ship empty"; exit 1; }
 
+# package-index, package-publish — gtb's apt and yum repositories (spec 0097
+# D4, D5). They run after goreleaser on a stable tag, and neither failing
+# touches the release, which is already published: until they pass, the
+# repositories lack that version and nothing else.
+#
+# package-index builds the indexes from what is on the store and signs
+# Release and repomd.xml with the release key, under the goreleaser job's
+# OIDC identity. The store's keys are group variables, which job variables
+# cannot override, so they are kept out of the signer's environment instead.
+#
+# package-publish writes the indexes with the store's keys and no OIDC
+# identity. Run it again after a failure; if it says the indexes moved, run
+# package-index again first. The resource_group keeps two tags apart.
+.package-repositories:
+  stage: release
+  image: !reference [goreleaser, image]
+  tags: [secure]
+  interruptible: false
+  resource_group: package-repositories
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/'
+
+package-index:
+  extends: .package-repositories
+  needs: [goreleaser]
+  id_tokens: !reference [goreleaser, id_tokens]
+  variables:
+    AWS_REGION: eu-west-2
+    AWS_ROLE_ARN: arn:aws:iam::060730976733:role/gtb-release-signing-v2-signer
+    AWS_ROLE_SESSION_NAME: gtb-package-index-${CI_COMMIT_TAG}
+    GTB_SIGNING_KEY_ID: alias/gtb-release-signing-v2
+    GTB_SIGNING_KEY_PUBLIC: cli/pkg/trustkeys/keys/signing-key-v2.asc
+    AWS_WEB_IDENTITY_TOKEN_FILE: /tmp/oidc-token
+  before_script:
+    - echo "$AWS_WEB_IDENTITY_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
+  script:
+    - go tool pkgrepo --source https://pkg.phpboyscout.uk/go-tool-base --tag "$CI_COMMIT_TAG" --date "$CI_COMMIT_TIMESTAMP" --keys cli/pkg/trustkeys/keys --origin gtb --out dist/pkgrepo
+    - env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY scripts/sign-release.sh dist/pkgrepo/rpm/repodata/repomd.xml dist/pkgrepo/rpm/repodata/repomd.xml.asc
+    - env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY scripts/sign-release.sh dist/pkgrepo/apt/Release dist/pkgrepo/apt/Release.gpg
+  artifacts:
+    expire_in: 90 days
+    paths:
+      - dist/pkgrepo/
+
+package-publish:
+  extends: .package-repositories
+  needs:
+    - job: package-index
+      artifacts: true
+  script:
+    - scripts/publish-repos.sh dist/pkgrepo cli/pkg/trustkeys/keys/signing-key-v2.asc "$R2_RELEASE_ENDPOINT/pbs-release-binaries/go-tool-base"
+
 # gtb-docs-site — the static site the release binary embeds for `docs serve`.
 # The zensical-pages component never runs on tags and goreleaser's image has
 # no zensical, so a tag pipeline builds the site here, in the docs image, and

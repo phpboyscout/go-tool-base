@@ -34,6 +34,13 @@ curl -sSL https://gtb.phpboyscout.uk/install.sh | bash
 
 The script installs to `$HOME/.local/bin`. Make sure that is on your `$PATH`.
 
+### apt and dnf (Linux)
+
+gtb's apt and yum repositories serve every stable release, signed with the release key at
+`https://pkg.phpboyscout.uk/go-tool-base/keys/signing-key-v2.asc`. Adding one takes a key file and a source line or
+`.repo` file; [Install gtb from the apt or yum repository](how-to/install-from-a-package-repository.md) gives both. An
+install the package manager owns is upgraded through it, and `gtb update` leaves it alone.
+
 ### Windows (PowerShell)
 
 ```powershell
