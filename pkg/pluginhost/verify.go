@@ -3,7 +3,10 @@ package pluginhost
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"slices"
+	"strings"
+	"time"
 
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
@@ -37,9 +40,11 @@ type Signer struct {
 // Keys is the set of keys a plugin may be signed by: the tool's plugin keys
 // and every embedded partner key a plugin key endorses (spec 0223 D56, D67).
 type Keys struct {
-	set      *verify.TrustSet
-	partners map[string]string
-	refused  []error
+	set          *verify.TrustSet
+	partners     map[string]string
+	refused      []error
+	revoked      map[string]bool
+	revokedSince map[string]time.Time
 }
 
 // LoadKeys builds the host's plugin keys from what the tool was built with.
@@ -107,23 +112,59 @@ func (k *Keys) Refused() []error {
 // Revoke returns k without the revoked keys. A revoked key that signs a plugin
 // is still named when the plugin is refused.
 func (k *Keys) Revoke(fingerprints []string) (*Keys, error) {
-	set, err := k.set.Rotate(nil, fingerprints)
-	if err != nil {
-		return nil, errors.Wrap(err, "revoking plugin keys")
+	return k.revoke(fingerprints, nil)
+}
+
+func (k *Keys) revoke(fingerprints []string, since map[string]time.Time) (*Keys, error) {
+	if len(fingerprints) == 0 {
+		return k, nil
 	}
 
-	return &Keys{set: set, partners: k.partners, refused: k.refused}, nil
+	revoked := maps.Clone(k.revoked)
+	if revoked == nil {
+		revoked = map[string]bool{}
+	}
+
+	for _, fp := range fingerprints {
+		revoked[fingerprintKey(fp)] = true
+	}
+
+	return &Keys{set: k.set, partners: k.partners, refused: k.refused, revoked: revoked, revokedSince: since}, nil
+}
+
+// fingerprintKey compares fingerprints however a list wrote them.
+func fingerprintKey(fp string) string {
+	return strings.ToUpper(strings.ReplaceAll(fp, " ", ""))
 }
 
 // Verify checks sig, an armored detached signature, over binary, the bytes
 // that will run (spec 0223 D33, D48).
 func (k *Keys) Verify(binary, sig []byte) (Signer, error) {
 	fingerprint, err := k.set.VerifyManifestSignatureSigner(binary, sig)
+	if err == nil && k.revoked[fingerprintKey(fingerprint)] {
+		err = &verify.RevokedSignerError{Fingerprint: fingerprint}
+	}
+
 	if err != nil {
-		return Signer{}, errors.Errorf("%w: %w", ErrPluginSignature, err)
+		return Signer{}, k.signatureError(err)
 	}
 
 	return Signer{Fingerprint: fingerprint, Partner: k.partners[fingerprint]}, nil
+}
+
+func (k *Keys) signatureError(err error) error {
+	err = errors.Errorf("%w: %w", ErrPluginSignature, err)
+
+	revoked, ok := errors.AsType[*verify.RevokedSignerError](err)
+	if !ok {
+		return err
+	}
+
+	if since, dated := k.revokedSince[revoked.Fingerprint]; dated {
+		return errors.Wrapf(err, "its signing key %s was revoked on %s", revoked.Fingerprint, since.Format(time.DateOnly))
+	}
+
+	return errors.Wrapf(err, "its signing key %s was revoked", revoked.Fingerprint)
 }
 
 // Digest is the pin a trust record holds for binary.

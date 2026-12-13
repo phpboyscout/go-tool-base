@@ -16,6 +16,8 @@ import (
 
 	"gitlab.com/phpboyscout/go/errors"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 const rotationTestDir = "/home/user/.config/testtool"
@@ -351,4 +353,30 @@ func TestRotationStore_NoConfigDirKeepsTheRecordInMemory(t *testing.T) {
 // any case and spaces it has.
 func fp(short string) string {
 	return strings.Repeat(short, fingerprintHexLen/len(strings.ReplaceAll(short, " ", "")))
+}
+
+func TestPluginRotationStore_KeepsItsOwnRecordBesideTheRelease(t *testing.T) {
+	t.Parallel()
+
+	fs := afero.NewMemMapFs()
+	tool := props.Tool{Name: "testtool"}
+	dir := ConfigDir(tool)
+	require.NotEmpty(t, dir)
+
+	require.NoError(t, newRotationStore(fs, dir).Save(t.Context(), trust.RotationRecord{Epoch: 5, Revoked: []string{fp("AAAA")}}))
+	require.NoError(t, PluginRotationStore(fs, tool).Save(t.Context(), trust.RotationRecord{Epoch: 1, Revoked: []string{fp("BBBB")}}))
+
+	release, err := newRotationStore(fs, dir).Load(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{fp("AAAA")}, release.Revoked, "the plugin list never touches the release record")
+
+	plugin, err := PluginRotationStore(fs, tool).Load(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), plugin.Epoch)
+
+	_, err = fs.Stat(filepath.Join(dir, PluginRotationStoreFilename))
+	require.NoError(t, err)
+
+	err = PluginRotationStore(fs, tool).Save(t.Context(), trust.RotationRecord{Epoch: 2})
+	require.ErrorIs(t, err, trust.ErrRotationRefused, "a plugin revoke is as permanent as a release one")
 }

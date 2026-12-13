@@ -217,6 +217,16 @@ type PluginHostConfig struct {
 	// Partners are the approved partners whose plugins also run, each
 	// endorsed by a plugin key.
 	Partners []PluginPartner `json:"-" yaml:"-"`
+
+	// RevocationList and RevocationListSignature are the plugin revocation
+	// list known when the tool was built, and its minisign signature by the
+	// rotation authority in Signing.RotationAuthorityKeys.
+	RevocationList          []byte `json:"-" yaml:"-"`
+	RevocationListSignature []byte `json:"-" yaml:"-"`
+
+	// RevocationListURL is where the keys site publishes the current list. The
+	// host fetches it only where it already uses the network, never at launch.
+	RevocationListURL string `json:"-" yaml:"-"`
 }
 
 // PluginKeySourceDefault is the plugin key source of a tool that names none.
