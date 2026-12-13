@@ -96,3 +96,16 @@ func TestRotationKeysFromFS_KeepsEveryTopLevelKeyAsWritten(t *testing.T) {
 	assert.Equal(t, []string{"untrusted comment: minisign public key\nRWkey\n", "not a minisign key"}, keys,
 		"a malformed key reaches the updater, which refuses it; a key in a subdirectory is not read")
 }
+
+func TestRotationKeysFromFS_PropagatesReadError(t *testing.T) {
+	t.Parallel()
+
+	fsys := errReadFS{
+		FS:       fstest.MapFS{"rotation/bad.pub": &fstest.MapFile{Data: []byte("KEY")}},
+		failPath: "rotation/bad.pub",
+	}
+
+	_, err := rotationKeysFromFS(fsys)
+	require.ErrorIs(t, err, fs.ErrPermission)
+	assert.Contains(t, err.Error(), "reading embedded rotation authority key rotation/bad.pub")
+}
