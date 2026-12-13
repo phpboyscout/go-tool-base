@@ -174,6 +174,10 @@ The protected set is the exact list in
 - every credential subtree: any path with an `auth` segment (`github.auth.env`,
   `gitlab.auth.value`, …), plus `anthropic.api`, `openai.api`, `gemini.api`,
   `azure.api` and `bitbucket.app_password`
+- the plugin host: every `plugin_host.*` key, and every `.env`, `.keychain` and
+  `.value` key under `plugins.<name>.`, so a project file can neither redirect a
+  plugin's secret nor supply one. A plugin's other settings under
+  `plugins.<name>` are ordinary workflow keys.
 
 Stripping is never silent. Each decode logs one WARN naming the file and the keys:
 
