@@ -10,12 +10,14 @@ import (
 	gtbconfig "gitlab.com/phpboyscout/go/config"
 
 	"github.com/spf13/afero"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 	ver "gitlab.com/phpboyscout/go-tool-base/pkg/version"
 )
 
@@ -173,4 +175,20 @@ func TestCheckPermissions_StatError(t *testing.T) {
 	assert.Equal(t, "Permissions", result.Name)
 	assert.Equal(t, CheckFail, result.Status)
 	assert.Contains(t, result.Message, "unable to stat config directory")
+}
+
+// TestCheckSkippedCommands: doctor fails on a command the root left off, and
+// says nothing when none was (spec 0223 D26).
+func TestCheckSkippedCommands(t *testing.T) {
+	t.Parallel()
+
+	root := &cobra.Command{Use: "tool"}
+	assert.Nil(t, checkSkippedCommands(root))
+
+	setup.NoteSkippedCommand(root, `feature "plugins" found a "deploy" command, which the tool already provides; skipped.`)
+
+	result := checkSkippedCommands(root)
+	require.NotNil(t, result)
+	assert.Equal(t, CheckFail, result.Status)
+	assert.Contains(t, result.Details, `"deploy"`)
 }

@@ -31,6 +31,12 @@ type FeatureFlag func(cmd *cobra.Command)
 // stamp of its own (spec 0202 D2).
 type RootCommandProvider func(p *props.Props) *Command
 
+// DiscoveredCommandsProvider builds the top-level commands a feature finds
+// when the root is built, such as one per installed plugin. The root attaches
+// them after every other command, so a name already taken wins and the
+// discovered command is skipped (go-tool-base spec 0223 D26).
+type DiscoveredCommandsProvider func(p *props.Props) []*Command
+
 // CheckResult represents the outcome of a single diagnostic check.
 type CheckResult struct {
 	Name    string `json:"name"`
@@ -76,6 +82,8 @@ const (
 	SlotAssets      features.Slot = "assets"
 	SlotMiddleware  features.Slot = "middleware"
 	SlotRootCommand features.Slot = "root-command"
+
+	SlotDiscoveredCommands features.Slot = "discovered-commands"
 )
 
 // Register contributes initialisers, subcommands and init flags for a feature
@@ -112,6 +120,22 @@ func RegisterRootCommandsOn(r features.Registry, feature props.FeatureID, provid
 	for _, rp := range providers {
 		if rp != nil {
 			r.Contribute(feature, SlotRootCommand, rp)
+		}
+	}
+}
+
+// RegisterDiscoveredCommands contributes a provider of commands found at run
+// time to the default registry.
+func RegisterDiscoveredCommands(feature props.FeatureID, providers ...DiscoveredCommandsProvider) {
+	RegisterDiscoveredCommandsOn(features.Default(), feature, providers...)
+}
+
+// RegisterDiscoveredCommandsOn is RegisterDiscoveredCommands against a
+// caller's registry. Nil providers contribute nothing.
+func RegisterDiscoveredCommandsOn(r features.Registry, feature props.FeatureID, providers ...DiscoveredCommandsProvider) {
+	for _, dp := range providers {
+		if dp != nil {
+			r.Contribute(feature, SlotDiscoveredCommands, dp)
 		}
 	}
 }

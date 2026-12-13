@@ -69,6 +69,9 @@ pinpoint a misconfigured or missing dependency.`,
 			out := output.New(output.WithWriter(props.GetIO().Out()), output.WithFormat(output.Format(format)))
 
 			report := RunChecks(cmd.Context(), props)
+			if skipped := checkSkippedCommands(cmd.Root()); skipped != nil {
+				report.Checks = append(report.Checks, *skipped)
+			}
 
 			// The report is printed whatever the verdict — a gate that
 			// suppresses the diagnosis it is gating on would be useless.
@@ -133,6 +136,23 @@ func RunChecks(ctx context.Context, props *p.Props) *DoctorReport {
 	}
 
 	return report
+}
+
+// checkSkippedCommands fails when the root left off a command a feature found
+// at run time because its name was taken (spec 0223 D26). It reports nothing
+// when every one was attached.
+func checkSkippedCommands(root *cobra.Command) *CheckResult {
+	notes := setup.SkippedCommands(root)
+	if len(notes) == 0 {
+		return nil
+	}
+
+	return &CheckResult{
+		Name:    "Command names",
+		Status:  CheckFail,
+		Message: fmt.Sprintf("%d command(s) found at run time were left off because the name is taken", len(notes)),
+		Details: strings.Join(notes, "\n"),
+	}
 }
 
 // discoverChecks returns the check functions the enabled features contributed,
