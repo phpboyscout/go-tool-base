@@ -213,6 +213,8 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 
 | Error | Message | Typical Handling |
 |-------|---------|-----------------|
+| `ErrPluginMissing` | the plugin is missing | No plugin of that name is in the plugin directory, or an entry file names a path that is not there. Put the plugin back, or fix the entry file. |
+| `ErrPluginRefused` | the plugin cannot be run from where it is | The plugin, its entry file or a directory above either can be written by someone other than you or root, or a name is given twice. Fix the ownership or permissions the error names. |
 | `ErrTrustFileInvalid` | the plugin trust file cannot be read | `plugins.yaml` is malformed, has an unknown key, or fails the ownership check. Every plugin is refused until it is fixed; the other trust file is never used in its place. |
 | `ErrTrustFileVersion` | the plugin trust file was written by a newer version | A newer build of the tool wrote `plugins.yaml`. Upgrade the tool, or remove the file and trust your plugins again. |
 | `ErrPluginNotTrusted` | the plugin is not trusted | The plugin has never been trusted. Run `<tool> plugin trust <name>`. |
