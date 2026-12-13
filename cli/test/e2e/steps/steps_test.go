@@ -38,6 +38,7 @@ func initializeScenario(ctx *godog.ScenarioContext) {
 	initCLISteps(ctx)
 	initStaticChannelSteps(ctx)
 	initRotationSteps(ctx)
+	initPluginSteps(ctx)
 	initChatSteps(ctx)
 	initSignalSteps(ctx)
 	initGeneratorSteps(ctx)

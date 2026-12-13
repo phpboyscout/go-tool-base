@@ -142,6 +142,7 @@ func newTestRoot() (*setup.Command, *props.Props, error) {
 	// configured GitLab release source for an in-memory stub or a local static
 	// channel so `gtb update` scenarios run hermetically.
 	applyReleaseStub(p)
+	applyPluginTrust(p)
 
 	// Register the internal scaffolding commands so BDD scenarios
 	// can exercise the real generator entry point (e.g. input

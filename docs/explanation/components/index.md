@@ -48,6 +48,7 @@ Many components began life in `pkg/` and were later extracted. The
 | **[Telemetry](telemetry/index.md)** | `pkg/telemetry` | Opt-in, consent-gated product analytics with pluggable backends (OTLP, PostHog, Datadog), bounded buffering and GDPR deletion. Distinct from web-service **[Observability](observability.md)**. |
 | **[Docs](docs.md)** | `pkg/docs` | Logic for the interactive TUI documentation browser. |
 | **[Workspace](https://workspace.go.phpboyscout.uk)** | `go/workspace` | Framework-free project-root detection: a marker-file walk over an injected `afero.Fs`. GTB's generator commands (`regenerate`, `generate`, `remove`) use it to resolve the project root when run from a subdirectory. |
+| **[Plugins](plugins.md)** | `pkg/pluginhost` | Finds the tool's plugin executables, verifies each against the plugin key built into the tool, records trust in `plugins.yaml`, and revokes plugin keys through signed lists. |
 | **[OS Info](osinfo.md)** | `pkg/osinfo` | Human-readable OS-version string; the single shared implementation behind the telemetry OS field and the doctor support bundle. |
 
 ## Security & Credentials
