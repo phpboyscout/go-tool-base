@@ -111,6 +111,25 @@ A reader trusts nothing in a document that would take it off the base: every URL
 
 Every request a gtb tool makes to the channel, from `update` and from `doctor`, sends `User-Agent: <tool>/<version>`, for example `mytool/v1.4.2`. That lets the store's request analytics count update checks per release. Nothing else identifies the caller, and a build with no version stamped sends the tool name alone. Characters a header token can't carry are replaced with `-`.
 
+## gtb's package repositories
+
+gtb's own store also carries its apt and yum repositories beside the releases (spec 0097). A tool built on gtb gets
+none of this from the channel: it is gtb's release pipeline, not the layout.
+
+| Object | Path | Mutable |
+|---|---|---|
+| apt indexes | `<base>/apt/Packages`, `Packages.gz`, `Release`, `Release.gpg` | Yes |
+| yum metadata | `<base>/rpm/repodata/repomd.xml`, `repomd.xml.asc` | Yes |
+| yum data | `<base>/rpm/repodata/<sha256>-{primary,filelists,other}.xml.gz` | No. Named by content, never removed. |
+| Release key | `<base>/keys/signing-key-v2.asc` | No. A new key arrives under a new name. |
+
+The indexes are the store's second mutable exception after `latest.json`. They point at each package in its tag
+directory (`../v0.58.0/gtb_0.58.0_amd64.deb`), so a package is stored once. Two jobs on a stable tag write them after
+goreleaser: `package-index` builds them from the store and signs `Release` and `repomd.xml` with the release key, and
+`package-publish` writes the key, the yum data, then `repomd.xml` before its signature and `Packages` before
+`Release` before its signature. Each mutable write is conditional on what `package-index` read, so a second publish
+racing it fails rather than overwriting.
+
 ## Publishing, in order
 
 The order is what keeps a reader safe at every instant:

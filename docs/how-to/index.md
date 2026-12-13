@@ -194,6 +194,9 @@ Implement a custom PKI or KMS integration to sign your release binaries.
 ### [Mint a New Signing Key](mint-signing-key.md)
 Generate an Ed25519 signing keypair for securing your distributed release assets.
 
+### [Install gtb from the apt or yum repository](install-from-a-package-repository.md)
+Add gtb's apt or yum repository with the release key, then install and upgrade it through the package manager.
+
 ### [Publish Keys to WKD](publish-wkd.md)
 Export and publish your public keys to a Web Key Directory for automatic client discovery.
 
