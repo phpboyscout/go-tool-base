@@ -73,7 +73,11 @@ include:
   #
   # runner_tags: the job holds the KMS signing identity and the release
   # store's keys, so it runs only on runners trusted with them (cicd spec 0138).
-  - component: gitlab.com/phpboyscout/cicd/goreleaser@main
+  #
+  # Pinned to a full commit, unlike the other includes, because this job signs
+  # as the project. Renovate's weekly `release-signing pins` MR moves it, and
+  # matches only the 40-character form.
+  - component: gitlab.com/phpboyscout/cicd/goreleaser@c4502ba8b9fea3a25d38ba0a6b23d9bbaae69526
     inputs:
       args: "release --clean --parallelism=1"
       pro: true
