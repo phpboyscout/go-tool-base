@@ -148,7 +148,9 @@ is the keys that govern self-update verification and posture
 (`update.require_signature`, `update.require_checksum`,
 `update.require_external_crosscheck`, `update.policy`, `update.key_source`,
 `update.external_key_email`, `update.rotation.enabled`), telemetry consent (`telemetry.enabled`), and every
-credential subtree (`*.auth.*`, `*.api.*`, `bitbucket.app_password`). When any of
+credential subtree (`*.auth.*`, `*.api.*`, `bitbucket.app_password`), the plugin
+host's settings (`plugin_host.*`) and every plugin secret pointer (a `.env`,
+`.keychain` or `.value` key under `plugins.<name>.`). When any of
 these is stripped from an untrusted file, the framework logs a WARN naming the
 file and the ignored keys. Never a silent drop. A protected key matches whatever
 case the file spells it in, at any depth, including inside a list item. The same

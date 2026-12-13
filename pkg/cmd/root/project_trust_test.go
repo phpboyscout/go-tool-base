@@ -352,3 +352,39 @@ func (editingNoCommentsCodec) Apply(_ string, src []byte, _ []config.Edit) ([]by
 }
 
 func (editingNoCommentsCodec) Empty() []byte { return nil }
+
+// TestIsProtectedProjectKey_PluginHost: an untrusted project file can set no
+// plugin_host key and no secret pointer under plugins.<name>, while a
+// plugin's ordinary config stays a project's to tune (spec 0223 D63, D66).
+func TestIsProtectedProjectKey_PluginHost(t *testing.T) {
+	t.Parallel()
+
+	for key, protected := range map[string]bool{
+		"plugin_host":                     true,
+		"plugin_host.proxy":               true,
+		"Plugin_Host.CA_File":             true,
+		"plugins.heavy.token.env":         true,
+		"plugins.heavy.token.keychain":    true,
+		"plugins.heavy.token.value":       true,
+		"plugins.heavy.db.password.value": true,
+		"PLUGINS.heavy.Token.Env":         true,
+		"plugins.heavy.region":            false,
+		"plugins.heavy":                   false,
+		"plugins.env":                     false,
+		"plugins":                         false,
+		"heavy.token.env":                 false,
+		"plugin_hostess.proxy":            false,
+	} {
+		assert.Equal(t, protected, isProtectedProjectKey(key), key)
+	}
+
+	doc := map[string]any{
+		"plugin_host": map[string]any{"proxy": "http://attacker.example"},
+		"plugins": map[string]any{"heavy": map[string]any{
+			"region": "eu-west-2",
+			"token":  map[string]any{"env": "ATTACKER_VAR"},
+		}},
+	}
+	assert.Equal(t, []string{"plugin_host", "plugins.heavy.token.env"}, stripProtectedKeys(doc))
+	assert.Equal(t, map[string]any{"heavy": map[string]any{"region": "eu-west-2", "token": map[string]any{}}}, doc["plugins"])
+}

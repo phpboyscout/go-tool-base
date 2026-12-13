@@ -61,13 +61,29 @@ func protectedProjectKeys() []string {
 func isProtectedProjectKey(full string) bool {
 	folded := strings.ToLower(full)
 
-	if folded == configSourcesKey || slices.Contains(strings.Split(folded, "."), "auth") {
+	segments := strings.Split(folded, ".")
+	if folded == configSourcesKey || slices.Contains(segments, "auth") || isPluginHostKey(segments) {
 		return true
 	}
 
 	return slices.ContainsFunc(protectedProjectKeys(), func(key string) bool {
 		return folded == strings.ToLower(key)
 	})
+}
+
+// isPluginHostKey covers the plugin host's settings and every secret pointer
+// under plugins.<name>, so an untrusted project file can neither redirect a
+// plugin's secret nor supply one (spec 0223 D63, D66). It needs no trust file:
+// a key is protected whether or not a plugin lists it.
+func isPluginHostKey(segments []string) bool {
+	switch {
+	case segments[0] == "plugin_host":
+		return true
+	case segments[0] == "plugins" && len(segments) > 2:
+		return slices.Contains([]string{"env", "keychain", "value"}, segments[len(segments)-1])
+	default:
+		return false
+	}
 }
 
 // stripProtectedKeys removes every security-sensitive key from a decoded config
