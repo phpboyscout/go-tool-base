@@ -1150,6 +1150,7 @@ func NewCmdRootWithOptions(props *p.Props, opts ...RootOption) *setup.Command {
 
 	own := registerToolCommands(wrapped, props, o.subcommands)
 	dropTakenAliases(wrapped, props, own)
+	registerDiscoveredCommands(wrapped, props)
 
 	// Once the full tree is assembled, warn (once, at debug) if any downstream
 	// command defines its own PersistentPreRunE so authors understand it runs
@@ -1645,6 +1646,41 @@ func registerContributedCommands(rootCmd *setup.Command, props *p.Props) {
 	}
 }
 
+// registerDiscoveredCommands puts the commands features find at run time on
+// the root, last, so every name already there wins. Each skip is logged and
+// noted on the root for doctor (spec 0223 D26).
+func registerDiscoveredCommands(rootCmd *setup.Command, props *p.Props) {
+	for _, d := range props.GetFeatures().EnabledDescriptors() {
+		providers, _ := features.ContributionsOf[setup.DiscoveredCommandsProvider](props.GetFeatures(), d.FeatureID(), setup.SlotDiscoveredCommands)
+		for _, provide := range providers {
+			for _, cmd := range provide(props) {
+				registerDiscovered(rootCmd, props, d.FeatureID(), cmd)
+			}
+		}
+	}
+}
+
+func registerDiscovered(rootCmd *setup.Command, props *p.Props, feature p.FeatureID, cmd *setup.Command) {
+	if cmd == nil || cmd.Command == nil {
+		return
+	}
+
+	if owner := commandTaking(rootCmd, cmd.Name()); owner != "" {
+		note := fmt.Sprintf("feature %q found a %q command, which %s already provides; skipped. Rename or remove the one %q found.",
+			feature, cmd.Name(), owner, feature)
+		props.Logger.Warn(note)
+		setup.NoteSkippedCommand(rootCmd.Command, note)
+
+		return
+	}
+
+	if cmd.Feature == "" {
+		cmd = setup.Wrap(feature, cmd.Command)
+	}
+
+	rootCmd.Register(cmd)
+}
+
 // registerToolCommands puts the tool's own commands on the root. A name already
 // there wins, as it does for a contribution: with both attached, cobra runs
 // whichever its unstable sort puts first (spec 0202, #224). It returns the names
@@ -1726,6 +1762,21 @@ func commandNamed(root *setup.Command, name string) string {
 		}
 
 		return rootOwner
+	}
+
+	return ""
+}
+
+// commandTaking is commandNamed, counting an alias as a taken name too.
+func commandTaking(root *setup.Command, name string) string {
+	if owner := commandNamed(root, name); owner != "" {
+		return owner
+	}
+
+	for _, c := range root.Commands() {
+		if c.HasAlias(name) {
+			return fmt.Sprintf("the %q command's alias", c.Name())
+		}
 	}
 
 	return ""
