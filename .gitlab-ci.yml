@@ -70,10 +70,14 @@ include:
   # pro: the static release channel's manifest is written by a before_publish
   # hook (spec 0203 D5), a Pro-only slot; the licence is the GORELEASER_KEY
   # group variable.
+  #
+  # runner_tags: the job holds the KMS signing identity and the release
+  # store's keys, so it runs only on runners trusted with them (cicd spec 0138).
   - component: gitlab.com/phpboyscout/cicd/goreleaser@main
     inputs:
       args: "release --clean --parallelism=1"
       pro: true
+      runner_tags: [secure]
   # Pushes the cask GoReleaser renders (skip_upload: true) to
   # phpboyscout/homebrew with the CI job token, which the tap allowlists;
   # GoReleaser's own token: field is GitHub-only (spec 0212).
@@ -180,8 +184,6 @@ goreleaser:
   # originally added here after the v0.17.0 notarization timestamp dial-timeout
   # published zero assets) is now baked into the cicd goreleaser component
   # (>= v0.10.5, retry_max default 2), so no local retry: override is needed.
-  # Signing runs only on runners trusted with signing work.
-  tags: [secure]
   id_tokens:
     AWS_WEB_IDENTITY_TOKEN:
       # The IAM OIDC provider (terraform-aws-bootstrap's automation-iam
