@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/forge"
 
 	"github.com/spf13/afero"
@@ -488,7 +489,13 @@ func (g *Generator) regenerateRootCommand(m Manifest) error {
 		return err
 	}
 
-	data := buildSkeletonRootData(m, subcommands, g.declaredBesideRoot())
+	specs, err := featureSpecs(templates.Descriptions, m.Properties.Features)
+	if err != nil {
+		return err
+	}
+
+	data := buildSkeletonRootData(m, subcommands, g.declaredInRoot(specs))
+	data.Scaffolds = specs
 
 	f := templates.SkeletonRoot(data)
 
@@ -536,7 +543,12 @@ func (g *Generator) buildSkeletonSubcommands(m *Manifest) ([]templates.SkeletonS
 		return nil, err
 	}
 
-	taken := g.declaredBesideRoot()
+	specs, err := featureSpecs(templates.Descriptions, m.Properties.Features)
+	if err != nil {
+		return nil, err
+	}
+
+	taken := g.declaredInRoot(specs)
 	for _, ext := range buildSkeletonExternalCommands(m.Properties.ExternalCommands, taken) {
 		taken[ext.PkgAlias] = true
 	}
@@ -596,7 +608,9 @@ type skeletonTemplateData struct {
 	// Links are the framework links the scaffold carries as cmd/<name>/<id>.go:
 	// the manifest's entry decides, the link's default otherwise (spec 0197
 	// D8, spec 0202 D6).
-	Links           []props.FeatureDescriptor
+	Links []props.FeatureDescriptor
+	// Scaffolds are the specs of the enabled described features (spec 0227).
+	Scaffolds       []scaffold.Spec
 	EnabledFeatures []string
 	// ChatModules and ForgeModules are the blank imports cmd/<name>/chat.go and
 	// forge.go carry, derived from the manifest's chat.providers and enabled

@@ -432,6 +432,15 @@ func TestBuiltinCommandNames_MatchTheRoot(t *testing.T) {
 		want[name] = true
 	}
 
+	for _, f := range templates.Descriptions {
+		spec, err := describedSpec(f)
+		require.NoError(t, err)
+
+		for _, name := range spec.Commands {
+			want[name] = true
+		}
+	}
+
 	assert.Equal(t, want, got)
 }
 

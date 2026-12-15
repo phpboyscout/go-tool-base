@@ -22,6 +22,7 @@ import (
 	"gitlab.com/phpboyscout/go/errorhandling"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 
 	"github.com/dave/jennifer/jen"
 	"github.com/spf13/afero"
@@ -598,18 +599,14 @@ func (g *Generator) generateSkeleton(ctx context.Context, config SkeletonConfig)
 	return nil
 }
 
-// generateSkeletonFiles performs the core skeleton file generation: Go files,
-// template files, and manifest. It does not run post-processing shell commands.
-func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
-	org, repoName, err := repoParts(config)
-	if err != nil {
-		return err
-	}
-
+// resolveSkeletonConfig fills what the author left to the generator: the
+// forge's default host, the forge and sources their choices imply, and a
+// description.
+func resolveSkeletonConfig(config SkeletonConfig) (SkeletonConfig, error) {
 	if config.Host == "" && config.hosted() {
 		config.Host = DefaultHost(config.ForgeBackend)
 		if config.Host == "" {
-			return HostRequired(forgeLabel(config.ForgeBackend))
+			return config, HostRequired(forgeLabel(config.ForgeBackend))
 		}
 	}
 
@@ -618,6 +615,22 @@ func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
 
 	if config.Description == "" {
 		config.Description = fmt.Sprintf("%s utility", config.Name)
+	}
+
+	return config, nil
+}
+
+// generateSkeletonFiles performs the core skeleton file generation: Go files,
+// template files, and manifest. It does not run post-processing shell commands.
+func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
+	org, repoName, err := repoParts(config)
+	if err != nil {
+		return err
+	}
+
+	config, err = resolveSkeletonConfig(config)
+	if err != nil {
+		return err
 	}
 
 	data := skeletonTemplateData{
@@ -671,6 +684,11 @@ func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
 		ColophonVersion:       ColophonVersion,
 		SigillumVersion:       SigillumVersion,
 		CIEnableE2E:           false,
+	}
+
+	data.Scaffolds, err = featureSpecs(templates.Descriptions, config.Features)
+	if err != nil {
+		return err
 	}
 
 	// Load existing project-level hashes so we can detect customised files.
@@ -977,6 +995,7 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 			KeySource:                 data.Signing.KeySource,
 			RequireExternalCrosscheck: data.Signing.RequireExternalCrosscheck,
 			ExternalKeyEmail:          data.Signing.ExternalKeyEmail,
+			Scaffolds:                 data.Scaffolds,
 		}),
 	}
 
@@ -1019,13 +1038,23 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 		return err
 	}
 
+	if err := g.writeSkeletonExtras(destPath, data); err != nil {
+		return err
+	}
+
+	return g.syncChatDefaultsBundle(destPath, data.Name, data.ChatDefault)
+}
+
+// writeSkeletonExtras writes what sits beside the Go sources: the signing key
+// directories and the enabled described features' files.
+func (g *Generator) writeSkeletonExtras(destPath string, data skeletonTemplateData) error {
 	if data.Signing.Enabled {
 		if err := g.writeSigningKeyDirs(destPath); err != nil {
 			return err
 		}
 	}
 
-	return g.syncChatDefaultsBundle(destPath, data.Name, data.ChatDefault)
+	return g.writeFeatureFilesAt(destPath, scaffold.Vars{Name: data.Name, ModulePath: data.ModulePath}, data.Scaffolds)
 }
 
 // addSigningGoFiles adds the trustkeys package, and its test unless the author

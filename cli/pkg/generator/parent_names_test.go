@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"path"
 	"reflect"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 )
 
 // Regenerate renders the root from commandImportAlias alone, while generate
@@ -43,6 +45,26 @@ func TestParentNames_CoverEveryNameTheRootUses(t *testing.T) {
 		}
 
 		assert.Truef(t, parentNames[name], "the root uses %s, so a command of that name needs an alias", name)
+	}
+}
+
+// A described feature's call into a project package puts that package's name
+// in the root, so a command of the same name needs an alias too (spec 0227).
+func TestParentNames_CoverEveryDescribedCall(t *testing.T) {
+	t.Parallel()
+
+	for _, f := range templates.Descriptions {
+		spec, err := describedSpec(f)
+		require.NoError(t, err)
+
+		for _, tf := range spec.ToolFields {
+			for _, v := range tf.Values {
+				if v.Call != nil {
+					assert.Truef(t, parentNames[path.Base(v.Call.Package)],
+						"the %s feature calls into %s, so a command of that name needs an alias", f.Descriptor().ID, v.Call.Package)
+				}
+			}
+		}
 	}
 }
 
@@ -149,6 +171,9 @@ func TestRootDeclares_CoversEveryDeclaration(t *testing.T) {
 	delete(declared, "rootCmd")
 	delete(declared, "err")
 
+	// A feature's constants vary by project, so declaredInRoot adds them.
+	delete(declared, "hostKeySource")
+
 	assert.Equal(t, rootDeclares, declared)
 }
 
@@ -239,6 +264,13 @@ func fullRootData(t *testing.T) templates.SkeletonRootData {
 			Args: []string{"logger"}, Wrap: true,
 		}},
 		ExternalAdapter: true,
+		Scaffolds: []scaffold.Spec{{
+			Consts: []scaffold.Const{{Name: "hostKeySource", Value: "embedded"}},
+			ToolFields: []scaffold.ToolField{{Field: "Plugins", Type: "PluginsConfig", Values: []scaffold.FieldValue{
+				{Name: "KeySource", Const: "hostKeySource"},
+				{Name: "Keys", Call: &scaffold.Call{Package: "internal/trustkeys", Func: "PluginKeys"}},
+			}}},
+		}},
 	}
 
 	v := reflect.ValueOf(data)

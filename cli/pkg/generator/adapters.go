@@ -18,6 +18,7 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/chat"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/forge"
 )
 
@@ -319,7 +320,11 @@ func (g *Generator) syncAdapterFiles(m *Manifest) error {
 		return err
 	}
 
-	return g.syncLinkFiles(name, m.Properties.Features)
+	if err := g.syncLinkFiles(name, m.Properties.Features); err != nil {
+		return err
+	}
+
+	return g.syncFeatureFiles(scaffold.Vars{Name: name, ModulePath: manifestModulePath(*m)}, templates.Descriptions, m.Properties.Features)
 }
 
 // removeGeneratedFile deletes a generated file the manifest no longer calls

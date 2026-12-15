@@ -1,5 +1,7 @@
 package generator
 
+import "gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
+
 // syncDerivedFromManifest is the one function that brings a project's
 // generated files into line with its manifest: the derived fields an older
 // manifest lacks, the root command, the entry point, version package and
@@ -14,6 +16,10 @@ package generator
 // disk keeps them.
 func (g *Generator) syncDerivedFromManifest(m *Manifest) error {
 	if err := g.refuseAKeptRootThatWeakensSigning(*m); err != nil {
+		return err
+	}
+
+	if _, err := featureSpecs(templates.Descriptions, m.Properties.Features); err != nil {
 		return err
 	}
 

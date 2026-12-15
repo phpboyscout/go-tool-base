@@ -120,22 +120,28 @@ func (g *Generator) writeGeneratedGoFile(relPath string, f *jen.File) error {
 // renderGeneratedGoFile is writeGeneratedGoFile for a caller that has already
 // consulted the rules.
 func (g *Generator) renderGeneratedGoFile(relPath string, f *jen.File) error {
-	fullPath := filepath.Join(g.config.Path, relPath)
-
-	if err := g.props.FS.MkdirAll(filepath.Dir(fullPath), DefaultDirMode); err != nil {
-		return errors.Newf("failed to create directory %s: %w", filepath.Dir(fullPath), err)
-	}
-
 	var rendered bytes.Buffer
 	if err := f.Render(&rendered); err != nil {
 		return errors.Newf("failed to render %s: %w", relPath, err)
+	}
+
+	return g.writeGeneratedBytes(g.config.Path, relPath, rendered.Bytes())
+}
+
+// writeGeneratedBytes writes body to relPath under root, creating parent
+// directories, and records a replaced file whose content changed.
+func (g *Generator) writeGeneratedBytes(root, relPath string, body []byte) error {
+	fullPath := filepath.Join(root, relPath)
+
+	if err := g.props.FS.MkdirAll(filepath.Dir(fullPath), DefaultDirMode); err != nil {
+		return errors.Newf("failed to create directory %s: %w", filepath.Dir(fullPath), err)
 	}
 
 	existing, err := afero.ReadFile(g.props.FS, fullPath)
 
 	switch {
 	case err == nil:
-		if !bytes.Equal(existing, rendered.Bytes()) {
+		if !bytes.Equal(existing, body) {
 			g.conflicts.recordReplaced(relPath)
 		}
 	case !os.IsNotExist(err):
@@ -149,7 +155,7 @@ func (g *Generator) renderGeneratedGoFile(relPath string, f *jen.File) error {
 
 	defer func() { _ = out.Close() }()
 
-	if _, err := out.Write(rendered.Bytes()); err != nil {
+	if _, err := out.Write(body); err != nil {
 		return errors.Newf("failed to write %s: %w", relPath, err)
 	}
 

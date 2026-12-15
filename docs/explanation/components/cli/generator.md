@@ -438,6 +438,27 @@ or a value the feature does not take, and `Spec.Validate` refuses a spec the
 generator could not write: a constant that is not an identifier, a field value
 with other than one source, or a file outside the project.
 
+The generator renders the spec of each enabled described feature (spec 0227
+D5, D7):
+
+- **Constants** are declared at the top of `pkg/cmd/root/cmd.go`. They are
+    constants rather than variables, so `-ldflags -X` cannot change them. An
+    external command's import alias steps clear of them, as it does of the
+    root's other names.
+- **Tool fields** become `props.Tool` struct literals. A literal several
+    sources write is merged per sub-field, so a feature's `MCP.Mode` and the
+    generator's own `MCP.Withhold` share one `props.MCPConfig`.
+- **Files** are written at generation. On regeneration they are written while
+    the feature is enabled and removed, with any directory they leave empty,
+    when it is not. A `.gtb/ignore` rule keeps a file either way.
+- **Commands** join the built-ins' names in the guard that refuses a project
+    command a feature would shadow, so `gtb generate command mcp` is refused
+    while mcp is enabled, and the hint names the feature to disable.
+
+Two features may not claim one constant, file, command or sub-field, and a
+feature may not claim a built-in's command: the generator refuses the project
+with `ErrSpecConflict` before writing anything.
+
 A link can also be **opt-in** (`OptIn: true`, spec 0227 D4). It still declares
 `Default: true`, so a tool that carries its file has it on at run time, but the
 generator treats it as off when the manifest is silent and never preselects it.

@@ -19,9 +19,10 @@ var ErrBuiltinCommandName = errors.NewSentinel("gtb.generator.builtin_command_na
 var ErrAttachedCommandName = errors.NewSentinel("gtb.generator.attached_command_name",
 	"an attached command would share its name with another command")
 
-// featureCommandNames are the features whose root command has the feature's name.
+// featureCommandNames are the built-in features whose root command has the
+// feature's name. A described feature names its commands in its spec.
 var featureCommandNames = map[string]bool{
-	"update": true, "init": true, "mcp": true, "docs": true, "doctor": true,
+	"update": true, "init": true, "docs": true, "doctor": true,
 	"config": true, "changelog": true, "man": true, "telemetry": true,
 }
 
@@ -36,8 +37,8 @@ func builtinHoldsName(name string, features []ManifestFeature) (remedy string, h
 		return fmt.Sprintf("Choose another name: every tool has a %s command.", name), true
 	}
 
-	if featureCommandNames[name] && featureEnabledIn(features, name) {
-		return fmt.Sprintf("Choose another name, or run `gtb disable %s`.", name), true
+	if owner, ok := commandOwner(name); ok && featureEnabledIn(features, owner) {
+		return fmt.Sprintf("Choose another name, or run `gtb disable %s`.", owner), true
 	}
 
 	return "", false
@@ -109,31 +110,34 @@ func checkNameFree(m *Manifest, name string) error {
 // top-level command of the project has, as its name or an alias, or an attached
 // command declares.
 func checkEnabledFeatureNames(m *Manifest, after []ManifestFeature) error {
-	turnedOn := func(name string) bool {
-		return featureCommandNames[name] && !featureEnabledIn(m.Properties.Features, name) && featureEnabledIn(after, name)
+	turnedOn := func(name string) (string, bool) {
+		owner, ok := commandOwner(name)
+
+		return owner, ok && !featureEnabledIn(m.Properties.Features, owner) && featureEnabledIn(after, owner)
 	}
 
 	for _, ec := range m.Properties.ExternalCommands {
 		for _, a := range ec.Attach {
-			if turnedOn(a.Name) {
-				return errors.WithHintf(errors.Wrapf(ErrBuiltinCommandName, "the %s feature", a.Name),
-					"The attached command %s has that name. Run `gtb detach command %s` before enabling the %s feature.", a.Constructor, ec.Module, a.Name)
+			if owner, on := turnedOn(a.Name); on {
+				return errors.WithHintf(errors.Wrapf(ErrBuiltinCommandName, "the %s feature", owner),
+					"The attached command %s has that name. Run `gtb detach command %s` before enabling the %s feature.", a.Constructor, ec.Module, owner)
 			}
 		}
 	}
 
 	for _, c := range m.Commands {
 		for _, name := range rootNames(c) {
-			if !turnedOn(name) {
+			owner, on := turnedOn(name)
+			if !on {
 				continue
 			}
 
-			hint := fmt.Sprintf("This project has its own %s command. Remove it, or generate it under another name, before enabling the %s feature.", name, name)
+			hint := fmt.Sprintf("This project has its own %s command. Remove it, or generate it under another name, before enabling the %s feature.", name, owner)
 			if name != c.Name {
-				hint = fmt.Sprintf("This project's %s command has the alias %s. Remove it from that command's aliases in .gtb/manifest.yaml and run gtb regenerate project before enabling the %s feature.", c.Name, name, name)
+				hint = fmt.Sprintf("This project's %s command has the alias %s. Remove it from that command's aliases in .gtb/manifest.yaml and run gtb regenerate project before enabling the %s feature.", c.Name, name, owner)
 			}
 
-			return errors.WithHint(errors.Wrapf(ErrBuiltinCommandName, "the %s feature", name), hint)
+			return errors.WithHint(errors.Wrapf(ErrBuiltinCommandName, "the %s feature", owner), hint)
 		}
 	}
 
@@ -163,8 +167,8 @@ func checkAttachedNames(attach []ManifestExternalAttach, m *Manifest) error {
 
 		if _, held := builtinHoldsName(a.Name, m.Properties.Features); held {
 			hint := "Every tool has that command."
-			if featureCommandNames[a.Name] {
-				hint = fmt.Sprintf("Run `gtb disable %s` first.", a.Name)
+			if owner, ok := commandOwner(a.Name); ok {
+				hint = fmt.Sprintf("Run `gtb disable %s` first.", owner)
 			}
 
 			return errors.WithHint(errors.Wrap(ErrBuiltinCommandName, a.Name), hint+" "+attachRenamed)

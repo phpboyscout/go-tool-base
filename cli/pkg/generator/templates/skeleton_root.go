@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 
 	"github.com/dave/jennifer/jen"
 )
@@ -113,6 +114,9 @@ type SkeletonRootData struct {
 	// ExternalAdapter, when true, spreads external.Commands(p) — the user-owned
 	// adapter escape hatch at <ModulePath>/pkg/cmd/external — into NewCmdRoot.
 	ExternalAdapter bool
+	// Scaffolds are the specs of the enabled features that describe their own
+	// scaffold (spec 0227): their constants and props.Tool fields.
+	Scaffolds []scaffold.Spec
 }
 
 func SkeletonRoot(data SkeletonRootData) *jen.File {
@@ -145,6 +149,8 @@ func SkeletonRoot(data SkeletonRootData) *jen.File {
 	}
 
 	f.ImportAlias("gitlab.com/phpboyscout/go-tool-base/pkg/cmd/root", "gtbRoot")
+
+	addScaffoldConsts(f, data.Scaffolds)
 
 	rootCmdInit := buildRootCmdInit(f, data)
 
@@ -280,9 +286,7 @@ func buildToolDict(data SkeletonRootData) jen.Dict {
 		toolDict[jen.Id("UpdateCheckInterval")] = code
 	}
 
-	if code, ok := mcpConfigCode(data); ok {
-		toolDict[jen.Id("MCP")] = code
-	}
+	toolFieldLitsFor(data).emit(toolDict)
 
 	switch data.HelpType {
 	case "slack":
@@ -414,26 +418,6 @@ func addSigningPosture(signingDict jen.Dict, data SkeletonRootData) {
 	if data.ExternalKeyEmail != "" {
 		signingDict[jen.Id("ExternalKeyEmail")] = jen.Lit(data.ExternalKeyEmail)
 	}
-}
-
-// mcpConfigCode is the props.MCPConfig literal, or false when the tool is
-// compact with nothing withheld, which is the zero value.
-func mcpConfigCode(data SkeletonRootData) (jen.Code, bool) {
-	fields := jen.Dict{}
-
-	if data.MCPMode == "direct" {
-		fields[jen.Id("Mode")] = jen.Qual(propsPkg, "MCPDirect")
-	}
-
-	if len(data.MCPWithhold) > 0 {
-		fields[jen.Id("Withhold")] = stringSliceLit(data.MCPWithhold)
-	}
-
-	if len(fields) == 0 {
-		return nil, false
-	}
-
-	return jen.Qual(propsPkg, "MCPConfig").Values(fields), true
 }
 
 func stringSliceLit(values []string) jen.Code {

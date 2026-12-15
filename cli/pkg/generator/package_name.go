@@ -12,6 +12,8 @@ import (
 	"github.com/spf13/afero"
 
 	"gitlab.com/phpboyscout/go/errors"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 )
 
 // ErrPackageNameCollision is a new command whose import name a sibling
@@ -108,6 +110,21 @@ func (g *Generator) declaredBeside(file string) map[string]bool {
 
 func (g *Generator) declaredBesideRoot() map[string]bool {
 	return g.declaredBeside(filepath.Join(g.config.Path, "pkg", "cmd", "root", "cmd.go"))
+}
+
+// declaredInRoot is every name the root package holds that an import there
+// cannot share: its other files' declarations and the constants the enabled
+// features declare in the root itself.
+func (g *Generator) declaredInRoot(specs []scaffold.Spec) map[string]bool {
+	declared := g.declaredBesideRoot()
+
+	for _, s := range specs {
+		for _, c := range s.Consts {
+			declared[c.Name] = true
+		}
+	}
+
+	return declared
 }
 
 // isExternalTest reports a foo_test package, whose names are its own.
