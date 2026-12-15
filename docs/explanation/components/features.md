@@ -78,7 +78,9 @@ finds the credentials
 of enabled features (`credentialposture.SlotCredential`, read through
 `credentialposture.DeclaredFor(set)`). The generator's catalogue is another
 reader: `templates.Catalogue()` is the snapshot narrowed to the scaffoldable
-kinds, so there is no second table of features to keep in step.
+kinds and joined with the descriptions of the links the generator offers without
+linking (`pkg/mcp/feature`, `pkg/setup/keychain/feature`; spec 0227 D3). A link
+package registers its description's descriptor, so the two cannot drift.
 
 ## The set on Props, and the root that owns the rest
 

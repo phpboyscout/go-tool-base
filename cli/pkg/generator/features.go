@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
-	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain"
+	keychainfeature "gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain/feature"
 
 	"github.com/spf13/afero"
 
@@ -22,7 +22,7 @@ var ToggleableFeatures = featureNamesFromCatalogue()
 
 // KeychainFeature is the keychain link's manifest name. It is a catalogue
 // feature of kind link: selected by its file rather than a SetFeatures toggle.
-const KeychainFeature = string(keychain.KeychainFeature)
+const KeychainFeature = string(keychainfeature.ID)
 
 // SelectableFeatures is the set `gtb generate project --features` accepts:
 // every toggleable feature that is not a forge, plus keychain. Keychain is a

@@ -380,9 +380,10 @@ We use Go's `text/template` engine to render code. Templates are stored as strin
 #### The Feature Catalogue (`templates/feature_catalogue.go`)
 
 `templates.Catalogue()` is the ordered table of every scaffoldable feature,
-**derived from the feature registry** rather than written out (spec 0199 D6):
-a snapshot of `features.Default()`, narrowed to the kinds a generated project
-may select (`builtin`, `forge`, `link`). Each row is the framework's own
+**derived from the feature registry and the feature descriptions** rather than
+written out (spec 0199 D6, spec 0227 D5): a snapshot of `features.Default()`
+joined by ID with `templates.Descriptions`, narrowed to the kinds a generated
+project may select (`builtin`, `forge`, `link`). Each row is the framework's own
 `props.FeatureDescriptor`, so the three facts the generator needs cannot drift
 from the package that declares the feature:
 
@@ -397,9 +398,9 @@ from the package that declares the feature:
 Both directions of feature handling read this one derivation: the
 `props.SetFeatures(...)` renderer emits toggles from it, and the manifest scanner
 (`extractFeaturesFromSetFeatures`) reads toggles back through it. The catalogue
-is complete because the templates package blank-imports every forge and the
-keychain link; a downstream tool's own registrations are a different kind and
-are not GTB's to scaffold. The table was hand-written, and guarded against the
+is complete because the templates package blank-imports every forge and holds
+a description of each link it offers; a downstream tool's own registrations are
+a different kind and are not GTB's to scaffold. The table was hand-written, and guarded against the
 registry by a test that proved two tables agreed, until the registry stopped
 sealing on read; a snapshot can be taken at any time, so the second table went.
 
@@ -416,6 +417,26 @@ presence disagrees with the default. The two links differ in that default: the
 keychain declares none (its entry is what turns it on, and generation selects
 it as a policy), while `mcp` defaults on, so a manifest that says nothing links
 it and `mcp: false` is the delta.
+
+The generator offers `mcp` and `keychain` **without linking them** (spec 0227
+D3). Each has a description package, `pkg/mcp/feature` and
+`pkg/setup/keychain/feature`, which holds the descriptor and a
+`scaffold.Feature` and imports nothing beyond `pkg/props` and `pkg/scaffold`.
+The link package registers that same descriptor value, and
+`TestDescriptions_EqualWhatTheLinksRegister` holds the two together. Where the
+registry and a description both hold an ID, the description's row is the one
+the catalogue keeps. `gtb` itself still carries both features, because it uses
+them, but it links them from `cli/cmd/gtb` and not through the generator;
+`TestTheGeneratorDoesNotLinkTheFeaturesItOffers` guards that.
+
+A `scaffold.Feature` (`pkg/scaffold`) is the data a feature hands the generator:
+its descriptor, the options an author may choose, each with a closed set of
+choices, and a `Spec` for given option values. A `Spec` names the root commands
+the feature adds, the files it owns, the constants the generated root declares
+and the `props.Tool` fields it sets. `scaffold.CheckValues` refuses an option
+or a value the feature does not take, and `Spec.Validate` refuses a spec the
+generator could not write: a constant that is not an identifier, a field value
+with other than one source, or a file outside the project.
 
 A link can also be **opt-in** (`OptIn: true`, spec 0227 D4). It still declares
 `Default: true`, so a tool that carries its file has it on at run time, but the

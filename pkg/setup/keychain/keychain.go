@@ -15,20 +15,16 @@ import (
 	_ "gitlab.com/phpboyscout/go/credentials/keychain"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain/feature"
 )
 
 // KeychainFeature is the feature this import declares.
-const KeychainFeature = props.FeatureID("keychain")
+const KeychainFeature = feature.ID
 
 // PackagePath is this package's import path, the ConstPackage the descriptor
 // carries so generated source can qualify KeychainFeature.
-const PackagePath = "gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain"
+const PackagePath = feature.PackagePath
 
 func init() {
-	props.RegisterFeature(props.FeatureDescriptor{
-		ID:           KeychainFeature,
-		ConstName:    "KeychainFeature",
-		ConstPackage: PackagePath,
-		Kind:         props.KindLink,
-	})
+	props.RegisterFeature(feature.Descriptor)
 }

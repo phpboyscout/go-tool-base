@@ -39,6 +39,20 @@ if errors.Is(err, root.ErrNoConfigFile) {
 
 ---
 
+## `pkg/scaffold`
+
+Raised while the generator reads a feature's description (spec 0227). An
+unknown option or a bad value is the author's input and is reported to them;
+an invalid spec is a defect in the description package.
+
+| Error | Message | Typical Handling |
+|-------|---------|-----------------|
+| `ErrUnknownOption` | scaffold: the feature has no such option | A value was given for an option the feature does not declare. Check the option name against the feature's `Options()`. |
+| `ErrBadValue` | scaffold: the value is not one of the option's choices | The value is outside the option's `Choices`. The error lists the choices. |
+| `ErrInvalidSpec` | scaffold: invalid spec | A feature's `Spec` cannot be written: a constant that is not an identifier or not a bool, string or int, a field value with other than one source or naming an undeclared constant, a file outside the project, or a template that does not execute. Fix the description package. |
+
+---
+
 ## `pkg/props`
 
 Raised by the feature registry while a tool's feature set is being assembled at

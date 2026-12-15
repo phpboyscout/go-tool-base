@@ -8,16 +8,19 @@ import (
 
 	"gitlab.com/phpboyscout/go/features"
 
+	mcpfeature "gitlab.com/phpboyscout/go-tool-base/pkg/mcp/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/forge"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain"
+	keychainfeature "gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain/feature"
 )
 
-// TestCatalogue_IsTheRegistry is spec 0199 T5: the catalogue is derived from
-// the registry, so every scaffoldable descriptor this binary declares appears
-// exactly once with its ConstName and ConstPackage, and its default agrees
-// with what SetFeatures resolves. There is no second table to keep in step.
-func TestCatalogue_IsTheRegistry(t *testing.T) {
+// TestCatalogue_IsTheRegistryPlusTheDescriptions is spec 0199 T5 as spec 0227
+// D5 amends it: every scaffoldable descriptor this binary declares, plus every
+// feature the generator offers by description, appears exactly once with its
+// ConstName and ConstPackage, and a declared feature's default agrees with
+// what SetFeatures resolves.
+func TestCatalogue_IsTheRegistryPlusTheDescriptions(t *testing.T) {
 	t.Parallel()
 
 	snapshot := features.Default().Snapshot()
@@ -31,24 +34,48 @@ func TestCatalogue_IsTheRegistry(t *testing.T) {
 		seen[d.ID] = true
 	}
 
-	var want []props.FeatureID
+	want := map[props.FeatureID]bool{}
 	for _, k := range []props.FeatureKind{props.KindBuiltin, props.KindForge, props.KindLink} {
 		for _, d := range snapshot.OfKind(k) {
-			want = append(want, d.FeatureID())
+			want[d.FeatureID()] = true
 		}
 	}
 
-	assert.Len(t, catalogue, len(want), "the catalogue is every builtin, forge and link the generator links")
-	for _, id := range want {
-		assert.Truef(t, seen[id], "%q is declared but not in the catalogue", id)
+	for _, f := range Descriptions {
+		want[f.Descriptor().ID] = true
+	}
+
+	assert.Len(t, catalogue, len(want), "the catalogue is every builtin, forge and link declared, plus the descriptions")
+	for id := range want {
+		assert.Truef(t, seen[id], "%q is declared or described but not in the catalogue", id)
 	}
 
 	defaults, err := features.Resolve(snapshot, props.StatesOf(props.SetFeatures()))
 	require.NoError(t, err)
 
 	for _, d := range catalogue {
-		assert.Equalf(t, defaults.Enabled(d.ID), d.Default, "catalogue Default for %q disagrees with the registry", d.ID)
+		if _, declared := snapshot.Lookup(d.ID); declared {
+			assert.Equalf(t, defaults.Enabled(d.ID), d.Default, "catalogue Default for %q disagrees with the registry", d.ID)
+		}
 	}
+}
+
+// TestCatalogueOf_OffersWhatIsNotLinked: a registry that links neither mcp nor
+// the keychain still yields both, from their descriptions (spec 0227 D5).
+func TestCatalogueOf_OffersWhatIsNotLinked(t *testing.T) {
+	t.Parallel()
+
+	r := features.NewRegistry()
+	features.MustDeclare(r, props.FeatureDescriptor{ID: props.DocsCmd, ConstName: "DocsCmd", ConstPackage: "p", Kind: props.KindBuiltin, Default: true})
+
+	ids := map[props.FeatureID]props.FeatureDescriptor{}
+	for _, d := range CatalogueOf(r.Snapshot(), Descriptions) {
+		ids[d.ID] = d
+	}
+
+	assert.Contains(t, ids, props.DocsCmd)
+	assert.Equal(t, mcpfeature.Descriptor, ids[mcpfeature.ID])
+	assert.Equal(t, keychainfeature.Descriptor, ids[keychainfeature.ID])
 }
 
 // TestCatalogue_LinksEveryScaffoldableFeature: the generator's catalogue is

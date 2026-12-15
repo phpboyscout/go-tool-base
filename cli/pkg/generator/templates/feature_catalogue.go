@@ -3,16 +3,23 @@ package templates
 import (
 	"gitlab.com/phpboyscout/go/features"
 
+	mcpfeature "gitlab.com/phpboyscout/go-tool-base/pkg/mcp/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
+	keychainfeature "gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain/feature"
 
-	// The catalogue is derived from what this binary declares, so the generator
-	// links every scaffoldable feature: the forges and the framework links
-	// (keychain, mcp). A downstream tool's own registrations are not GTB's to
-	// scaffold and are filtered by kind (spec 0184 D6, spec 0199 D6).
-	_ "gitlab.com/phpboyscout/go-tool-base/pkg/mcp"
+	// The forges are offered by linking them. A downstream tool's own
+	// registrations are not GTB's to scaffold and are filtered by kind (spec
+	// 0184 D6, spec 0199 D6).
 	_ "gitlab.com/phpboyscout/go-tool-base/pkg/setup/forge"
-	_ "gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain"
 )
+
+// Descriptions are the features the generator offers without linking them
+// (spec 0227 D5).
+var Descriptions = []scaffold.Feature{
+	mcpfeature.Feature{},
+	keychainfeature.Feature{},
+}
 
 // scaffoldableKinds are the kinds a generated project may select. Everything
 // the framework offers a tool is one of these; a plugin kind registered by a
@@ -30,7 +37,42 @@ var scaffoldableKinds = []props.FeatureKind{props.KindBuiltin, props.KindForge, 
 // deriving it at package init would have made every later RegisterFeature
 // panic. A snapshot is safe to take at any time.
 func Catalogue() []props.FeatureDescriptor {
-	return CatalogueIn(features.Default().Snapshot())
+	return CatalogueOf(features.Default().Snapshot(), Descriptions)
+}
+
+// CatalogueOf is the catalogue of e plus every description, by feature ID. A
+// description's descriptor wins where e holds the same ID; the link package
+// registers that same value, so they agree. Declaring both into a fresh
+// registry keeps the order the registry gives.
+func CatalogueOf(e props.Enumerator, descriptions []scaffold.Feature) []props.FeatureDescriptor {
+	described := make(map[props.FeatureID]bool, len(descriptions))
+	fresh := features.NewRegistry()
+
+	for _, f := range descriptions {
+		d := f.Descriptor()
+		described[d.ID] = true
+		features.MustDeclare(fresh, d)
+	}
+
+	for _, d := range props.DescriptorsIn(e) {
+		if !described[d.ID] {
+			features.MustDeclare(fresh, d)
+		}
+	}
+
+	return CatalogueIn(fresh.Snapshot())
+}
+
+// DescriptionOf returns the description of the feature named id, if the
+// generator has one.
+func DescriptionOf(id props.FeatureID) (scaffold.Feature, bool) {
+	for _, f := range Descriptions {
+		if f.Descriptor().ID == id {
+			return f, true
+		}
+	}
+
+	return nil, false
 }
 
 // CatalogueIn is Catalogue over an enumeration of the caller's choosing.

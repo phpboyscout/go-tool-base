@@ -16,26 +16,21 @@ import (
 	mcpcobra "gitlab.com/phpboyscout/go/mcp/cobra"
 	"gitlab.com/phpboyscout/go/mcp/server"
 
+	"gitlab.com/phpboyscout/go-tool-base/pkg/mcp/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
 // Feature is the feature this import declares: props.McpCmd, kept there as
 // the ID so a main that names it links nothing.
-const Feature = props.McpCmd
+const Feature = feature.ID
 
 // PackagePath is this package's import path, the ConstPackage the descriptor
 // carries: for a link, the package to blank-import.
-const PackagePath = "gitlab.com/phpboyscout/go-tool-base/pkg/mcp"
+const PackagePath = feature.PackagePath
 
 func init() {
-	props.RegisterFeature(props.FeatureDescriptor{
-		ID:           Feature,
-		ConstName:    "Feature",
-		ConstPackage: PackagePath,
-		Kind:         props.KindLink,
-		Default:      true,
-	})
+	props.RegisterFeature(feature.Descriptor)
 
 	setup.RegisterRootCommands(Feature, func(p *props.Props) *setup.Command {
 		return NewCmdMCP(p, p.GetLogLevel())

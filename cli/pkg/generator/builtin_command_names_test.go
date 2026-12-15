@@ -16,6 +16,11 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/cmd/root"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+
+	// The root under test links every feature the generator offers, which the
+	// generator itself does not (spec 0227 D3).
+	_ "gitlab.com/phpboyscout/go-tool-base/pkg/mcp"
+	_ "gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain"
 )
 
 func builtinNamesProject(t *testing.T, l logger.Logger, m Manifest, cfg Config) *Generator {
