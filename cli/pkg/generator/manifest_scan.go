@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/spf13/afero"
-	"gopkg.in/yaml.v3"
 
 	"gitlab.com/phpboyscout/go/errors"
 )
@@ -73,11 +72,12 @@ func (g *Generator) RegenerateManifest(ctx context.Context) error {
 	manifestExisted := false
 
 	if data, readErr := afero.ReadFile(g.props.FS, manifestPath); readErr == nil {
-		if err := yaml.Unmarshal(data, &m); err != nil {
-			return errors.Newf("failed to unmarshal manifest: %w", err)
+		decoded, err := decodeManifest(data)
+		if err != nil {
+			return err
 		}
 
-		m.slashHashKeys()
+		m = decoded
 
 		manifestExisted = true
 	} else if !os.IsNotExist(readErr) {

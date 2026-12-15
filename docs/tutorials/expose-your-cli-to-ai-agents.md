@@ -96,7 +96,7 @@ By default the server publishes a compact surface: three tools, `search_tools`,
 `get_tool_details` and `call_tool`, that let an agent find and call your
 commands without loading every schema up front. That scales to a tool with a
 hundred commands. If you'd rather publish one tool per command, run
-`gtb set mcp.mode direct` and rebuild. The
+`gtb set features.mcp.mode direct` and rebuild. The
 [mcp reference](../reference/cli/mcp.md) covers both.
 
 ## Point an assistant at it

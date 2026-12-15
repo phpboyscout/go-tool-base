@@ -79,9 +79,6 @@ type SkeletonConfig struct {
 	Bootstrap      ManifestBootstrap // config-bootstrap lifecycle policy (auto-init / skip-config-check)
 	Generator      ManifestGenerator // how gtb itself may work on the project (spec 0211)
 	Homebrew       ManifestHomebrew  // the tap a release publishes its cask to (spec 0212)
-	// MCPMode is the MCP publication mode: "" or "compact" for the discovery
-	// facade, "direct" for one native tool per command (spec 0201 D3).
-	MCPMode string
 	// MCPWithhold is the command paths the tool never publishes over MCP. It
 	// has no flag or wizard page: gtb disable mcp <path> writes it (spec 0213).
 	MCPWithhold []string
@@ -677,7 +674,6 @@ func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
 		HomebrewTap:           config.Homebrew.Tap,
 		UpdatePolicy:          config.UpdatePolicy,
 		UpdateCheckInterval:   config.UpdateCheckInterval,
-		MCPMode:               config.MCPMode,
 		MCPWithhold:           config.MCPWithhold,
 		CIComponentSource:     resolveCIComponentSource(config.CIComponentSource),
 		CICDComponentVersion:  CICDComponentVersion,
@@ -983,7 +979,6 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 			ConfigFileOnly:            data.ConfigFileOnly,
 			UpdatePolicy:              data.UpdatePolicy,
 			UpdateCheckInterval:       data.UpdateCheckInterval,
-			MCPMode:                   data.MCPMode,
 			MCPWithhold:               data.MCPWithhold,
 			SigningEnabled:            data.Signing.Enabled,
 			ModulePath:                data.ModulePath,
@@ -1571,7 +1566,7 @@ func manifestFromSkeletonConfig(config SkeletonConfig, fileHashes map[string]str
 			},
 			UpdatePolicy:        config.UpdatePolicy,
 			UpdateCheckInterval: config.UpdateCheckInterval,
-			MCP:                 ManifestMCP{Mode: config.MCPMode, Withhold: config.MCPWithhold},
+			MCP:                 ManifestMCP{Withhold: config.MCPWithhold},
 			DocsLayout:          DocsLayoutDiataxis,
 			Help: ManifestHelp{
 				Type:         config.HelpType,

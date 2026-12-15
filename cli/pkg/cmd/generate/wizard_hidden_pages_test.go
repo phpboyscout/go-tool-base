@@ -118,3 +118,18 @@ func TestCommandWizard_AccessibleSkipsTheDeclinedPromptPage(t *testing.T) {
 	assert.False(t, o.AddPrompt)
 	assert.Equal(t, 1, strings.Count(strings.Join(r.asked, ""), "AI Prompt"), "only the Set AI Prompt confirm, not the page")
 }
+
+// A --feature-option given with the wizard is the page's starting value, so
+// the summary a person confirms shows what is generated.
+func TestProjectWizard_FeatureOptionFlagReachesThePage(t *testing.T) {
+	t.Parallel()
+
+	r := &defaultsResponder{script: map[string]string{"Project Name": "mytool", "Repository": "acme/mytool"}}
+	p := &props.Props{FS: afero.NewMemMapFs(), Logger: logger.NewNoop(), IO: props.StdIO{Stdin: r, Stdout: r, Stderr: r, AccessibleMode: true}}
+	o := &SkeletonOptions{Features: slices.Clone(generator.DefaultSelectedFeatures), featureOptionArgs: []string{"mcp.mode=direct"}}
+
+	require.NoError(t, o.ValidateOrPrompt(context.Background(), p))
+
+	assert.Regexp(t, `mcp mode\s+direct`, strings.Join(r.asked, ""), "the summary shows the flag's value")
+	assert.Equal(t, map[string]map[string]string{"mcp": {"mode": "direct"}}, o.FeatureOptions)
+}

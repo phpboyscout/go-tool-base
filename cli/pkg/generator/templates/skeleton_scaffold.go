@@ -48,13 +48,9 @@ func (l toolFieldLits) emit(toolDict jen.Dict) {
 }
 
 // toolFieldLitsFor are the props.Tool literals the features and the
-// generator's own MCP settings set.
+// generator's own withheld MCP paths set.
 func toolFieldLitsFor(data SkeletonRootData) toolFieldLits {
 	lits := scaffoldToolFields(data.ModulePath, data.Scaffolds)
-	if data.MCPMode == "direct" {
-		lits.set("MCP", "MCPConfig", "Mode", jen.Qual(propsPkg, "MCPDirect"))
-	}
-
 	if len(data.MCPWithhold) > 0 {
 		lits.set("MCP", "MCPConfig", "Withhold", stringSliceLit(data.MCPWithhold))
 	}

@@ -53,8 +53,8 @@ func applyBlockToolField(mp *ManifestProperties, fieldName string, value dst.Exp
 	}
 }
 
-// extractMCPLiteral reads a props.MCPConfig literal. Mode is recorded only as
-// direct; anything else is the compact default.
+// extractMCPLiteral reads the withheld paths of a props.MCPConfig literal.
+// Mode is the mcp feature's option, recovered with the other options.
 func extractMCPLiteral(value dst.Expr, mcp *ManifestMCP) {
 	comp, ok := value.(*dst.CompositeLit)
 	if !ok {
@@ -72,12 +72,7 @@ func extractMCPLiteral(value dst.Expr, mcp *ManifestMCP) {
 			continue
 		}
 
-		switch key.Name {
-		case "Mode":
-			if sel, ok := kv.Value.(*dst.SelectorExpr); ok && sel.Sel.Name == "MCPDirect" {
-				mcp.Mode = "direct"
-			}
-		case "Withhold":
+		if key.Name == "Withhold" {
 			mcp.Withhold = stringSliceLitValue(kv.Value)
 		}
 	}

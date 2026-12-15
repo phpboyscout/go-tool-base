@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/forge"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain"
 )
@@ -107,7 +108,9 @@ func TestSkeletonRoot_ToolOptions(t *testing.T) {
 		},
 		{
 			name: "direct MCP",
-			data: SkeletonRootData{MCPMode: "direct"},
+			data: SkeletonRootData{Scaffolds: []scaffold.Spec{{ToolFields: []scaffold.ToolField{{
+				Field: "MCP", Type: "MCPConfig", Values: []scaffold.FieldValue{{Name: "Mode", PropsConst: "MCPDirect"}},
+			}}}}},
 			want: []string{"props.MCPConfig{Mode: props.MCPDirect}"},
 		},
 		{
@@ -189,7 +192,6 @@ func TestSkeletonRoot_IgnoredToolOptions(t *testing.T) {
 		{UpdatePolicy: "disabled"},
 		{UpdateCheckInterval: "soon"},
 		{UpdateCheckInterval: "-1h"},
-		{MCPMode: "compact"},
 		{HelpType: "email"},
 		{SigningEnabled: true},
 	} {

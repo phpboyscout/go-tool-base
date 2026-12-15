@@ -40,14 +40,50 @@ func DecodeManifestFile(fs afero.Fs, manifestPath string) (*Manifest, error) {
 		return nil, errors.Wrap(err, "failed to read manifest")
 	}
 
+	m, err := decodeManifest(data)
+	if err != nil {
+		return nil, err
+	}
+
+	return &m, nil
+}
+
+// ErrMCPModeMoved is a manifest that still sets properties.mcp.mode, which
+// is the mcp feature's mode option now (spec 0227 D8).
+var ErrMCPModeMoved = errors.NewSentinel("gtb.generator.mcp_mode_moved",
+	"the manifest sets properties.mcp.mode, which is now the mcp feature's mode option")
+
+// decodeManifest unmarshals a manifest and refuses a field gtb no longer
+// reads, rather than ignoring it and changing the built tool.
+func decodeManifest(data []byte) (Manifest, error) {
 	var m Manifest
 	if err := yaml.Unmarshal(data, &m); err != nil {
-		return nil, errors.Newf("failed to unmarshal manifest: %w", err)
+		return Manifest{}, errors.Newf("failed to unmarshal manifest: %w", err)
+	}
+
+	if mode := m.Properties.MCP.Mode; mode != "" {
+		return Manifest{}, errors.WithHint(ErrMCPModeMoved, mcpModeMovedHint(mode))
 	}
 
 	m.slashHashKeys()
 
-	return &m, nil
+	return m, nil
+}
+
+func mcpModeMovedHint(mode string) string {
+	const migration = "See docs/reference/migration/v0.x-feature-options.md."
+
+	if props.MCPMode(mode) == props.MCPCompact {
+		return "Compact is the default: delete mode under properties.mcp in .gtb/manifest.yaml. " + migration
+	}
+
+	if props.MCPMode(mode) != props.MCPDirect {
+		return "Delete mode under properties.mcp in .gtb/manifest.yaml; " + mode +
+			" was never a mode, and compact, the default, is what the project ran. " + migration
+	}
+
+	return "Delete mode under properties.mcp in .gtb/manifest.yaml, then run `gtb set features.mcp.mode " + mode +
+		"`, or add `options: {mode: " + mode + "}` to the mcp entry under properties.features by hand. " + migration
 }
 
 // slashHashKeys rewrites the backslash-separated keys a manifest regenerated
@@ -594,6 +630,8 @@ type ManifestConfig struct {
 
 // ManifestMCP is the properties.mcp block.
 type ManifestMCP struct {
+	// Mode is read only to refuse it: the mode is the mcp feature's option
+	// (spec 0227 D8).
 	Mode string `yaml:"mode,omitempty"`
 	// Withhold lists the command paths the built tool never publishes as MCP
 	// operations, for commands gtb did not generate (spec 0213).

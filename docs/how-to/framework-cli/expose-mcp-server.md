@@ -111,12 +111,12 @@ annotations in the client's approval UI, switch the project to direct
 publication and rebuild:
 
 ```bash
-gtb set mcp.mode direct
+gtb set features.mcp.mode direct
 ```
 
-The wizard asks the same on its MCP page (`gtb generate project` in a terminal,
-or `gtb wizard` on an existing project, where the page also lists which
-commands stay on the surface).
+The wizard asks the same on its feature options page (`gtb generate project` in
+a terminal, or `gtb wizard` on an existing project, whose MCP page also lists
+which commands stay on the surface).
 
 ## Keeping a command away from assistants
 

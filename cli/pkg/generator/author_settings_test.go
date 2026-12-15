@@ -67,7 +67,6 @@ var probes = map[string]func(c *SkeletonConfig){
 	"Generator.AI":                func(c *SkeletonConfig) { yes := true; c.Generator.AI = &yes },
 	"Homebrew.Tap":                func(c *SkeletonConfig) { c.Homebrew.Tap = "org/homebrew" },
 	"UpdatePolicy":                func(c *SkeletonConfig) { c.UpdatePolicy = "prompt" },
-	"MCPMode":                     func(c *SkeletonConfig) { c.MCPMode = "direct" },
 	"MCPWithhold":                 func(c *SkeletonConfig) { c.MCPWithhold = []string{"sign"} },
 	"ConfigFileOnly":              func(c *SkeletonConfig) { c.ConfigFileOnly = []string{"update.**"} },
 	"UpdateCheckInterval":         func(c *SkeletonConfig) { c.UpdateCheckInterval = "168h" },

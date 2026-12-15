@@ -80,8 +80,8 @@ func applyAuthorSettings(m *Manifest, cfg SkeletonConfig) error {
 	m.Properties.Config.KeyCase = fresh.Properties.Config.KeyCase
 	m.Properties.Config.Dir = fresh.Properties.Config.Dir
 	m.Properties.UpdatePolicy = fresh.Properties.UpdatePolicy
-	// The withhold list is not the caller's to set (spec 0213 D6).
-	m.Properties.MCP.Mode = fresh.Properties.MCP.Mode
+	// The withhold list is not the caller's to set (spec 0213 D6), and the
+	// mode is the mcp feature's option, carried with the features.
 	m.Properties.UpdateCheckInterval = fresh.Properties.UpdateCheckInterval
 	m.Properties.Help = fresh.Properties.Help
 	m.Properties.Telemetry = fresh.Properties.Telemetry
@@ -143,6 +143,8 @@ func DiffAuthorSettings(before, after *Manifest) []string {
 
 		out = append(out, fmt.Sprintf("%s: %s -> %s", strings.TrimPrefix(s.Manifest, propertiesPrefix), renderLeaf(b), renderLeaf(a)))
 	}
+
+	out = append(out, diffFeatureOptions(before.Properties.Features, after.Properties.Features)...)
 
 	sort.Strings(out)
 

@@ -68,13 +68,18 @@ func (g *Generator) applyRecoveredProperties(m *Manifest, manifestExisted bool) 
 //   - the framework links (keychain, mcp): a delta feature entry when the
 //     blank-import artefact cmd/<name>/<id>.go disagrees with the link's
 //     default (the literal scanner never sees a link).
+//   - an enabled feature's options: the choice whose rendering the root
+//     carries.
 //   - docs_layout: inferred from the docs tree shape.
 //   - chat default: read from the defaults bundle under cmd/<name>/chat/assets.
 //   - CI component source: read from the scaffolded .gitlab-ci.yml include base.
 //
 // Hashes and template-overlay provenance are recovered by their own paths.
 func (g *Generator) recoverNonLiteralProperties(props *ManifestProperties) {
+	root, _ := afero.ReadFile(g.props.FS, filepath.Join(g.config.Path, rootCommandRelPath))
+
 	props.Features = g.recoverLinks(props.Features)
+	props.Features = recoverFeatureOptions(props.Features, readRootView(root))
 
 	// Canonical (name-sorted) order so the from-scratch feature list matches
 	// generate's normalised form byte-for-byte.
@@ -109,7 +114,6 @@ func (g *Generator) recoverNonLiteralProperties(props *ManifestProperties) {
 	// The root's Signing literal is what the binary runs, so a field it states
 	// wins over the provenance. A field it leaves out keeps the provenance
 	// value, which covers a root generated before it carried the field.
-	root, _ := afero.ReadFile(g.props.FS, filepath.Join(g.config.Path, rootCommandRelPath))
 	if changed := readRootSigningLiteral(root).applyTo(&props.Signing); recordsSigning && len(changed) > 0 {
 		g.props.Logger.Warn("the root's signing settings differ from the provenance file; the root's are kept",
 			"path", rootCommandRelPath, "fields", strings.Join(changed, "; "))

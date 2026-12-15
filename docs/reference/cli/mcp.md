@@ -24,8 +24,8 @@ editor. Every call runs the command as a subprocess of the same binary.
 
 By default the server publishes **compactly**: a client lists three discovery
 tools (`search_tools`, `get_tool_details`, `call_tool`) and finds the command it
-needs through them. `gtb set mcp.mode direct` publishes one native tool per
-command instead. See [AI Agents & MCP](../../explanation/components/mcp-agents.md#compact-and-direct-publication).
+needs through them. `gtb set features.mcp.mode direct` publishes one native tool
+per command instead. See [AI Agents & MCP](../../explanation/components/mcp-agents.md#compact-and-direct-publication).
 
 ## Subcommands
 

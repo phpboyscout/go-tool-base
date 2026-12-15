@@ -56,13 +56,17 @@ type SkeletonOptions struct {
 	// (disabled / prompt / enabled). Empty leaves it unset so the framework
 	// default (disabled) applies.
 	UpdatePolicy string
-	// MCPMode is the MCP publication mode (spec 0201 D3).
-	MCPMode string
 	// FeatureOptions are the described features' option values, by feature
 	// (spec 0227 D6).
 	FeatureOptions map[string]map[string]string
 	// featureOptionArgs are the raw --feature-option values.
 	featureOptionArgs []string
+	// requestedFeatureOptions are the parsed --feature-option values, kept to
+	// check against the selection once the wizard has run.
+	requestedFeatureOptions map[string]map[string]string
+	// optionAnswers are the feature options pages' answers until afterWizard
+	// records them.
+	optionAnswers []*featureOptionAnswer
 	// MCPExposed are the command paths ticked on the revisit wizard's surface
 	// page; mcpCommands is what the page offers, loaded from the manifest
 	// (spec 0202 D9).
@@ -297,7 +301,6 @@ otherwise supply the flags directly.`,
 	cmd.Flags().StringVar(&opts.TeamsTeam, "teams-team", "", "Microsoft Teams team name")
 	cmd.Flags().StringVar(&opts.EnvPrefix, "env-prefix", "", "Environment variable prefix for config overrides (e.g. MY_APP)")
 	cmd.Flags().StringVar(&opts.UpdatePolicy, "update-policy", "", "Self-update posture for the generated tool: disabled, prompt, or enabled (empty = framework default disabled)")
-	cmd.Flags().StringVar(&opts.MCPMode, "mcp-mode", "", "MCP publication mode: compact (three discovery tools, the default) or direct (one tool per command)")
 	cmd.Flags().StringVar(&opts.UpdateCheckInterval, "update-check-interval", "", "Baseline interval between self-update checks as a Go duration, e.g. 24h or 168h (empty = framework default 24h)")
 	cmd.Flags().StringVar(&opts.CIComponentSource, "ci-component-source", "", "Override the phpboyscout/cicd component include base in the scaffolded GitLab pipeline (default gitlab.com/phpboyscout/cicd)")
 	cmd.Flags().BoolVar(&opts.Signing, "signing", false, "Enable consumer-side release-signing verification (scaffolds internal/trustkeys and wires props.Signing)")
@@ -319,6 +322,10 @@ otherwise supply the flags directly.`,
 }
 
 func (o *SkeletonOptions) ValidateOrPrompt(ctx context.Context, p *props.Props) error {
+	if err := o.takeFeatureOptionArgs(); err != nil {
+		return err
+	}
+
 	if o.Name == "" || (o.Repo == "" && !o.NoForge) {
 		if !promptable(p) {
 			return ErrNonInteractive
@@ -619,7 +626,11 @@ func (o *SkeletonOptions) validateFeatureSelection() error {
 		}
 	}
 
-	return o.takeFeatureOptionArgs()
+	if err := o.takeFeatureOptionArgs(); err != nil {
+		return err
+	}
+
+	return o.checkRequestedFeatureOptions()
 }
 
 // validateUpdateFields groups the env-prefix and self-update posture checks,
@@ -630,10 +641,6 @@ func (o *SkeletonOptions) validateUpdateFields() error {
 	}
 
 	if err := generator.ValidateUpdatePolicy(o.UpdatePolicy); err != nil {
-		return err
-	}
-
-	if err := generator.ValidateMCPMode(o.MCPMode); err != nil {
 		return err
 	}
 
@@ -1133,8 +1140,10 @@ func (o *SkeletonOptions) clearFeaturePages() {
 	}
 
 	if !o.mcpSelected() {
-		o.MCPMode, o.MCPExposed = "", nil
+		o.MCPExposed = nil
 	}
+
+	o.applyFeatureOptionAnswers()
 
 	if !slices.Contains(o.Features, string(props.TelemetryCmd)) {
 		o.TelemetryEndpoint, o.TelemetryOTelEndpoint = "", ""
@@ -1176,7 +1185,7 @@ func (o *SkeletonOptions) basicsGroup() *huh.Group {
 	}
 
 	return huh.NewGroup(append(fields,
-		newMultiSelect("Features", "", featureOptions(o.Features)).
+		newMultiSelect("Features", "", featureOptions(o.Features)).Key("features").
 			Value(&o.Features),
 		huh.NewConfirm().
 			Key("hosted").
@@ -1231,12 +1240,6 @@ func (o *SkeletonOptions) wizardPages() []formpage.Page {
 	o.seedChatToolBridge()
 	o.seedGeneratorAI()
 
-	// The mode select needs a value to sit on; compact is the framework's
-	// default and what an untouched flag path means.
-	if o.MCPMode == "" {
-		o.MCPMode = string(props.MCPCompact)
-	}
-
 	pages := []formpage.Page{
 		formpage.Deferred(o.basicsGroup),
 		formpage.Deferred(o.forgeGroup).HiddenWhen(o.forgeHidden),
@@ -1245,8 +1248,7 @@ func (o *SkeletonOptions) wizardPages() []formpage.Page {
 		formpage.Deferred(o.envPrefixCustomGroup).HiddenWhen(o.envPrefixCustomHidden),
 	}
 	pages = append(pages, o.configurationPages()...)
-
-	return append(pages,
+	pages = append(pages,
 		formpage.Deferred(o.selfUpdateGroup).HiddenWhen(o.selfUpdateHidden),
 		formpage.Deferred(o.releaseLocationGroup).HiddenWhen(o.releaseLocationHidden),
 		formpage.Deferred(o.homebrewGroup).HiddenWhen(o.homebrewHidden),
@@ -1256,6 +1258,10 @@ func (o *SkeletonOptions) wizardPages() []formpage.Page {
 		formpage.Deferred(o.chatEndpointGroup).HiddenWhen(o.chatEndpointHidden),
 		formpage.Deferred(o.chatCloudGroup).HiddenWhen(o.chatCloudHidden),
 		formpage.Deferred(o.telemetryGroup).HiddenWhen(o.telemetryHidden),
+	)
+	pages = append(pages, o.featureOptionPages()...)
+
+	return append(pages,
 		formpage.Deferred(o.mcpGroup).HiddenWhen(o.mcpHidden),
 		formpage.Deferred(o.slackGroup).HiddenWhen(o.slackHidden),
 		formpage.Deferred(o.teamsGroup).HiddenWhen(o.teamsHidden),
@@ -2096,7 +2102,6 @@ func (o *SkeletonOptions) skeletonConfig(templates []generator.TemplateSource) g
 		ConfigDir:             o.ConfigDir,
 		ConfigSources:         o.mustConfigSources(),
 		UpdatePolicy:          o.UpdatePolicy,
-		MCPMode:               o.MCPMode,
 		UpdateCheckInterval:   o.UpdateCheckInterval,
 		CIComponentSource:     o.CIComponentSource,
 		Signing:               o.resolveSigning(),

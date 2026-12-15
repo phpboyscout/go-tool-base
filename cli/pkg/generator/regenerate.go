@@ -453,7 +453,6 @@ func buildSkeletonRootData(m Manifest, subcommands []templates.SkeletonSubcomman
 		ConfigFileOnly:            m.Properties.Config.FileOnly,
 		UpdatePolicy:              m.Properties.UpdatePolicy,
 		UpdateCheckInterval:       m.Properties.UpdateCheckInterval,
-		MCPMode:                   m.Properties.MCP.Mode,
 		MCPWithhold:               m.Properties.MCP.Withhold,
 		SigningEnabled:            m.Properties.Signing.Enabled,
 		ModulePath:                manifestModulePath(m),
@@ -645,7 +644,6 @@ type skeletonTemplateData struct {
 	ConfigFileOnly        []string
 	UpdatePolicy          string
 	UpdateCheckInterval   string
-	MCPMode               string
 	MCPWithhold           []string
 	Signing               ManifestSigning
 	Bootstrap             ManifestBootstrap
@@ -865,7 +863,6 @@ func buildSkeletonTemplateDataFrom(m Manifest) skeletonTemplateData {
 		ConfigFileOnly:        m.Properties.Config.FileOnly,
 		UpdatePolicy:          m.Properties.UpdatePolicy,
 		UpdateCheckInterval:   m.Properties.UpdateCheckInterval,
-		MCPMode:               m.Properties.MCP.Mode,
 		MCPWithhold:           m.Properties.MCP.Withhold,
 		Signing:               m.Properties.Signing,
 		Bootstrap:             m.Properties.Bootstrap,

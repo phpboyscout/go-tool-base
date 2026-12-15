@@ -77,9 +77,6 @@ type SkeletonRootData struct {
 	// string (e.g. "24h"). Empty, unparseable, or non-positive values leave the
 	// field off so the framework default (24h) applies.
 	UpdateCheckInterval string
-	// MCPMode wires props.Tool.MCP. Only "direct" emits a field: compact is the
-	// zero value, so every root generated before the field says compact.
-	MCPMode string
 	// MCPWithhold wires props.Tool.MCP.Withhold (spec 0213).
 	MCPWithhold []string
 	// SigningEnabled gates the Signing: props.SigningConfig{...} block.

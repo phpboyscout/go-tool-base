@@ -58,7 +58,7 @@ manifest.
 | `--private` | `false` | Mark the repository private (requires a token for updates). |
 | `--description, -d` | `A tool built with gtb` | Project description. |
 | `--features, -f` | `update,init,mcp,docs,doctor,changelog,keychain` | Features to enable: see [below](#features). The flag **replaces** the default set rather than adding to it. A forge name is refused here; the forge is chosen with `--forge-backend`. |
-| `--feature-option` | — | Set a feature's option, `<feature>.<option>=<value>`; repeatable. The feature must be one the run enables and the value one of the option's choices (see the [set reference](set.md#feature-options)). Recorded on the feature's entry under `features`; `gtb set features.<feature>.<option>` changes it later. |
+| `--feature-option` | — | Set a feature's option, `<feature>.<option>=<value>`; repeatable. The feature must be one the run enables and the value one of the option's choices (see the [set reference](set.md#feature-options)). Recorded on the feature's entry under `features`; `gtb set features.<feature>.<option>` changes it later. `mcp.mode=direct` publishes one native MCP tool per command (see [AI Agents & MCP](../../explanation/components/mcp-agents.md#compact-and-direct-publication)). |
 | `--chat-providers` | *(none)* | `go/chat` provider modules wired into the binary, for the tool's own code or for the `ai` feature, recorded as `chat.providers`: see [adapters](#adapters). Independent of `ai`; with `ai` and no list, every known provider; an explicit empty list with `ai` is refused. |
 | `--chat-default-provider` | *(the only provider, when one is linked)* | The tool's default chat provider. Required when `--chat-providers` links more than one: the generator does not choose for you. Must be one of the linked providers. Recorded as `chat.default.provider` and shipped as the tool's embedded default: see [chat defaults](#chat-defaults). |
 | `--chat-default-model` | *(the provider module's choice)* | Default model for the default provider. |
@@ -87,7 +87,6 @@ manifest.
 | `--no-verify` | `false` | Skip `go mod tidy` and `golangci-lint` after generation; exit 0 unverified. Without it a failed or unavailable step exits 3 with its reason (see [regenerate's exit codes](regenerate.md#exit-codes-emitted-is-not-verified)). Either way `go.mod` carries the direct requirements the scaffold's imports imply. |
 | `--env-prefix` | — | Env-var prefix for config overrides (e.g. `MY_APP`). |
 | `--update-policy` | *(framework default: disabled)* | Self-update posture: `disabled`, `prompt`, or `enabled`. |
-| `--mcp-mode` | *(compact)* | MCP publication mode: `compact` (three discovery tools) or `direct` (one native tool per command). Recorded as `mcp.mode`; `gtb set mcp.mode` changes it later. See [AI Agents & MCP](../../explanation/components/mcp-agents.md#compact-and-direct-publication). |
 | `--update-check-interval` | *(framework default: 24h)* | Interval between self-update checks, as a Go duration (e.g. `24h`, `168h`). |
 | `--ci-component-source` | *(gitlab.com/phpboyscout/cicd)* | Override the `phpboyscout/cicd` component include base in the scaffolded GitLab pipeline. |
 | `--template` | — | Custom template overlay source `<src>@<ref>` (local path or forge repo); repeatable, layered in order. |

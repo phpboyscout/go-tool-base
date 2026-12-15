@@ -57,26 +57,21 @@ func (o *SkeletonOptions) mcpSelected() bool {
 	return slices.Contains(o.Features, string(props.McpCmd))
 }
 
-// mcpGroup asks the publication mode when the feature is selected, and on a
-// revisit which commands stay on the surface (spec 0202 D9). Hints stay with
-// gtb annotate: five booleans per command are knobs, not a decision.
+// mcpGroup asks, on a revisit, which commands stay on the surface (spec 0202
+// D9). The publication mode is the feature's option, asked on the feature
+// options page. Hints stay with gtb annotate: five booleans per command are
+// knobs, not a decision.
 func (o *SkeletonOptions) mcpGroup() *huh.Group {
-	fields := []huh.Field{
-		huh.NewSelect[string]().Key("mcp-mode").Title("MCP publication mode").
-			Description("Compact publishes three discovery tools a client searches through; direct publishes one native tool per command.").
-			Options(
-				huh.NewOption("compact (three discovery tools, the default)", string(props.MCPCompact)),
-				huh.NewOption("direct (one tool per command)", string(props.MCPDirect)),
-			).
-			Value(&o.MCPMode),
+	options := make([]huh.Option[string], 0, len(o.mcpCommands))
+	for _, c := range o.mcpCommands {
+		options = append(options, huh.NewOption(c.Path, c.Path).Selected(c.Exposed))
 	}
 
-	if o.revisit && len(o.mcpCommands) > 0 {
-		options := make([]huh.Option[string], 0, len(o.mcpCommands))
-		for _, c := range o.mcpCommands {
-			options = append(options, huh.NewOption(c.Path, c.Path).Selected(c.Exposed))
-		}
+	// huh refuses a group with no fields, and every page is built whether or
+	// not it is shown.
+	fields := []huh.Field{huh.NewNote().Description("Which of the project's commands an MCP client sees.")}
 
+	if len(options) > 0 {
 		fields = append(fields, huh.NewMultiSelect[string]().Key("mcp-surface").Title("Commands on the MCP surface").
 			Description("An unticked command stays runnable on the CLI and is withheld from the MCP tool surface. A protected command is not listed; unprotect it first.").
 			Options(options...).
@@ -85,11 +80,11 @@ func (o *SkeletonOptions) mcpGroup() *huh.Group {
 
 	return huh.NewGroup(fields...).
 		Title("MCP").
-		Description("Recorded under properties.mcp in the manifest; the surface is each command's mcp_enabled.\n")
+		Description("Each command's choice is its mcp_enabled in the manifest.\n")
 }
 
 func (o *SkeletonOptions) mcpHidden() bool {
-	return !o.mcpSelected()
+	return !o.mcpSelected() || !o.revisit || len(o.mcpCommands) == 0
 }
 
 // mcpSurfaceChanges are the commands whose tick on the surface page differs

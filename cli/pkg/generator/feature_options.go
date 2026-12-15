@@ -177,14 +177,15 @@ func ParseFeatureOption(s string) (feature, option, value string, err error) {
 }
 
 // ApplyFeatureOptions returns features with each named feature's options set,
-// adding a disabled entry for a feature the list does not name.
+// adding an entry at the feature's default state for one the list does not
+// name.
 func ApplyFeatureOptions(features []ManifestFeature, options map[string]map[string]string) []ManifestFeature {
 	out := slices.Clone(features)
 
 	for _, id := range slices.Sorted(maps.Keys(options)) {
 		i := slices.IndexFunc(out, func(f ManifestFeature) bool { return f.Name == id })
 		if i < 0 {
-			out = append(out, ManifestFeature{Name: id})
+			out = append(out, ManifestFeature{Name: id, Enabled: featureDefaultEnabled(id)})
 			i = len(out) - 1
 		}
 
@@ -205,6 +206,13 @@ func FeatureOptionsOf(features []ManifestFeature) map[string]map[string]string {
 	}
 
 	return out
+}
+
+// ValidateFeatureOptionValues refuses an option for a feature that takes
+// none, an option a feature does not take, or a value outside its choices,
+// whatever the features' state.
+func ValidateFeatureOptionValues(options map[string]map[string]string) error {
+	return validateFeatureOptions(ApplyFeatureOptions(nil, options))
 }
 
 // CheckRequestedFeatureOptions refuses options a generate run was given for a
@@ -289,4 +297,47 @@ func (g *Generator) getFeatureOptionSetting(feature, option string) ([]string, e
 	}
 
 	return []string{value}, nil
+}
+
+// OptionsOf are the options the feature named id takes, none for a feature
+// the generator has no description of.
+func OptionsOf(id string) []scaffold.Option {
+	f, ok := describedFeature(id)
+	if !ok {
+		return nil
+	}
+
+	return f.Options()
+}
+
+// OptionedFeatures are the features that take options, in catalogue order.
+func OptionedFeatures() []string {
+	var ids []string
+
+	for _, f := range templates.Descriptions {
+		if len(f.Options()) > 0 {
+			ids = append(ids, string(f.Descriptor().ID))
+		}
+	}
+
+	return ids
+}
+
+// diffFeatureOptions lists each option whose effective value differs between
+// two feature lists, as `features.<feature>.<option>: old -> new`.
+func diffFeatureOptions(before, after []ManifestFeature) []string {
+	var out []string
+
+	for _, f := range templates.Descriptions {
+		id := string(f.Descriptor().ID)
+		was, now := optionValues(f, before), optionValues(f, after)
+
+		for _, o := range f.Options() {
+			if was[o.Name] != now[o.Name] {
+				out = append(out, "features."+id+"."+o.Name+": "+was[o.Name]+" -> "+now[o.Name])
+			}
+		}
+	}
+
+	return out
 }

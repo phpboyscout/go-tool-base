@@ -468,6 +468,20 @@ option the feature does not take, and a value outside its choices. The spec is
 rendered at the stored values over the defaults. `--feature-option` on generate
 and `gtb set features.<feature>.<option>` are the two ways in
 (`feature_options.go`).
+The wizard gives each feature that takes options a page of its own, built from
+its description and shown while the feature is selected, and records only an
+answer that differs from the default. A `--feature-option` given with the
+wizard is the page's starting value, so the answer on the page wins.
+
+A from-scratch `regenerate manifest` **recovers** the options from the root
+(`feature_options_recover.go`). For each enabled feature it renders every
+non-default choice and keeps the one whose additions over the default rendering
+(constants and `props.Tool` sub-field values) the root states in full. A
+disabled feature's options are not in the code, so they are not recoverable
+and the rebuilt manifest omits them. The MCP publication mode is the first
+option: `MCP: props.MCPConfig{Mode: props.MCPDirect}` recovers as the `mcp`
+feature's `mode: direct`. A manifest that still sets the old
+`properties.mcp.mode` is refused on read with `ErrMCPModeMoved` (spec 0227 D8).
 
 A link can also be **opt-in** (`OptIn: true`, spec 0227 D4). It still declares
 `Default: true`, so a tool that carries its file has it on at run time, but the

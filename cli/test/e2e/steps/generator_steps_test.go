@@ -207,6 +207,7 @@ func initGeneratorSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the project has a file "([^"]*)"$`, theProjectHasAFile)
 	ctx.Step(`^I set the project manifest chat providers to none$`, iSetTheProjectManifestChatProvidersToNone)
 	ctx.Step(`^I remove the line "([^"]*)" from the project manifest$`, iRemoveTheLineFromTheProjectManifest)
+	ctx.Step(`^the project manifest sets the old properties\.mcp\.mode to "([^"]*)"$`, theProjectManifestSetsTheOldMCPMode)
 	ctx.Step(`^the project manifest does not contain "([^"]*)"$`, theProjectManifestDoesNotContain)
 	ctx.Step(`^a local template overlay directory "([^"]*)" providing a "([^"]*)" file$`, aLocalTemplateOverlayDirectory)
 	ctx.Step(`^I hand-edit the generated "([^"]*)" file$`, iHandEditTheGeneratedFile)
@@ -994,6 +995,31 @@ func iSetTheProjectManifestChatProvidersToNone(ctx context.Context) error {
 	rewritten := block.ReplaceAll(content, []byte("  chat:\n    providers: []\n"))
 
 	return os.WriteFile(path, rewritten, 0o600) //nolint:gosec // G703: the path is the scenario's own scratch project
+}
+
+// theProjectManifestSetsTheOldMCPMode writes the field spec 0227 D8 moved
+// onto the mcp feature, as a manifest from before the move carries it.
+func theProjectManifestSetsTheOldMCPMode(ctx context.Context, mode string) error {
+	project, err := os.OpenRoot(getGeneratorWorld(ctx).projectDir)
+	if err != nil {
+		return fmt.Errorf("open project: %w", err)
+	}
+
+	defer func() { _ = project.Close() }()
+
+	const manifest = ".gtb/manifest.yaml"
+
+	content, err := project.ReadFile(manifest)
+	if err != nil {
+		return fmt.Errorf("read manifest: %w", err)
+	}
+
+	old := strings.Replace(string(content), "properties:\n", "properties:\n  mcp:\n    mode: "+mode+"\n", 1)
+	if old == string(content) {
+		return fmt.Errorf("no properties block in the manifest:\n%s", content)
+	}
+
+	return project.WriteFile(manifest, []byte(old), 0o600)
 }
 
 func iRemoveTheLineFromTheProjectManifest(ctx context.Context, line string) error {

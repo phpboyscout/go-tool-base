@@ -53,13 +53,13 @@ sets one when the project is created. The
 ## Choose how MCP publishes the tool
 
 ```bash
-gtb set mcp.mode direct
-gtb set mcp.mode compact
+gtb set features.mcp.mode direct
+gtb set features.mcp.mode compact
 ```
 
-`gtb wizard` asks the same on its MCP page, and lists the project's commands
-so you can tick which stay on the surface; an unticked command is
-`gtb disable mcp <path>`.
+The mode is the `mcp` feature's option. `gtb wizard` asks it on its feature
+options page, and its MCP page lists the project's commands so you can tick
+which stay on the surface; an unticked command is `gtb disable mcp <path>`.
 
 A built-in or attached command is not on that page. `gtb disable mcp <path>`
 withholds it by path, on a list (`mcp.withhold`) that `gtb set` refuses and

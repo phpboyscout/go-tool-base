@@ -69,8 +69,8 @@ func (o *SkeletonOptions) wizardSummary() string {
 		add("Telemetry", cmp.Or(o.TelemetryEndpoint, "framework default"))
 	}
 
-	if slices.Contains(o.Features, string(props.McpCmd)) {
-		add("MCP mode", o.MCPMode)
+	for _, a := range o.shownFeatureOptions() {
+		add(a.label(), a.value)
 	}
 
 	if o.HelpType != "" && o.HelpType != "none" {

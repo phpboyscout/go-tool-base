@@ -940,17 +940,6 @@ func normaliseKeyCase(keyCase string) string {
 	return keyCase
 }
 
-// ValidateMCPMode accepts an empty string (compact, the default) and the two
-// publication modes props.Tool.MCP understands.
-func ValidateMCPMode(mode string) error {
-	switch mode {
-	case "", "compact", "direct":
-		return nil
-	default:
-		return rejectf("MCPMode", "mcp mode must be one of: compact, direct", mode)
-	}
-}
-
 // ValidateMCPWithholdPath accepts a slash-separated command path for
 // properties.mcp.withhold. Reserved words pass: the path may name a built-in
 // or attached command, which gtb's own naming rules never bound. The built
@@ -1572,10 +1561,6 @@ func validateManifestProperties(p *ManifestProperties) error {
 // withheld MCP paths.
 func validateFeatureOptionsAndMCP(p *ManifestProperties) error {
 	if err := validateFeatureOptions(p.Features); err != nil {
-		return err
-	}
-
-	if err := ValidateMCPMode(p.MCP.Mode); err != nil {
 		return err
 	}
 

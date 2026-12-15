@@ -7,7 +7,8 @@ import (
 )
 
 // takeFeatureOptionArgs parses the --feature-option values into
-// FeatureOptions, refusing one for a feature this run does not enable.
+// FeatureOptions. It runs before the wizard, so the wizard's pages open on
+// the flag's values and a person's answer there has the last word.
 func (o *SkeletonOptions) takeFeatureOptionArgs() error {
 	if len(o.featureOptionArgs) == 0 {
 		return nil
@@ -28,8 +29,7 @@ func (o *SkeletonOptions) takeFeatureOptionArgs() error {
 		requested[feature][option] = value
 	}
 
-	if err := generator.CheckRequestedFeatureOptions(
-		generator.ApplyFeatureOptions(o.resolveFeatures(), requested)); err != nil {
+	if err := generator.ValidateFeatureOptionValues(requested); err != nil {
 		return err
 	}
 
@@ -47,7 +47,20 @@ func (o *SkeletonOptions) takeFeatureOptionArgs() error {
 		o.FeatureOptions[feature] = merged
 	}
 
+	o.requestedFeatureOptions = requested
 	o.featureOptionArgs = nil
 
 	return nil
+}
+
+// checkRequestedFeatureOptions refuses a --feature-option for a feature the
+// run does not enable. It runs after the wizard, which may change the
+// selection.
+func (o *SkeletonOptions) checkRequestedFeatureOptions() error {
+	if len(o.requestedFeatureOptions) == 0 {
+		return nil
+	}
+
+	return generator.CheckRequestedFeatureOptions(
+		generator.ApplyFeatureOptions(o.resolveFeatures(), o.requestedFeatureOptions))
 }

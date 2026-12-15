@@ -38,7 +38,6 @@ func TestSkeletonValidateFields_RefusesEachField(t *testing.T) {
 		{name: "credential forge", breakIt: func(o *SkeletonOptions) { o.ForgeCredentials = []string{"nope"} }},
 		{name: "feature", breakIt: func(o *SkeletonOptions) { o.Features = []string{"bogus"} }},
 		{name: "env prefix", breakIt: func(o *SkeletonOptions) { o.EnvPrefix = "1FOO" }},
-		{name: "mcp mode", breakIt: func(o *SkeletonOptions) { o.MCPMode = "bogus" }},
 		{name: "feature option shape", breakIt: func(o *SkeletonOptions) { o.featureOptionArgs = []string{"mcp.mode"} }},
 		{name: "feature option value", breakIt: func(o *SkeletonOptions) { o.featureOptionArgs = []string{"mcp.mode=chatty"} }},
 		{name: "feature option for a feature without options", breakIt: func(o *SkeletonOptions) { o.featureOptionArgs = []string{"docs.mode=x"} }},

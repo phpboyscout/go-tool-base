@@ -29,8 +29,8 @@ func TestOptionsFromManifest_RoundTrip(t *testing.T) {
 		ConfigSources: []string{"team=consul", "tokens=keychain"}, ConfigSourcesOptional: []string{"team"}, ConfigSourcesWritable: []string{"tokens"},
 		ChatProviders: []string{"claude", "openai"}, CIComponentSource: "gitlab.example.com/mirror/cicd",
 		Signing: true, SigningEmail: "rel@example.com", SigningKeySource: "external", SigningKeyID: "alias/k",
-		SigningRequireChecksum: true, MCPMode: "direct",
-		FeatureOptions: map[string]map[string]string{"mcp": {"mode": "direct"}},
+		SigningRequireChecksum: true,
+		FeatureOptions:         map[string]map[string]string{"mcp": {"mode": "direct"}},
 	}
 	o.ChatDefault.Provider = "openai"
 	o.Bootstrap.AutoInitialise = true

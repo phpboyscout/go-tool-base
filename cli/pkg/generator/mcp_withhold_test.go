@@ -71,7 +71,7 @@ func TestValidateManifest_ChecksEachWithheldPath(t *testing.T) {
 func renderRootWithMCP(t *testing.T, mode string, withhold ...string) string {
 	t.Helper()
 
-	src, err := renderRoot(t, templates.SkeletonRootData{Name: "tool", Description: "d", MCPMode: mode, MCPWithhold: withhold})
+	src, err := renderRoot(t, templates.SkeletonRootData{Name: "tool", Description: "d", Scaffolds: mcpScaffolds(t, mode), MCPWithhold: withhold})
 	require.NoError(t, err)
 
 	return src
@@ -126,7 +126,10 @@ func TestExtractProperties_ReadsTheWithholdListBack(t *testing.T) {
 			properties, _, err := g.extractProjectProperties(path)
 			require.NoError(t, err)
 			assert.Equal(t, tt.withhold, properties.MCP.Withhold)
-			assert.Equal(t, tt.mode, properties.MCP.Mode)
+
+			src, err := afero.ReadFile(fs, path)
+			require.NoError(t, err)
+			assert.Equal(t, tt.mode, recoveredMode(string(src)))
 		})
 	}
 }
@@ -151,7 +154,7 @@ func TestSetSetting_RefusesTheWithholdList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"sign"}, m.Properties.MCP.Withhold)
 
-	require.NoError(t, g.SetSetting(context.Background(), "mcp.mode", []string{"direct"}), "the mode beside it stays settable")
+	require.NoError(t, g.SetSetting(context.Background(), "features.mcp.mode", []string{"direct"}), "the mode stays settable")
 }
 
 func withheldIn(t *testing.T, g *Generator) []string {
@@ -396,16 +399,20 @@ func TestRegenerateManifest_RecoversTheWithholdList(t *testing.T) {
 	require.NoError(t, g.GenerateSkeleton(context.Background(), SkeletonConfig{
 		Name: "roundtrip", Repo: "acme/roundtrip", Host: "gitlab.com", ForgeBackend: "gitlab",
 		Description: "round trip", Path: path,
-		MCPMode: "direct", MCPWithhold: []string{"config/trust", "sign"},
+		Features:    []ManifestFeature{{Name: "mcp", Enabled: true, Options: map[string]string{"mode": "direct"}}},
+		MCPWithhold: []string{"config/trust", "sign"},
 	}))
 
 	before := readManifest(t, fs, path)
-	require.Equal(t, ManifestMCP{Mode: "direct", Withhold: []string{"config/trust", "sign"}}, before.Properties.MCP)
+	require.Equal(t, ManifestMCP{Withhold: []string{"config/trust", "sign"}}, before.Properties.MCP)
+	require.Equal(t, map[string]string{"mode": "direct"}, FeatureOptionsOf(before.Properties.Features)["mcp"])
 
 	require.NoError(t, fs.Remove(ManifestPathFor(path)))
 	require.NoError(t, g.RegenerateManifest(context.Background()))
 
-	assert.Equal(t, before.Properties.MCP, readManifest(t, fs, path).Properties.MCP)
+	after := readManifest(t, fs, path)
+	assert.Equal(t, before.Properties.MCP, after.Properties.MCP)
+	assert.Equal(t, before.Properties.Features, after.Properties.Features, "the mode option is recovered from the root")
 }
 
 // A kept cmd.go, or an ignored root command, stops nothing else and is reported

@@ -155,8 +155,8 @@ func TestApplyFeatureOptions(t *testing.T) {
 	assert.Nil(t, features[0].Options, "the input is not changed")
 
 	got = ApplyFeatureOptions(nil, map[string]map[string]string{"mcp": direct()})
-	assert.Equal(t, []ManifestFeature{{Name: "mcp", Options: direct()}}, got,
-		"a feature not in the list gets a disabled entry, which keeps its options")
+	assert.Equal(t, []ManifestFeature{{Name: "mcp", Enabled: true, Options: direct()}}, got,
+		"a feature not in the list gets an entry at its default state")
 
 	assert.Equal(t, map[string]map[string]string{"mcp": direct()}, FeatureOptionsOf(got))
 	assert.Empty(t, FeatureOptionsOf(features))
@@ -173,4 +173,27 @@ func TestCheckRequestedFeatureOptions(t *testing.T) {
 
 	bad := []ManifestFeature{{Name: "mcp", Enabled: true, Options: map[string]string{"mode": "x"}}}
 	require.ErrorIs(t, CheckRequestedFeatureOptions(bad), scaffold.ErrBadValue)
+}
+
+func TestDiffAuthorSettings_ListsOptionChanges(t *testing.T) {
+	t.Parallel()
+
+	before := &Manifest{}
+	after := &Manifest{Properties: ManifestProperties{Features: []ManifestFeature{{Name: "mcp", Enabled: true, Options: direct()}}}}
+
+	assert.Equal(t, []string{"features.mcp.mode: compact -> direct"}, DiffAuthorSettings(before, after))
+	assert.Empty(t, DiffAuthorSettings(after, after))
+}
+
+func TestOptionsOf(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "mode", OptionsOf("mcp")[0].Name)
+	assert.Empty(t, OptionsOf("docs"))
+}
+
+func TestOptionedFeatures(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, []string{"mcp"}, OptionedFeatures(), "the keychain takes no options")
 }

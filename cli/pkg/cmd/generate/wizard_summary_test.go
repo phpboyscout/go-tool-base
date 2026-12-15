@@ -43,7 +43,7 @@ func TestWizardSummary(t *testing.T) {
 	o := &SkeletonOptions{
 		Name: "my-app", Description: "does things", Repo: "org/my-app", ForgeBackend: "gitlab", hosted: true,
 		Features: []string{"update", "mcp"}, envPrefixChoice: envPrefixDerived,
-		ReleaseChannel: "forge", UpdatePolicy: "prompt", MCPMode: "compact",
+		ReleaseChannel: "forge", UpdatePolicy: "prompt",
 		ConfigFormats: []string{"toml"}, ConfigFormat: "toml",
 		sourceSlots: []wizardSource{{Kind: "vault", Required: true}, {Kind: "vault", Name: "team"}, {}},
 	}

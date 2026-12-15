@@ -137,10 +137,10 @@ func TestWizardRun(t *testing.T) {
 	})
 }
 
-// A manifest that never set an MCP mode means compact. Building the form
-// defaults the select to compact, which a revisit with no edits must not
-// report or write as a change.
-func TestWizardRun_AnUntouchedMCPModeIsNotAChange(t *testing.T) {
+// A manifest that never set a feature option means its default. Building
+// the form puts the select on the default, which a revisit with no edits
+// must not report or write as a change.
+func TestWizardRun_AnUntouchedFeatureOptionIsNotAChange(t *testing.T) {
 	t.Parallel()
 
 	p, _ := revisitProject(t)

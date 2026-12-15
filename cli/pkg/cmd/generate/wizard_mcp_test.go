@@ -3,8 +3,11 @@ package generate
 import (
 	"bytes"
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -14,9 +17,13 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
-// TestWizard_MCPPage pins spec 0202 D9: the MCP page is asked only with the
-// feature selected, the mode select binds to MCPMode, the surface list is
-// asked on a revisit only, and both clear when the feature is unticked.
+// modeKey is the feature options page's field for the mcp mode.
+const modeKey = "feature-option-mcp.mode"
+
+// TestWizard_MCPPage pins spec 0202 D9 and spec 0227 D6: the mode is the mcp
+// feature's option, asked on the feature options page with the feature
+// selected; the surface list is asked on a revisit only and clears when the
+// feature is unticked, while the feature's options are kept.
 func TestWizard_MCPPage(t *testing.T) {
 	t.Parallel()
 
@@ -25,22 +32,94 @@ func TestWizard_MCPPage(t *testing.T) {
 
 		o := &SkeletonOptions{Features: []string{"update", "mcp"}}
 		f, m := startWizard(o)
-		m = driveUntilKey(f, m, o, "mcp-mode")
-		require.Equal(t, "mcp-mode", f.GetFocusedField().GetKey())
+		m = driveUntilKey(f, m, o, modeKey)
+		require.Equal(t, modeKey, f.GetFocusedField().GetKey())
 
 		m = typeAnswer(m, "↓")
-		_, ok := advance(f, m)
-		require.True(t, ok)
-		assert.Equal(t, string(props.MCPDirect), o.MCPMode)
+		finishWizard(t, f, m)
+		require.NoError(t, o.afterWizard())
+		assert.Equal(t, map[string]map[string]string{"mcp": {"mode": string(props.MCPDirect)}}, o.FeatureOptions)
 	})
 
-	t.Run("hidden without the feature and cleared", func(t *testing.T) {
+	t.Run("asks the mode of a feature ticked in the wizard", func(t *testing.T) {
 		t.Parallel()
 
-		o := &SkeletonOptions{Features: []string{"update"}, MCPMode: string(props.MCPDirect), MCPExposed: []string{"post"}}
+		o := &SkeletonOptions{Features: []string{"update"}}
 		f, m := startWizard(o)
-		m = driveUntilKey(f, m, o, "mcp-mode")
-		assert.NotEqual(t, "mcp-mode", f.GetFocusedField().GetKey())
+		m = driveUntilKey(f, m, o, "features")
+		require.Equal(t, "features", f.GetFocusedField().GetKey())
+
+		m = typeAnswer(m, strings.Repeat("↓", slices.Index(generator.SelectableFeatures, "mcp"))+"x")
+		m = driveUntilKey(f, m, o, modeKey)
+		require.Equal(t, modeKey, f.GetFocusedField().GetKey(), "the page exists for a feature ticked after the form was built")
+		assert.Contains(t, o.Features, "mcp")
+
+		m = typeAnswer(m, "↓")
+		finishWizard(t, f, m)
+		require.NoError(t, o.afterWizard())
+		assert.Equal(t, map[string]map[string]string{"mcp": {"mode": string(props.MCPDirect)}}, o.FeatureOptions)
+	})
+
+	// ValidateOrPrompt takes --feature-option before the wizard and checks
+	// it after, the order these steps follow.
+	t.Run("the flag is the page's starting value, and the page's answer wins", func(t *testing.T) {
+		t.Parallel()
+
+		for name, tc := range map[string]struct {
+			keys []tea.KeyPressMsg
+			want map[string]map[string]string
+		}{
+			"accepted": {want: map[string]map[string]string{"mcp": {"mode": string(props.MCPDirect)}}},
+			"changed":  {keys: []tea.KeyPressMsg{codeKeypress(tea.KeyUp)}, want: map[string]map[string]string{}},
+		} {
+			o := &SkeletonOptions{Features: []string{"update", "mcp"}, featureOptionArgs: []string{"mcp.mode=direct"}}
+			require.NoError(t, o.takeFeatureOptionArgs(), name)
+
+			f, m := startWizard(o)
+			m = driveUntilKey(f, m, o, modeKey)
+			require.Equal(t, modeKey, f.GetFocusedField().GetKey(), name)
+			assert.Equal(t, string(props.MCPDirect), f.GetFocusedField().GetValue(), "%s: the page opens on the flag's value", name)
+
+			for _, k := range tc.keys {
+				m, _ = m.Update(k)
+			}
+
+			finishWizard(t, f, m)
+			require.NoError(t, o.afterWizard(), name)
+			require.NoError(t, o.validateFeatureSelection(), name)
+			assert.Equal(t, tc.want, o.FeatureOptions, name)
+		}
+	})
+
+	t.Run("a flag for a feature unticked in the wizard is refused", func(t *testing.T) {
+		t.Parallel()
+
+		o := &SkeletonOptions{Features: []string{"update"}, featureOptionArgs: []string{"mcp.mode=direct"}}
+		require.NoError(t, o.takeFeatureOptionArgs())
+		require.Error(t, o.validateFeatureSelection())
+	})
+
+	t.Run("an answer at the default records nothing", func(t *testing.T) {
+		t.Parallel()
+
+		o := &SkeletonOptions{Features: []string{"update", "mcp"},
+			FeatureOptions: map[string]map[string]string{"mcp": {"mode": string(props.MCPDirect)}}}
+		f, m := startWizard(o)
+		m = driveUntilKey(f, m, o, modeKey)
+		m, _ = m.Update(codeKeypress(tea.KeyUp))
+		finishWizard(t, f, m)
+		require.NoError(t, o.afterWizard())
+		assert.Empty(t, o.FeatureOptions, "compact is the default, so the stored direct is removed")
+	})
+
+	t.Run("hidden without the feature, which keeps its options", func(t *testing.T) {
+		t.Parallel()
+
+		direct := map[string]map[string]string{"mcp": {"mode": string(props.MCPDirect)}}
+		o := &SkeletonOptions{Features: []string{"update"}, FeatureOptions: direct, MCPExposed: []string{"post"}}
+		f, m := startWizard(o)
+		m = driveUntilKey(f, m, o, modeKey)
+		assert.NotEqual(t, modeKey, f.GetFocusedField().GetKey())
 
 		for i := 0; i < 20 && f.State != huh.StateCompleted; i++ {
 			m, _ = advance(f, m)
@@ -48,7 +127,7 @@ func TestWizard_MCPPage(t *testing.T) {
 
 		require.Equal(t, huh.StateCompleted, f.State)
 		require.NoError(t, o.afterWizard())
-		assert.Empty(t, o.MCPMode)
+		assert.Equal(t, direct, o.FeatureOptions)
 		assert.Empty(t, o.MCPExposed)
 	})
 
@@ -65,7 +144,7 @@ func TestWizard_MCPPage(t *testing.T) {
 		again := &SkeletonOptions{Name: "tool", Repo: "org/tool", ForgeBackend: "github", hosted: true,
 			Features: []string{"update", "mcp"}, revisit: true, mcpCommands: choices, MCPExposed: []string{"post"}}
 		f, m = startWizard(again)
-		m = driveUntilKey(f, m, again, "mcp-mode")
+		m = driveUntilKey(f, m, again, modeKey)
 		m, ok := advance(f, m)
 		require.True(t, ok)
 		require.Equal(t, "mcp-surface", f.GetFocusedField().GetKey())
@@ -188,7 +267,7 @@ func TestWizardRun_Surface(t *testing.T) {
 		p, _ := revisitProjectWithCommands(t)
 		o := &WizardOptions{Path: "/work", DryRun: true, runForm: func(so *SkeletonOptions) error {
 			so.MCPExposed = []string{"status"}
-			so.MCPMode = string(props.MCPDirect)
+			so.FeatureOptions = map[string]map[string]string{"mcp": {"mode": string(props.MCPDirect)}}
 
 			return so.afterWizard()
 		}}
@@ -196,11 +275,11 @@ func TestWizardRun_Surface(t *testing.T) {
 		var out bytes.Buffer
 		require.NoError(t, o.Run(context.Background(), p, &out))
 		assert.Contains(t, out.String(), "mcp surface: post withheld")
-		assert.Contains(t, out.String(), "mcp.mode:")
+		assert.Contains(t, out.String(), "features.mcp.mode: compact -> direct")
 
 		m, err := generator.New(p, &generator.Config{Path: "/work"}).LoadManifest()
 		require.NoError(t, err)
 		assert.Nil(t, m.Commands[0].MCPEnabled)
-		assert.Empty(t, m.Properties.MCP.Mode)
+		assert.Empty(t, generator.FeatureOptionsOf(m.Properties.Features))
 	})
 }

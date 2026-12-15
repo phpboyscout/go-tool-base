@@ -43,7 +43,7 @@ func TestApplyLiteralToolField_RecoversTheRenderedLiteral(t *testing.T) {
 	assert.Equal(t, "TOOL", mp.EnvPrefix)
 	assert.Equal(t, "prompt", mp.UpdatePolicy)
 	assert.Equal(t, (6 * time.Hour).String(), mp.UpdateCheckInterval)
-	assert.Equal(t, "direct", mp.MCP.Mode)
+	assert.Empty(t, mp.MCP.Mode, "the mode is the mcp feature's option, recovered with the options")
 	assert.Equal(t, ManifestHelp{Type: "slack", SlackChannel: "#help", SlackTeam: "acme"}, mp.Help)
 	assert.Equal(t, ManifestTelemetry{Endpoint: "https://t", OTelEndpoint: "https://o"}, mp.Telemetry)
 	assert.Equal(t, ManifestBootstrap{

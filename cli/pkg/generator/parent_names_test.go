@@ -252,7 +252,7 @@ func fullRootData(t *testing.T) templates.SkeletonRootData {
 		TelemetryEndpoint: "https://t.example.com", TelemetryOTelEndpoint: "https://o.example.com", EnvPrefix: "W",
 		ConfigLayers: []string{"defaults", "flags"}, ConfigFormat: "toml", ConfigKeyCase: "exact", ConfigDir: "xdg", ConfigFileOnly: []string{"update.**"},
 		ConfigSources: []templates.ConfigSourceData{{Name: "team", Kind: "consul", Required: &yes, Writable: &yes}},
-		UpdatePolicy:  "prompt", UpdateCheckInterval: "36h", MCPMode: "direct", MCPWithhold: []string{"x"},
+		UpdatePolicy:  "prompt", UpdateCheckInterval: "36h", MCPWithhold: []string{"x"},
 		SigningEnabled: true, ModulePath: "example.com/acme/widget", AutoInitialise: true,
 		SkipConfigCheck: []string{"a"}, AuxiliaryCommands: []string{"b"}, RequireChecksum: true,
 		RequireSignature: true, KeySource: "embedded", RequireExternalCrosscheck: true, ExternalKeyEmail: "release@example.org",

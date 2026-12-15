@@ -266,8 +266,9 @@ applied once, so a tool built on GTB gets them without saying anything:
 - **Operations are grouped by feature.** The `setup.Wrap` feature ID becomes the
   operation's group, so `search_tools` narrowed by `config` or `telemetry` means
   the same thing in every GTB tool.
-- **The publication mode** comes from `props.Tool.MCP`, rendered from
-  `properties.mcp.mode` in the manifest. The binary never reads the manifest.
+- **The publication mode** comes from `props.Tool.MCP`, rendered from the
+  `mcp` feature's `mode` option in the manifest. The binary never reads the
+  manifest.
 - **The withhold list** is the same field's `Withhold`, rendered from
   `properties.mcp.withhold`: commands kept off the surface by path, for the
   ones a marker cannot reach.
@@ -316,12 +317,15 @@ rather than the client's approval UI. A tool that wants one native tool per
 command, with each tool's own annotations in the client's UI, sets the mode:
 
 ```bash
-gtb set mcp.mode direct
+gtb set features.mcp.mode direct
 ```
 
-That records `properties.mcp.mode: direct`, renders `MCP:
-props.MCPConfig{Mode: props.MCPDirect}` into the generated root, and takes
-effect on the next build. `gtb set mcp.mode compact` returns to the default.
+That records `options: {mode: direct}` on the `mcp` entry under
+`properties.features`, renders `MCP: props.MCPConfig{Mode: props.MCPDirect}`
+into the generated root, and takes effect on the next build.
+`gtb set features.mcp.mode compact` returns to the default. The option is kept
+while the feature is disabled, so `gtb disable mcp` and `gtb enable mcp` leave
+it as it was.
 The mode is project-level publication configuration: `gtb disable mcp` still
 wins, and per-command `mcp_enabled` and the withhold list still gate exposure.
 
