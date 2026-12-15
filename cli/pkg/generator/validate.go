@@ -1545,7 +1545,7 @@ func validateManifestProperties(p *ManifestProperties) error {
 		return err
 	}
 
-	if err := validateManifestMCP(p.MCP); err != nil {
+	if err := validateFeatureOptionsAndMCP(p); err != nil {
 		return err
 	}
 
@@ -1568,12 +1568,18 @@ func validateManifestProperties(p *ManifestProperties) error {
 	return validateManifestEndpoints(p)
 }
 
-func validateManifestMCP(mcp ManifestMCP) error {
-	if err := ValidateMCPMode(mcp.Mode); err != nil {
+// validateFeatureOptionsAndMCP checks the features' stored options and the
+// withheld MCP paths.
+func validateFeatureOptionsAndMCP(p *ManifestProperties) error {
+	if err := validateFeatureOptions(p.Features); err != nil {
 		return err
 	}
 
-	return validateMCPWithholdPaths(mcp.Withhold)
+	if err := ValidateMCPMode(p.MCP.Mode); err != nil {
+		return err
+	}
+
+	return validateMCPWithholdPaths(p.MCP.Withhold)
 }
 
 // validateManifestEndpoints validates the outbound endpoints a manifest may

@@ -17,6 +17,7 @@ gtb set release_source.repo neworg/newname             # org/name, spread over o
 gtb set version.go 1.27
 gtb unset chat.default.model
 gtb get chat.providers                                 # one value per line
+gtb set features.mcp.mode direct                       # a feature's option
 ```
 
 ## What happens on `set`
@@ -60,11 +61,31 @@ The skeleton files are written before the manifest records their hashes. If
 `set` is interrupted between the two, those files look edited by hand; run the
 same `set` again and it records them.
 
+## Feature options
+
+A feature that takes options is addressed as `features.<feature>.<option>`
+([spec 0227](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0227-a-feature-describes-its-own-scaffold)
+D6). The value must be one of the option's choices, and a feature without that
+option is refused.
+
+- `set` records the value on the feature's entry in `properties.features`,
+  creating the entry when the manifest has none. Setting the option's default
+  removes it, and an entry left saying only what the defaults say goes too.
+- `get` prints the effective value: the recorded one, or the option's default.
+- `unset` removes the value, so the option takes its default.
+
+All three work on a disabled feature. Its options are kept and apply again once
+it is enabled.
+
+| Feature | Option | Choices | Default |
+|---|---|---|---|
+| `mcp` | `mode` | `compact`, `direct` | `compact` |
+
 ## Refused paths
 
 | Path | Why | Use instead |
 |---|---|---|
-| `features` | features have their own verbs | `gtb enable <feature>`, `gtb disable <feature>` |
+| `features`, other than `features.<feature>.<option>` | features have their own verbs | `gtb enable <feature>`, `gtb disable <feature>` |
 | `templates` | overlays have their own verbs | `gtb template add`, `update`, `remove` |
 | `properties.config.file_only` | the file-only list is edited in the manifest alone | edit `.gtb/manifest.yaml` and run `gtb regenerate project` |
 | `hashes`, `commands`, `docs_layout`, `module_published`, `version.gtb` | recorded by the generator | nothing; they describe what gtb did |

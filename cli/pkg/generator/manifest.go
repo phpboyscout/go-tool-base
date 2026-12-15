@@ -315,6 +315,9 @@ func (f ManifestFlag) MarshalYAML() (any, error) {
 type ManifestFeature struct {
 	Name    string `yaml:"name"`
 	Enabled bool   `yaml:"enabled"`
+	// Options are the feature's non-default option values (spec 0227 D6).
+	// They are kept while the feature is disabled.
+	Options map[string]string `yaml:"options,omitempty"`
 }
 
 // ManifestTelemetry holds telemetry configuration for generated tools.

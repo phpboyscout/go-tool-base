@@ -59,6 +59,8 @@ func optionsFromManifest(m generator.Manifest) *SkeletonOptions {
 		revisit:               true,
 	}
 
+	o.FeatureOptions = generator.FeatureOptionsOf(cfg.Features)
+
 	o.ConfigSources, o.ConfigSourcesOptional, o.ConfigSourcesWritable, o.readOnlySources = sourceFlags(cfg.ConfigSources)
 
 	o.mcpCommands = mcpCommandChoices(m.Commands)

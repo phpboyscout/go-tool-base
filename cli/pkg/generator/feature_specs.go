@@ -31,7 +31,7 @@ func featureSpecs(descriptions []scaffold.Feature, features []ManifestFeature) (
 			continue
 		}
 
-		spec, err := describedSpec(f)
+		spec, err := describedSpec(f, optionValues(f, features))
 		if err != nil {
 			return nil, err
 		}
@@ -46,11 +46,11 @@ func featureSpecs(descriptions []scaffold.Feature, features []ManifestFeature) (
 	return specs, nil
 }
 
-// describedSpec is f's spec at its options' defaults, validated.
-func describedSpec(f scaffold.Feature) (scaffold.Spec, error) {
+// describedSpec is f's spec at the option values given, validated.
+func describedSpec(f scaffold.Feature, values map[string]string) (scaffold.Spec, error) {
 	id := f.Descriptor().ID
 
-	spec, err := f.Spec(scaffold.WithDefaults(f, nil))
+	spec, err := f.Spec(values)
 	if err != nil {
 		return scaffold.Spec{}, errors.Wrapf(err, "the %s feature", id)
 	}
@@ -110,7 +110,7 @@ func claimKeys(spec scaffold.Spec) []string {
 // .gtb/ignore rule keeps a file either way.
 func (g *Generator) syncFeatureFiles(vars scaffold.Vars, descriptions []scaffold.Feature, features []ManifestFeature) error {
 	for _, f := range descriptions {
-		spec, err := describedSpec(f)
+		spec, err := describedSpec(f, optionValues(f, features))
 		if err != nil {
 			return err
 		}
@@ -208,7 +208,7 @@ func commandOwnerIn(descriptions []scaffold.Feature, name string) (string, bool)
 	}
 
 	for _, f := range descriptions {
-		spec, err := describedSpec(f)
+		spec, err := describedSpec(f, scaffold.WithDefaults(f, nil))
 		if err != nil {
 			continue
 		}

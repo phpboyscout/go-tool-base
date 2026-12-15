@@ -30,6 +30,7 @@ func TestOptionsFromManifest_RoundTrip(t *testing.T) {
 		ChatProviders: []string{"claude", "openai"}, CIComponentSource: "gitlab.example.com/mirror/cicd",
 		Signing: true, SigningEmail: "rel@example.com", SigningKeySource: "external", SigningKeyID: "alias/k",
 		SigningRequireChecksum: true, MCPMode: "direct",
+		FeatureOptions: map[string]map[string]string{"mcp": {"mode": "direct"}},
 	}
 	o.ChatDefault.Provider = "openai"
 	o.Bootstrap.AutoInitialise = true
@@ -39,6 +40,8 @@ func TestOptionsFromManifest_RoundTrip(t *testing.T) {
 
 	m := generator.ManifestFromSkeletonConfig(o.skeletonConfig(nil), nil, "v1.0.0")
 	back := optionsFromManifest(m)
+
+	assert.Equal(t, map[string]map[string]string{"mcp": {"mode": "direct"}}, generator.FeatureOptionsOf(m.Properties.Features))
 
 	assert.True(t, back.revisit, "a manifest-loaded wizard is a revisit")
 	require.NoError(t, back.validateFields(), "what came out of the manifest validates as it went in")

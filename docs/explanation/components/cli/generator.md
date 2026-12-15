@@ -459,6 +459,16 @@ Two features may not claim one constant, file, command or sub-field, and a
 feature may not claim a built-in's command: the generator refuses the project
 with `ErrSpecConflict` before writing anything.
 
+A feature's **options** are stored on its entry in `properties.features`, under
+`options`, and only where they differ from the option's default (spec 0227 D6).
+An entry that carries options is kept whatever its state, and the toggles carry
+them across, so disabling a feature keeps its options for when it is enabled
+again. `ValidateManifest` refuses an option for a feature that takes none, an
+option the feature does not take, and a value outside its choices. The spec is
+rendered at the stored values over the defaults. `--feature-option` on generate
+and `gtb set features.<feature>.<option>` are the two ways in
+(`feature_options.go`).
+
 A link can also be **opt-in** (`OptIn: true`, spec 0227 D4). It still declares
 `Default: true`, so a tool that carries its file has it on at run time, but the
 generator treats it as off when the manifest is silent and never preselects it.

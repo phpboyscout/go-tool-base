@@ -58,6 +58,11 @@ type SkeletonOptions struct {
 	UpdatePolicy string
 	// MCPMode is the MCP publication mode (spec 0201 D3).
 	MCPMode string
+	// FeatureOptions are the described features' option values, by feature
+	// (spec 0227 D6).
+	FeatureOptions map[string]map[string]string
+	// featureOptionArgs are the raw --feature-option values.
+	featureOptionArgs []string
 	// MCPExposed are the command paths ticked on the revisit wizard's surface
 	// page; mcpCommands is what the page offers, loaded from the manifest
 	// (spec 0202 D9).
@@ -255,6 +260,8 @@ otherwise supply the flags directly.`,
 	// var's.
 	cmd.Flags().StringSliceVarP(&opts.Features, "features", "f", slices.Clone(generator.DefaultSelectedFeatures),
 		"Features to enable ("+strings.Join(generator.SelectableFeatures, ", ")+")")
+	cmd.Flags().StringArrayVar(&opts.featureOptionArgs, "feature-option", nil,
+		"Set a feature's option, <feature>.<option>=<value>; repeatable (e.g. mcp.mode=direct)")
 	cmd.Flags().StringSliceVar(&opts.ChatProviders, "chat-providers", nil,
 		"go/chat provider modules to wire into the binary, for the tool's own use or the ai feature's ("+
 			strings.Join(generator.DefaultChatProviders(), ", ")+"); with ai and no list, all of them")
@@ -572,10 +579,8 @@ func (o *SkeletonOptions) validateCoreFields() error {
 	// then silently dropped at emission, so `--features bogus` exited 0 having
 	// produced a tool that lacked the feature and recorded that it had it. A
 	// forge name is refused with the flag that chooses one (spec 0195 D1).
-	for _, f := range o.Features {
-		if err := generator.ValidateSelectableFeatureName(f); err != nil {
-			return err
-		}
+	if err := o.validateFeatureSelection(); err != nil {
+		return err
 	}
 
 	if err := generator.ValidateDescription(o.Description); err != nil {
@@ -603,6 +608,18 @@ func (o *SkeletonOptions) validateCoreFields() error {
 	}
 
 	return generator.ValidateCIComponentSource(o.CIComponentSource)
+}
+
+// validateFeatureSelection checks the feature names and takes the
+// --feature-option values, keeping validateCoreFields under budget.
+func (o *SkeletonOptions) validateFeatureSelection() error {
+	for _, f := range o.Features {
+		if err := generator.ValidateSelectableFeatureName(f); err != nil {
+			return err
+		}
+	}
+
+	return o.takeFeatureOptionArgs()
 }
 
 // validateUpdateFields groups the env-prefix and self-update posture checks,
@@ -2037,7 +2054,7 @@ func (o *SkeletonOptions) Run(ctx context.Context, p *props.Props) error {
 
 // skeletonConfig assembles the generator's input from the resolved options.
 func (o *SkeletonOptions) skeletonConfig(templates []generator.TemplateSource) generator.SkeletonConfig {
-	features := o.resolveFeatures()
+	features := generator.ApplyFeatureOptions(o.resolveFeatures(), o.FeatureOptions)
 
 	// The provider list is the tool's wiring and is recorded as given (#94).
 	// The default is the ai feature's: without ai none is kept, and with ai

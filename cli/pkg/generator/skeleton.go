@@ -1802,7 +1802,8 @@ func normaliseManifestFeatures(features []ManifestFeature) []ManifestFeature {
 	out := make([]ManifestFeature, 0, len(features))
 
 	for _, f := range features {
-		if f.Enabled != featureDefaultEnabled(f.Name) {
+		f.Options = nonDefaultOptions(f.Name, f.Options)
+		if f.Enabled != featureDefaultEnabled(f.Name) || len(f.Options) > 0 {
 			out = append(out, f)
 		}
 	}

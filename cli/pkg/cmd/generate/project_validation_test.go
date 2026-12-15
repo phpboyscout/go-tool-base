@@ -39,6 +39,12 @@ func TestSkeletonValidateFields_RefusesEachField(t *testing.T) {
 		{name: "feature", breakIt: func(o *SkeletonOptions) { o.Features = []string{"bogus"} }},
 		{name: "env prefix", breakIt: func(o *SkeletonOptions) { o.EnvPrefix = "1FOO" }},
 		{name: "mcp mode", breakIt: func(o *SkeletonOptions) { o.MCPMode = "bogus" }},
+		{name: "feature option shape", breakIt: func(o *SkeletonOptions) { o.featureOptionArgs = []string{"mcp.mode"} }},
+		{name: "feature option value", breakIt: func(o *SkeletonOptions) { o.featureOptionArgs = []string{"mcp.mode=chatty"} }},
+		{name: "feature option for a feature without options", breakIt: func(o *SkeletonOptions) { o.featureOptionArgs = []string{"docs.mode=x"} }},
+		{name: "feature option for a feature left off", breakIt: func(o *SkeletonOptions) {
+			o.Features, o.featureOptionArgs = []string{"update"}, []string{"mcp.mode=direct"}
+		}},
 		{name: "signing key source", breakIt: func(o *SkeletonOptions) { o.Signing, o.SigningKeySource = true, "nope" }},
 		{name: "signing backend", breakIt: func(o *SkeletonOptions) { o.Signing, o.SigningBackend = true, "nope" }},
 		{name: "slack team", breakIt: func(o *SkeletonOptions) {

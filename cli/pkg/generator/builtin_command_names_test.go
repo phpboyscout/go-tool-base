@@ -16,6 +16,7 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/cmd/root"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 
 	// The root under test links every feature the generator offers, which the
 	// generator itself does not (spec 0227 D3).
@@ -433,7 +434,7 @@ func TestBuiltinCommandNames_MatchTheRoot(t *testing.T) {
 	}
 
 	for _, f := range templates.Descriptions {
-		spec, err := describedSpec(f)
+		spec, err := describedSpec(f, scaffold.WithDefaults(f, nil))
 		require.NoError(t, err)
 
 		for _, name := range spec.Commands {

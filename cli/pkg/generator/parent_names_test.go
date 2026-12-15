@@ -54,7 +54,7 @@ func TestParentNames_CoverEveryDescribedCall(t *testing.T) {
 	t.Parallel()
 
 	for _, f := range templates.Descriptions {
-		spec, err := describedSpec(f)
+		spec, err := describedSpec(f, scaffold.WithDefaults(f, nil))
 		require.NoError(t, err)
 
 		for _, tf := range spec.ToolFields {

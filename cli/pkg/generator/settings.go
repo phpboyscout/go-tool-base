@@ -51,11 +51,19 @@ var readOnlyReasons = map[string]string{
 // sync, so a set never needs a regenerate after it (spec 0197 D6). Nothing is
 // written when validation refuses.
 func (g *Generator) SetSetting(ctx context.Context, path string, values []string) error {
+	if feature, option, ok := featureOptionPath(path); ok {
+		return g.setFeatureOptionSetting(ctx, feature, option, values)
+	}
+
 	return g.editSetting(ctx, path, func(leaf reflect.Value) error { return assignLeaf(leaf, values) })
 }
 
 // UnsetSetting zeroes one author setting.
 func (g *Generator) UnsetSetting(ctx context.Context, path string) error {
+	if feature, option, ok := featureOptionPath(path); ok {
+		return g.unsetFeatureOptionSetting(ctx, feature, option)
+	}
+
 	return g.editSetting(ctx, path, func(leaf reflect.Value) error {
 		leaf.Set(reflect.Zero(leaf.Type()))
 
@@ -65,6 +73,10 @@ func (g *Generator) UnsetSetting(ctx context.Context, path string) error {
 
 // GetSetting reads one author setting back as the strings set would take.
 func (g *Generator) GetSetting(path string) ([]string, error) {
+	if feature, option, ok := featureOptionPath(path); ok {
+		return g.getFeatureOptionSetting(feature, option)
+	}
+
 	full, err := resolveSettingPath(path)
 	if err != nil {
 		return nil, err

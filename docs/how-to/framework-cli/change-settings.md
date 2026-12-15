@@ -36,6 +36,20 @@ derived field the feature needs in the same run. Enabling `ai` records the
 default provider list and writes `cmd/<name>/chat.go`; disabling `ai` removes
 it again, the way disabling `keychain` removes `cmd/<name>/keychain.go`.
 
+## Set a feature's option
+
+```bash
+gtb set features.mcp.mode direct
+gtb get features.mcp.mode
+gtb unset features.mcp.mode
+```
+
+A feature's options are recorded on its entry in the manifest, and only when
+they differ from the default. Disabling the feature keeps them, so they apply
+again when you enable it. `gtb generate project --feature-option mcp.mode=direct`
+sets one when the project is created. The
+[set reference](../../reference/cli/set.md#feature-options) lists the options.
+
 ## Choose how MCP publishes the tool
 
 ```bash

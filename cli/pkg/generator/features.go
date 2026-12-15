@@ -259,11 +259,9 @@ func upsertOrClearFeature(features []ManifestFeature, name string, enabled bool)
 		}
 	}
 
-	if enabled == featureDefaultEnabled(name) {
-		return out // back to default: no entry needed
-	}
+	entry := ManifestFeature{Name: name, Enabled: enabled, Options: storedOptions(features, name)}
 
-	return append(out, ManifestFeature{Name: name, Enabled: enabled})
+	return append(out, normaliseManifestFeatures([]ManifestFeature{entry})...)
 }
 
 // warnProvidersOutliveAi: the provider list is the author's record of linked

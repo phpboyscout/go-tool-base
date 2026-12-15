@@ -31,10 +31,32 @@ var _ scaffold.Feature = Feature{}
 // Descriptor returns [Descriptor].
 func (Feature) Descriptor() props.FeatureDescriptor { return Descriptor }
 
-// Options returns none yet.
-func (Feature) Options() []scaffold.Option { return nil }
+// Options is the publication mode (spec 0201 D3).
+func (Feature) Options() []scaffold.Option {
+	return []scaffold.Option{{
+		Name:    "mode",
+		Usage:   "how the MCP server publishes commands: compact (three discovery tools) or direct (one tool per command)",
+		Default: string(props.MCPCompact),
+		Choices: []string{string(props.MCPCompact), string(props.MCPDirect)},
+	}}
+}
 
-// Spec names the mcp command; the link file is written from the descriptor.
-func (Feature) Spec(map[string]string) (scaffold.Spec, error) {
-	return scaffold.Spec{Commands: []string{"mcp"}}, nil
+// Spec names the mcp command and, for direct, sets props.Tool.MCP.Mode.
+// Compact is the zero value, so it sets nothing.
+func (f Feature) Spec(values map[string]string) (scaffold.Spec, error) {
+	if err := scaffold.CheckValues(f, values); err != nil {
+		return scaffold.Spec{}, err
+	}
+
+	spec := scaffold.Spec{Commands: []string{"mcp"}}
+
+	if values["mode"] == string(props.MCPDirect) {
+		spec.ToolFields = []scaffold.ToolField{{
+			Field:  "MCP",
+			Type:   "MCPConfig",
+			Values: []scaffold.FieldValue{{Name: "Mode", PropsConst: "MCPDirect"}},
+		}}
+	}
+
+	return spec, nil
 }
