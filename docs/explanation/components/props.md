@@ -141,8 +141,9 @@ type FeatureDescriptor struct {
     ID           FeatureID   // identity, and the config/manifest name
     ConstName    string      // exported Go identifier, e.g. "AiCmd"
     ConstPackage string      // import path declaring ConstName
-    Kind         FeatureKind // KindBuiltin | KindForge
-    Default      bool        // builtin-only; see below
+    Kind         FeatureKind // KindBuiltin | KindForge | KindLink
+    Default      bool        // builtin or link only; see below
+    OptIn        bool        // link only: a generated project gets it only when asked
 }
 ```
 
@@ -161,8 +162,8 @@ func init() {
 }
 ```
 
-!!! warning "Only builtin features may be default-enabled"
-    `RegisterFeature` rejects a non-builtin descriptor with `Default: true` (`ErrPluginDefaultOn`). Adding a blank import must change what is **available**, never what is **on**: otherwise an import list becomes a behavioural file, and a downstream that deliberately omits a provider cannot reason about what its remaining imports switched on behind it.
+!!! warning "Only builtin and link features may be default-enabled"
+    `RegisterFeature` rejects any other descriptor with `Default: true` (`ErrPluginDefaultOn`). A link is the exception because its import is exactly what turns it on. `OptIn` is for links alone (`ErrOptInNotLink`): it keeps a generated project from getting the link unless its author asks, without changing whether a binary that carries the link has it on. Adding a blank import must change what is **available**, never what is **on**: otherwise an import list becomes a behavioural file, and a downstream that deliberately omits a provider cannot reason about what its remaining imports switched on behind it.
 
 #### Querying by kind
 

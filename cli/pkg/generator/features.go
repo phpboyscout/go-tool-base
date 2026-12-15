@@ -59,11 +59,16 @@ func nonForgeFeatures() []string {
 var DefaultSelectedFeatures = defaultSelectedFromCatalogue()
 
 func defaultSelectedFromCatalogue() []string {
-	catalogue := templates.Catalogue()
+	return defaultSelectedIn(templates.Catalogue())
+}
+
+// defaultSelectedIn preselects every default feature and every link, except a
+// link that is opt-in (spec 0227 D4).
+func defaultSelectedIn(catalogue []props.FeatureDescriptor) []string {
 	names := make([]string, 0, len(catalogue))
 
 	for _, d := range catalogue {
-		if d.Default || d.Kind == props.KindLink {
+		if (d.Default || d.Kind == props.KindLink) && !d.OptIn {
 			names = append(names, string(d.ID))
 		}
 	}
@@ -87,8 +92,14 @@ func featureNamesFromCatalogue() []string {
 // Unknown names and link kinds default to false: a link's manifest entry is
 // what turns it on.
 func featureDefaultEnabled(name string) bool {
-	if d, ok := templates.CatalogueEntry(name); ok {
-		return d.Default
+	return defaultEnabledIn(templates.Catalogue(), name)
+}
+
+func defaultEnabledIn(catalogue []props.FeatureDescriptor, name string) bool {
+	for _, d := range catalogue {
+		if string(d.ID) == name {
+			return d.GeneratedByDefault()
+		}
 	}
 
 	return false

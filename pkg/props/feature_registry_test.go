@@ -213,3 +213,51 @@ func TestRegisterFeature_OnAnOwnRegistry(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, late, got[0])
 }
+
+// TestGeneratedByDefault separates "on once linked" from "on when a generated
+// project says nothing" (spec 0227 D4).
+func TestGeneratedByDefault(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		defaultOn     bool
+		optIn         bool
+		wantRuntime   bool
+		wantGenerated bool
+	}{
+		{name: "default on", defaultOn: true, wantRuntime: true, wantGenerated: true},
+		{name: "default off", wantRuntime: false, wantGenerated: false},
+		{name: "on once linked, opt-in when generated", defaultOn: true, optIn: true, wantRuntime: true, wantGenerated: false},
+		{name: "opt-in and default off", optIn: true, wantRuntime: false, wantGenerated: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			d := FeatureDescriptor{ID: "x", Kind: KindLink, Default: tt.defaultOn, OptIn: tt.optIn}
+			assert.Equal(t, tt.wantRuntime, d.DefaultOn())
+			assert.Equal(t, tt.wantGenerated, d.GeneratedByDefault())
+		})
+	}
+}
+
+// TestRegisterFeature_RejectsOptInOnNonLink keeps OptIn to links: a built-in
+// generated as off would still resolve on at run time, so the generated root
+// and the binary would disagree about a silent manifest.
+func TestRegisterFeature_RejectsOptInOnNonLink(t *testing.T) {
+	t.Parallel()
+
+	err := validateDescriptor(FeatureDescriptor{
+		ID:           FeatureID("somebuiltin"),
+		ConstName:    "SomeCmd",
+		ConstPackage: "example.com/props",
+		Kind:         KindBuiltin,
+		Default:      true,
+		OptIn:        true,
+	}, nil)
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrOptInNotLink)
+}

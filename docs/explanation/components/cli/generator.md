@@ -417,6 +417,13 @@ keychain declares none (its entry is what turns it on, and generation selects
 it as a policy), while `mcp` defaults on, so a manifest that says nothing links
 it and `mcp: false` is the delta.
 
+A link can also be **opt-in** (`OptIn: true`, spec 0227 D4). It still declares
+`Default: true`, so a tool that carries its file has it on at run time, but the
+generator treats it as off when the manifest is silent and never preselects it.
+`FeatureDescriptor.GeneratedByDefault` is the generator's reading of the default,
+`Default && !OptIn`. Every generator reader uses it: preselection, the default a
+manifest entry is compared with, and the from-scratch recovery.
+
 The same pattern carries the chat providers and forge adapters
 (`adapters.go`, spec 0194): `cmd/<name>/chat.go` blank-imports the modules for
 the manifest's `chat.providers`, gated on the `ai` feature, and

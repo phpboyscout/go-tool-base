@@ -51,6 +51,7 @@ imports, not a runtime condition, they surface as a panic through
 | `ErrInvalidDescriptor` | props: feature descriptor is incomplete | A `FeatureDescriptor` is missing one of `ID`, `ConstName`, `ConstPackage` or `Kind`. All four are required: the generator needs the constant's name *and* its package to emit a qualified reference. Fix the descriptor at its registration site. |
 | `ErrDuplicateFeature` | props: feature is already registered | Two registrations claim the same feature ID. Usually two plugins colliding on a name; rename one, since the ID is the key everything else keys off. |
 | `ErrPluginDefaultOn` | props: only builtin features may be default-enabled | A non-builtin feature declared `Default: true`. Adding a blank import must change what is *available*, never what is *on*: otherwise an import list becomes a behavioural file and a downstream that omits a provider cannot reason about what its remaining imports switched on. Ship the feature default-off and let the tool enable it. |
+| `ErrOptInNotLink` | props: only link features may be opt-in | A non-link feature declared `OptIn: true`. A built-in the generator treated as off would still resolve on at run time, so the generated root and the binary would disagree about a manifest that says nothing. |
 
 Raised by `props.New` (through `Props.Validate`) when `Tool.Config` declares
 something the store cannot honour. Like the registry errors they are mistakes

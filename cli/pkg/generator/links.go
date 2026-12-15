@@ -61,9 +61,13 @@ func (g *Generator) syncLinkFiles(name string, features []ManifestFeature) error
 // mcp file's absence (it defaults on). The literal scanner never sees a link,
 // so this is the only way its state reaches a rebuilt manifest.
 func (g *Generator) recoverLinks(features []ManifestFeature) []ManifestFeature {
-	for _, d := range templates.FrameworkLinks() {
-		if present := g.linkArtefactExists(d); present != d.Default {
-			features = append(features, ManifestFeature{Name: string(d.ID), Enabled: present})
+	return linkDeltas(features, templates.FrameworkLinks(), g.linkArtefactExists)
+}
+
+func linkDeltas(features []ManifestFeature, links []props.FeatureDescriptor, present func(props.FeatureDescriptor) bool) []ManifestFeature {
+	for _, d := range links {
+		if on := present(d); on != d.GeneratedByDefault() {
+			features = append(features, ManifestFeature{Name: string(d.ID), Enabled: on})
 		}
 	}
 

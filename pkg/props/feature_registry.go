@@ -59,8 +59,13 @@ type FeatureDescriptor struct {
 	// Kind classifies the feature. See [FeatureKind].
 	Kind FeatureKind
 	// Default reports whether the feature is enabled when a tool expresses no
-	// preference. Only [KindBuiltin] may set it; see [ErrPluginDefaultOn].
+	// preference. Only [KindBuiltin] and [KindLink] may set it; see
+	// [ErrPluginDefaultOn].
 	Default bool
+	// OptIn keeps a link out of a generated project unless its author asks for
+	// it, whatever Default says once it is linked (spec 0227 D4). Only
+	// [KindLink] may set it; see [ErrOptInNotLink].
+	OptIn bool
 	// Dynamic reports whether a flag backend may override the static state at
 	// evaluation time (spec 0199 D7). Every built-in is static.
 	Dynamic bool
@@ -80,6 +85,10 @@ func (d FeatureDescriptor) FeatureKind() features.Kind { return d.Kind }
 
 // DefaultOn implements features.Descriptor.
 func (d FeatureDescriptor) DefaultOn() bool { return d.Default }
+
+// GeneratedByDefault reports whether a generated project has the feature when
+// its manifest says nothing about it.
+func (d FeatureDescriptor) GeneratedByDefault() bool { return d.Default && !d.OptIn }
 
 // IsDynamic implements features.Descriptor.
 func (d FeatureDescriptor) IsDynamic() bool { return d.Dynamic }
@@ -113,6 +122,10 @@ var (
 	// downstream that deliberately omits a provider cannot reason about what its
 	// remaining imports switched on behind it.
 	ErrPluginDefaultOn = errors.NewSentinel("gtb.props.plugin_default_on", "props: only builtin features may be default-enabled")
+
+	// ErrOptInNotLink reports OptIn on a feature that is not a link. A
+	// built-in generated as off would still resolve on at run time.
+	ErrOptInNotLink = errors.NewSentinel("gtb.props.opt_in_not_link", "props: only link features may be opt-in")
 )
 
 // RegisterFeature declares a feature on the default registry. It is called
@@ -129,7 +142,7 @@ func RegisterFeature(d FeatureDescriptor) {
 }
 
 // validateDescriptor applies GTB's rules beyond the core's: the generated-code
-// identifiers must be present, and only a built-in may default on. It is pure
+// identifiers must be present, and only a built-in or a link may default on. It is pure
 // (taking the current set rather than reading a registry) so the rules can be
 // tested directly; duplicates are reported here too so a caller sees one error
 // shape.
@@ -146,14 +159,27 @@ func validateDescriptor(d FeatureDescriptor, existing []FeatureDescriptor) error
 			"id=%q const=%q pkg=%q kind=%q", d.ID, d.ConstName, d.ConstPackage, d.Kind)
 	}
 
+	if err := validateDefaults(d); err != nil {
+		return err
+	}
+
+	if slices.ContainsFunc(existing, func(e FeatureDescriptor) bool { return e.ID == d.ID }) {
+		return errors.Wrapf(ErrDuplicateFeature, "%q", d.ID)
+	}
+
+	return nil
+}
+
+// validateDefaults checks the switches a descriptor's kind allows it.
+func validateDefaults(d FeatureDescriptor) error {
 	// A blank import changes what is available, never what is on; except for
 	// a link, whose import is exactly what turns it on (spec 0199 OQ3, #81).
 	if d.Default && d.Kind != KindBuiltin && d.Kind != KindLink {
 		return errors.Wrapf(ErrPluginDefaultOn, "%q is kind %q", d.ID, d.Kind)
 	}
 
-	if slices.ContainsFunc(existing, func(e FeatureDescriptor) bool { return e.ID == d.ID }) {
-		return errors.Wrapf(ErrDuplicateFeature, "%q", d.ID)
+	if d.OptIn && d.Kind != KindLink {
+		return errors.Wrapf(ErrOptInNotLink, "%q is kind %q", d.ID, d.Kind)
 	}
 
 	return nil
