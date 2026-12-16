@@ -26,6 +26,11 @@ type signalWorld struct {
 	binaryPath string
 	configDir  string
 
+	// home and env, when set, replace the fixture's HOME and add to its
+	// environment, so a plugin scenario's fixture sees its plugin and key.
+	home string
+	env  []string
+
 	cmd     *exec.Cmd
 	stdout  *support.SyncBuffer
 	stderr  *support.SyncBuffer
@@ -107,8 +112,9 @@ var namedSignals = map[string]syscall.Signal{
 // interrupt. Keyed by command so a new fixture registers its marker here rather
 // than growing a parallel "is running" step.
 var readyMarkers = map[string]string{
-	"block":     blockReadyMarker,
-	"supervise": superviseReadyMarker,
+	"block":       blockReadyMarker,
+	"supervise":   superviseReadyMarker,
+	"noddy serve": "serving",
 }
 
 func theGTBBinaryIsRunningCommand(ctx context.Context, command string) (context.Context, error) {
@@ -134,7 +140,7 @@ func startSignalFixture(ctx context.Context, command string, ignoreSIGINT bool) 
 	w.stdout = &support.SyncBuffer{}
 	w.stderr = &support.SyncBuffer{}
 
-	args := []string{command, "--ci", "--config", filepath.Join(w.configDir, "config.yaml")}
+	args := append(strings.Fields(command), "--ci", "--config", filepath.Join(w.configDir, "config.yaml"))
 
 	// Do NOT tie the subprocess to the scenario context: cancelling that
 	// context would deliver SIGKILL via CommandContext and defeat the test.
@@ -145,7 +151,12 @@ func startSignalFixture(ctx context.Context, command string, ignoreSIGINT bool) 
 		w.cmd = exec.Command(w.binaryPath, args...) //nolint:gosec // test-only: command is from a Gherkin step
 	}
 
-	w.cmd.Env = append(os.Environ(), "HOME="+w.configDir)
+	home := w.configDir
+	if w.home != "" {
+		home = w.home
+	}
+
+	w.cmd.Env = append(append(os.Environ(), "HOME="+home), w.env...)
 	w.cmd.Stdout = w.stdout
 	w.cmd.Stderr = w.stderr
 

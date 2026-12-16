@@ -5,13 +5,19 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/cucumber/godog"
+
+	"gitlab.com/phpboyscout/go-tool-base/cli/test/e2e/support"
 
 	minisign "gitlab.com/phpboyscout/go/signing-minisign"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
@@ -37,6 +43,9 @@ func initPluginSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a plugin "([^"]*)" signed by the (plugin|stranger's) key$`, aPluginSignedBy)
 	ctx.Step(`^a new build of the plugin "([^"]*)" signed by the plugin key$`, aNewBuildOfThePlugin)
 	ctx.Step(`^a revocation list beside the plugin "([^"]*)" revokes the plugin key$`, aRevocationListBesideThePlugin)
+	ctx.Step(`^the noddy plugin is installed signed by the plugin key$`, theNoddyPluginIsInstalled)
+	ctx.Step(`^I run the noddy plugin directly$`, iRunTheNoddyPluginDirectly)
+	ctx.Step(`^the gtb binary is running the noddy plugin's serve command$`, theBinaryIsRunningNoddyServe)
 }
 
 func getPluginWorld(ctx context.Context) (*pluginWorld, error) {
@@ -91,7 +100,7 @@ func aPluginSignedBy(ctx context.Context, name, signer string) error {
 		key = pw.stranger
 	}
 
-	return writeSignedPlugin(pluginPath(ctx, name), "#!/bin/sh\necho build 1\n", key)
+	return writeSignedPlugin(pluginPath(ctx, name), []byte("#!/bin/sh\necho build 1\n"), key)
 }
 
 func aNewBuildOfThePlugin(ctx context.Context, name string) error {
@@ -100,20 +109,76 @@ func aNewBuildOfThePlugin(ctx context.Context, name string) error {
 		return err
 	}
 
-	return writeSignedPlugin(pluginPath(ctx, name), "#!/bin/sh\necho build 2\n", pw.key)
+	return writeSignedPlugin(pluginPath(ctx, name), []byte("#!/bin/sh\necho build 2\n"), pw.key)
 }
 
-func writeSignedPlugin(path, content string, key *openpgp.Entity) error {
+// theNoddyPluginIsInstalled puts the real test plugin (cli/cmd/e2e/noddy) in
+// the plugin directory, signed by the scenario's plugin key.
+func theNoddyPluginIsInstalled(ctx context.Context) error {
+	pw, err := getPluginWorld(ctx)
+	if err != nil {
+		return err
+	}
+
+	built, err := support.PluginBinaryPath()
+	if err != nil {
+		return err
+	}
+
+	path := pluginPath(ctx, "noddy")
+	if err := copyPlugin(built, path); err != nil {
+		return err
+	}
+
+	return signPlugin(path, pw.key)
+}
+
+func copyPlugin(from, to string) error {
+	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+		return err
+	}
+
+	src, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = src.Close() }()
+
+	dst, err := os.OpenFile(to, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o700)
+	if err != nil {
+		return err
+	}
+
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+
+		return err
+	}
+
+	return dst.Close()
+}
+
+func writeSignedPlugin(path string, content []byte, key *openpgp.Entity) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 
-	if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
+	if err := os.WriteFile(path, content, 0o700); err != nil {
+		return err
+	}
+
+	return signPlugin(path, key)
+}
+
+// signPlugin writes the detached signature beside the plugin at path.
+func signPlugin(path string, key *openpgp.Entity) error {
+	content, err := os.ReadFile(path)
+	if err != nil {
 		return err
 	}
 
 	var sig bytes.Buffer
-	if err := openpgp.ArmoredDetachSign(&sig, key, bytes.NewReader([]byte(content)), nil); err != nil {
+	if err := openpgp.ArmoredDetachSign(&sig, key, bytes.NewReader(content), nil); err != nil {
 		return err
 	}
 
@@ -166,4 +231,41 @@ func aRevocationListBesideThePlugin(ctx context.Context, name string) error {
 	}
 
 	return os.WriteFile(target+"."+trust.RotationSignatureFile, sig, 0o600)
+}
+
+// iRunTheNoddyPluginDirectly runs the installed plugin as a person would,
+// without its host (spec 0223 D3).
+func iRunTheNoddyPluginDirectly(ctx context.Context) {
+	w := getCLIWorld(ctx)
+
+	cmd := exec.CommandContext(ctx, pluginPath(ctx, "noddy"), "echo", "hello") //nolint:gosec // test-only: the scenario's own plugin
+	cmd.Stdin = strings.NewReader("")
+
+	var stdout, stderr strings.Builder
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	err := cmd.Run()
+	w.stdout, w.stderr, w.exitCode = stdout.String(), stderr.String(), 0
+
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		w.exitCode = exitErr.ExitCode()
+	} else if err != nil {
+		w.exitCode = -1
+	}
+}
+
+// theBinaryIsRunningNoddyServe starts "noddy serve" as a signal fixture, with
+// the plugin scenario's home and plugin key.
+func theBinaryIsRunningNoddyServe(ctx context.Context) (context.Context, error) {
+	cw := getCLIWorld(ctx)
+	sw := getSignalWorld(ctx)
+
+	sw.home = cw.configDir
+	for k, v := range cw.envVars {
+		sw.env = append(sw.env, k+"="+v)
+	}
+
+	return startSignalFixture(ctx, "noddy serve", false)
 }

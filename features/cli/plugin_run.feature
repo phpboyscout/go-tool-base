@@ -1,0 +1,59 @@
+@cli @plugins
+Feature: Running a plugin
+  A trusted plugin's commands run under the tool's own name. The tool passes
+  the arguments through, relays the plugin's output, exits with the plugin's
+  exit code, and answers the secrets the plugin asks for from the tool's
+  config (spec 0223). The plugin is cli/cmd/e2e/noddy, signed with each
+  scenario's test plugin key.
+
+  Background:
+    Given the gtb binary is built
+    And an empty config directory
+    And the tool is built with a test plugin key
+    And the noddy plugin is installed signed by the plugin key
+    And I run gtb with "plugin trust noddy"
+
+  Scenario: A trusted plugin's command runs, with its output relayed
+    When I run gtb with "noddy echo --shout hello world"
+    Then the exit code is 0
+    And stdout contains "HELLO WORLD"
+
+  Scenario: A failing plugin command exits with the plugin's own code and hint
+    When I run gtb with "noddy fail"
+    Then the exit code is 4
+    And stderr contains "the kettle is empty"
+    And stderr contains "fill it and run again"
+
+  Scenario: A command the plugin does not have is a usage error
+    When I run gtb with "noddy brew"
+    Then the exit code is 2
+    And stderr contains "echo, secret, fail, serve"
+
+  Scenario: The tool answers a plugin's secret from its config
+    Given a config file exists with:
+      """
+      plugins:
+        noddy:
+          token:
+            env: NODDY_TOKEN
+      """
+    And I set environment variable "NODDY_TOKEN" to "s3cret"
+    When I run gtb with "noddy secret"
+    Then the exit code is 0
+    And stdout contains "token=s3cret"
+
+  Scenario: A secret the config does not hold fails the run, naming its key
+    When I run gtb with "noddy secret"
+    Then the exit code is not 0
+    And stderr contains "plugins.noddy.token"
+
+  Scenario: Run directly, the plugin says it belongs to the tool
+    When I run the noddy plugin directly
+    Then the exit code is 2
+    And stderr contains "gtb"
+
+  Scenario: A signal asks a long-running plugin to stop, and the tool dies by it
+    Given the gtb binary is running the noddy plugin's serve command
+    When I send SIGTERM to the running gtb process
+    Then the gtb process is terminated by SIGTERM
+    And the running process stdout contains "stopped cleanly"

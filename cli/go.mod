@@ -37,6 +37,7 @@ require (
 	gitlab.com/phpboyscout/go/forge-gitea v0.33.5
 	gitlab.com/phpboyscout/go/forge-github v0.32.4
 	gitlab.com/phpboyscout/go/forge-gitlab v0.33.7
+	gitlab.com/phpboyscout/go/plugin v0.1.0
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/repo v0.9.6
 	gitlab.com/phpboyscout/go/signing v0.16.4
@@ -199,7 +200,6 @@ require (
 	gitlab.com/phpboyscout/go/mcp v0.2.10 // indirect
 	gitlab.com/phpboyscout/go/observability v0.6.4 // indirect
 	gitlab.com/phpboyscout/go/output v0.3.1 // indirect
-	gitlab.com/phpboyscout/go/plugin v0.1.0 // indirect
 	gitlab.com/phpboyscout/go/regexutil v0.2.4 // indirect
 	gitlab.com/phpboyscout/go/tls v0.2.4 // indirect
 	gitlab.com/phpboyscout/go/yamldoc v0.10.1 // indirect

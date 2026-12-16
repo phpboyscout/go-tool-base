@@ -17,6 +17,10 @@ var (
 	generatorBinaryPath string
 	generatorBuildOnce  sync.Once
 	generatorBuildErr   error
+
+	pluginBinaryPath string
+	pluginBuildOnce  sync.Once
+	pluginBuildErr   error
 )
 
 // BinaryPath returns the path to the compiled e2e test binary (./cmd/e2e),
@@ -52,6 +56,16 @@ func GeneratorBinaryPath() (string, error) {
 	return generatorBinaryPath, generatorBuildErr
 }
 
+// PluginBinaryPath returns the path to the compiled noddy test plugin
+// (./cmd/e2e/noddy), building it on first call.
+func PluginBinaryPath() (string, error) {
+	pluginBuildOnce.Do(func() {
+		pluginBinaryPath, pluginBuildErr = buildBinary("noddy", "./cmd/e2e/noddy")
+	})
+
+	return pluginBinaryPath, pluginBuildErr
+}
+
 // buildBinary compiles target into a fresh temp directory and returns the
 // resulting executable path.
 func buildBinary(name, target string) (string, error) {
@@ -79,8 +93,10 @@ func CleanupBinary() {
 		_ = os.RemoveAll(filepath.Dir(binaryPath))
 	}
 
-	if generatorBinaryPath != "" {
-		_ = os.RemoveAll(filepath.Dir(generatorBinaryPath))
+	for _, path := range []string{generatorBinaryPath, pluginBinaryPath} {
+		if path != "" {
+			_ = os.RemoveAll(filepath.Dir(path))
+		}
 	}
 }
 
