@@ -47,6 +47,8 @@ func initPluginSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a new build of the plugin "([^"]*)" signed by the plugin key$`, aNewBuildOfThePlugin)
 	ctx.Step(`^a revocation list beside the plugin "([^"]*)" revokes the plugin key$`, aRevocationListBesideThePlugin)
 	ctx.Step(`^the noddy plugin is installed signed by the plugin key$`, theNoddyPluginIsInstalled)
+	ctx.Step(`^the noddy plugin is installed unsigned$`, theNoddyPluginIsInstalledUnsigned)
+	ctx.Step(`^the gtb binary is built with plugin verification off$`, theBinaryIsBuiltUnverified)
 	ctx.Step(`^I run the noddy plugin directly$`, iRunTheNoddyPluginDirectly)
 	ctx.Step(`^the trust file approves the secret "([^"]*)" for "([^"]*)"$`, theTrustFileApprovesTheSecret)
 	ctx.Step(`^the gtb binary is running the noddy plugin's serve command$`, theBinaryIsRunningNoddyServe)
@@ -135,6 +137,28 @@ func theNoddyPluginIsInstalled(ctx context.Context) error {
 	}
 
 	return signPlugin(path, pw.key)
+}
+
+func theNoddyPluginIsInstalledUnsigned(ctx context.Context) error {
+	built, err := support.PluginBinaryPath()
+	if err != nil {
+		return err
+	}
+
+	return copyPlugin(built, pluginPath(ctx, "noddy"))
+}
+
+// theBinaryIsBuiltUnverified selects the second e2e build, whose host has
+// plugin verification off (spec 0223 D60).
+func theBinaryIsBuiltUnverified(ctx context.Context) (context.Context, error) {
+	path, err := support.UnverifiedBinaryPath()
+	if err != nil {
+		return ctx, err
+	}
+
+	getCLIWorld(ctx).binaryPath = path
+
+	return ctx, nil
 }
 
 func copyPlugin(from, to string) error {

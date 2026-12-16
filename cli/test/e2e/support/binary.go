@@ -21,6 +21,10 @@ var (
 	pluginBinaryPath string
 	pluginBuildOnce  sync.Once
 	pluginBuildErr   error
+
+	unverifiedBinaryPath string
+	unverifiedBuildOnce  sync.Once
+	unverifiedBuildErr   error
 )
 
 // BinaryPath returns the path to the compiled e2e test binary (./cmd/e2e),
@@ -56,6 +60,16 @@ func GeneratorBinaryPath() (string, error) {
 	return generatorBinaryPath, generatorBuildErr
 }
 
+// UnverifiedBinaryPath returns the path to the e2e binary built with plugin
+// verification off (the e2e_unverified tag), building it on first call.
+func UnverifiedBinaryPath() (string, error) {
+	unverifiedBuildOnce.Do(func() {
+		unverifiedBinaryPath, unverifiedBuildErr = buildBinary("gtb-e2e-unverified", "./cmd/e2e", "-tags", "e2e_unverified")
+	})
+
+	return unverifiedBinaryPath, unverifiedBuildErr
+}
+
 // PluginBinaryPath returns the path to the compiled noddy test plugin
 // (./cmd/e2e/noddy), building it on first call.
 func PluginBinaryPath() (string, error) {
@@ -68,14 +82,15 @@ func PluginBinaryPath() (string, error) {
 
 // buildBinary compiles target into a fresh temp directory and returns the
 // resulting executable path.
-func buildBinary(name, target string) (string, error) {
+func buildBinary(name, target string, flags ...string) (string, error) {
 	tmpDir, err := os.MkdirTemp("", "gtb-e2e-*")
 	if err != nil {
 		return "", fmt.Errorf("failed to create temp dir: %w", err)
 	}
 
 	out := filepath.Join(tmpDir, name)
-	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", out, target)
+	args := append(append([]string{"build", "-o", out}, flags...), target)
+	cmd := exec.CommandContext(context.Background(), "go", args...)
 	cmd.Dir = projectRoot()
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -93,7 +108,7 @@ func CleanupBinary() {
 		_ = os.RemoveAll(filepath.Dir(binaryPath))
 	}
 
-	for _, path := range []string{generatorBinaryPath, pluginBinaryPath} {
+	for _, path := range []string{generatorBinaryPath, pluginBinaryPath, unverifiedBinaryPath} {
 		if path != "" {
 			_ = os.RemoveAll(filepath.Dir(path))
 		}
