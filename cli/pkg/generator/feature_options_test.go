@@ -195,5 +195,5 @@ func TestOptionsOf(t *testing.T) {
 func TestOptionedFeatures(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, []string{"mcp"}, OptionedFeatures(), "the keychain takes no options")
+	assert.Equal(t, []string{"mcp", "plugins"}, OptionedFeatures(), "the keychain takes no options")
 }

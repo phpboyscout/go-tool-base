@@ -4,6 +4,7 @@ import (
 	"gitlab.com/phpboyscout/go/features"
 
 	mcpfeature "gitlab.com/phpboyscout/go-tool-base/pkg/mcp/feature"
+	pluginfeature "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 	keychainfeature "gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain/feature"
@@ -19,6 +20,7 @@ import (
 var Descriptions = []scaffold.Feature{
 	mcpfeature.Feature{},
 	keychainfeature.Feature{},
+	pluginfeature.Feature{},
 }
 
 // scaffoldableKinds are the kinds a generated project may select. Everything

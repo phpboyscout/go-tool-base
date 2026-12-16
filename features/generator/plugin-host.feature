@@ -1,0 +1,60 @@
+@generator @integration @pluginhost
+Feature: A generated tool can host plugins
+  The plugin host is an opt-in link: a project hosts plugins only when its
+  author chooses the plugins feature. Choosing it writes cmd/<name>/plugins.go
+  to link pkg/pluginhost, the trust-keys package's plugin key accessor and
+  directories, and two root constants that fix verification and the key
+  source when the tool is built. Both are the feature's options, so they
+  survive regeneration and a lost manifest.
+
+  Covers https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0223-a-tool-can-ship-heavyweight-commands-as-a-plugin
+  (D9, D23, D57, D68) under https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0227-a-feature-describes-its-own-scaffold.
+
+  Scenario: A fresh project hosts no plugins
+    Given a freshly generated gtb project
+    Then the generated "cmd/feattool/plugins.go" file does not exist
+    And the generated "internal/trustkeys/plugins.go" file does not exist
+    And the project manifest does not contain "name: plugins"
+    And the generated "pkg/cmd/root/cmd.go" file does not contain "PluginHostConfig"
+
+  Scenario: Choosing plugins links the host with verification on and the embedded key
+    When I generate a gtb project with features "init,update,docs,plugins"
+    Then the project exit code is 0
+    And the project manifest contains "name: plugins"
+    And the generated "cmd/feattool/plugins.go" file contains "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
+    And the generated "internal/trustkeys/plugins.go" file contains "func PluginKeys() [][]byte"
+    And the generated "internal/trustkeys/plugins/.gitkeep" file exists
+    And the generated "internal/trustkeys/plugins/partners/.gitkeep" file exists
+    And the generated "pkg/cmd/root/cmd.go" file contains "const pluginsUnverified = false"
+    And the generated "pkg/cmd/root/cmd.go" file contains 'const pluginKeySource = "embedded"'
+    And the generated "pkg/cmd/root/cmd.go" file contains "trustkeys.PluginKeys()"
+
+  Scenario: The host's options render as constants and come back from a lost manifest
+    When I generate a gtb project with features "init,update,docs,plugins"
+    And I run gtb in the project with "set features.plugins.key-source both"
+    And I run gtb in the project with "set features.plugins.verification off"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/root/cmd.go" file contains "const pluginsUnverified = true"
+    And the generated "pkg/cmd/root/cmd.go" file contains 'const pluginKeySource = "both"'
+    When I delete the generated ".gtb/manifest.yaml" file
+    And I run gtb in the project with "regenerate manifest"
+    Then the project exit code is 0
+    And the project manifest contains "name: plugins"
+    And the project manifest contains "key-source: both"
+    When I run gtb in the project with "regenerate project"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/root/cmd.go" file contains "const pluginsUnverified = true"
+
+  Scenario: Disabling the host removes its link and keeps its options for enabling again
+    When I generate a gtb project with features "init,update,docs,plugins"
+    And I run gtb in the project with "set features.plugins.key-source both"
+    And I run gtb in the project with "disable plugins"
+    Then the project exit code is 0
+    And the generated "cmd/feattool/plugins.go" file does not exist
+    And the generated "internal/trustkeys/plugins.go" file does not exist
+    And the generated "pkg/cmd/root/cmd.go" file does not contain "PluginHostConfig"
+    And the project manifest contains "key-source: both"
+    When I run gtb in the project with "enable plugins"
+    Then the project exit code is 0
+    And the generated "cmd/feattool/plugins.go" file exists
+    And the generated "pkg/cmd/root/cmd.go" file contains 'const pluginKeySource = "both"'

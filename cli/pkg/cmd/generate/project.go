@@ -852,6 +852,7 @@ var featureGlosses = map[string]string{
 	"man":       "man page generation",
 
 	generator.KeychainFeature: "store credentials in the OS keychain (go-keyring)",
+	"plugins":                 "preview: run signed plugin executables as commands",
 }
 
 // providerGlosses explain each chat provider the wizard offers, in the same
