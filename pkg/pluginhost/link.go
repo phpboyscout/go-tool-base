@@ -90,7 +90,9 @@ func pluginCommand(host *Host, name string) *setup.Command {
 		}
 	})
 
-	cmd.ValidArgsFunction = func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	cmd.ValidArgsFunction = func(c *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		_, args = splitHostFlags(c.InheritedFlags(), args)
+
 		return host.complete(name, args, toComplete), cobra.ShellCompDirectiveNoFileComp
 	}
 
