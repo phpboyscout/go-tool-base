@@ -29,6 +29,15 @@ The design is [spec 0223](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/sp
 The host is a link: a blank import from the tool's `main` gives the tool plugins,
 and a binary without it has no `plugin` command.
 
+A generated tool gets it by choosing the `plugins` feature, which is off unless
+asked for: `gtb generate --features ...,plugins`, or
+[`gtb enable plugins`](../../reference/cli/enable-disable.md#plugins) on an
+existing project. Either writes `cmd/<tool>/plugins.go`, the trust-keys
+package's `internal/trustkeys/plugins.go` with its `plugins/` directory, and two
+constants in the root that fix verification and the key source.
+`gtb enable plugins --public-key` embeds the plugin key there, and a re-run adds
+a rotated key or a partner.
+
 ```go
 import _ "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
 ```

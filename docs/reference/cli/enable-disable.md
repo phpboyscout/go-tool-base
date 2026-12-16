@@ -9,7 +9,7 @@ authors: [Matt Cockayne <matt@phpboyscout.com>]
 # `enable` / `disable` Commands
 
 `gtb enable` and `gtb disable` toggle capabilities on a generated project, either
-named features, or the dedicated `signing` and `mcp` capabilities. Part of the
+named features, or the dedicated `signing`, `mcp` and `plugins` capabilities. Part of the
 **framework-developer** CLI. For runtime feature flags in your tool's own code,
 see [Configuring Built-in Features](../../how-to/builtin-features.md).
 
@@ -19,6 +19,7 @@ see [Configuring Built-in Features](../../how-to/builtin-features.md).
 gtb enable [feature...] [flags]
 gtb enable signing [flags]
 gtb enable mcp [command-path...] [flags]
+gtb enable plugins [flags]
 
 gtb disable [feature...] [flags]
 gtb disable signing [flags]
@@ -151,5 +152,56 @@ For a path on the list:
 - The list survives `gtb disable mcp` with no path, a regenerate and a wizard
   revisit. `gtb set` and `gtb unset` refuse `mcp.withhold`; read the list in
   `.gtb/manifest.yaml`.
+
+## `plugins`
+
+`enable plugins` makes the project a [plugin host](../../explanation/components/plugins.md)
+and embeds the keys its plugins are signed with. Plugins are a **preview**: the
+plugin transport's credentials are still under review, and the command says so
+each time it runs. `disable plugins` is the ordinary feature toggle. It removes
+the host's link and keeps its keys and options for the next `enable`.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--public-key` | — | A plugin key to embed, an armored OpenPGP public key file. Repeatable. Copied to `internal/trustkeys/plugins/<name>.asc`. |
+| `--partner` | — | A partner key to embed, named after its file. Repeatable, each with `--endorsement`. |
+| `--endorsement` | — | The plugin key's detached signature over the `--partner` key's fingerprint, in the same position. |
+| `--key-source` | `embedded` | `embedded`, `external` or `both`. `external` and `both` also check the plugin key published over WKD. |
+| `--allow-unverified` | `false` | Build a host that runs plugins without checking who signed them. `--allow-unverified=false` turns verification back on. |
+| `--no-key` | `false` | Confirm a host with no plugin key. Needs `--allow-unverified`. |
+| `--email` | — | The plugin key's email. Checked against the keys, and printed into the `sigillum` commands. |
+| `--backend` | `aws-kms` | `aws-kms` or `local`, printed into the `sigillum keys mint` command. |
+| `--key-id` | — | The key id, ARN or PEM path printed into the `sigillum keys mint` command. |
+
+What it checks, all before writing anything:
+
+- Each `--public-key` and `--partner` file holds exactly one public key. A private
+  key, or a second armoured block after the first, is refused.
+- Each partner is endorsed by a plugin key, embedded already or given in the
+  same run.
+- With `external` or `both`, every plugin key carries the same one email, which
+  is where the host looks the key up over WKD. `--email` must match it.
+- `--no-key` with verification on, or with a key, is refused.
+
+A re-run adds keys and partners and keeps the ones already embedded, so this is
+how a rotated plugin key or a new partner reaches the next release. A file
+already embedded with other content is refused. Removing a key is a deliberate
+edit of `internal/trustkeys/plugins/`.
+
+The key source and verification are the `plugins` feature's options, so `gtb set
+features.plugins.key-source` changes them too. Both are fixed when the tool is
+built.
+
+gtb mints nothing and links no signing backend. With no plugin key, the command
+warns that the host refuses every plugin and prints the commands to make one:
+
+```text
+  sigillum keys mint --backend aws-kms --key-id <key id, ARN or PEM path> \
+      --name "mytool plugins" --email <plugins@your-domain> --output plugin-key.asc
+  gtb enable plugins --public-key plugin-key.asc
+```
+
+With key source `external` or `both`, it prints the `sigillum keys wkd` command
+that publishes the keys.
 
 > Run any command with `--help` for the complete, authoritative flag set.

@@ -83,7 +83,7 @@ func TestNewCmdEnable_Metadata(t *testing.T) {
 		names = append(names, c.Name())
 	}
 
-	assert.ElementsMatch(t, []string{"signing", "mcp"}, names)
+	assert.ElementsMatch(t, []string{"signing", "mcp", "plugins"}, names)
 }
 
 func TestNewCmdEnable_TogglesFeatureOn(t *testing.T) {

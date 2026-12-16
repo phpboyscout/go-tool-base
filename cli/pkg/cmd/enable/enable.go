@@ -55,7 +55,9 @@ Capabilities with their own configuration are scoped subcommands:
             defaults (run 'gtb enable signing --help').
   mcp       With no argument, turn on the mcp feature. With one or more command
             paths, put those commands back on the MCP tool surface (run
-            'gtb enable mcp --help').`,
+            'gtb enable mcp --help').
+  plugins   Make the project a plugin host (preview) and embed its plugin keys
+            and partners (run 'gtb enable plugins --help').`,
 		Example: `  gtb enable ai                       # turn on the AI feature
   gtb enable ai config telemetry      # turn on several at once
   gtb enable                          # pick features interactively
@@ -73,6 +75,7 @@ Capabilities with their own configuration are scoped subcommands:
 	enableCmd.Register(
 		NewCmdEnableSigning(p),
 		NewCmdEnableMCP(p),
+		NewCmdEnablePlugins(p),
 	)
 
 	return enableCmd

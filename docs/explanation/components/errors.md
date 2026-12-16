@@ -253,6 +253,7 @@ generator's `gtb generate --plugin-key` and `gtb enable plugins` all use them.
 |-------|---------|-----------------|
 | `ErrPartnerNotEndorsed` | the partner key is not endorsed by the plugin key | A partner key built into the tool has no valid endorsement, so plugins it signs are refused. `doctor` reports it, and `gtb enable plugins` refuses the partner. It is for the tool's author to fix. |
 | `ErrKeyEmail` | the plugin keys do not share exactly one email | The key source is `external` or `both`, and the plugin keys' user IDs do not share one email to look them up at over WKD. Mint the keys with one shared address. |
+| `ErrNotPublicKey` | the file is not one armored OpenPGP public key | A file given as a plugin key holds a private key, more than one key, or no key. Export the public half: `sigillum keys mint` writes it. |
 
 ---
 

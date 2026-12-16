@@ -122,3 +122,51 @@ func TestEndorsed(t *testing.T) {
 		})
 	}
 }
+
+func TestPublic_AcceptsOneArmoredPublicKey(t *testing.T) {
+	t.Parallel()
+
+	fp, err := pluginkeys.Public(armored(t, newEntity(t, "plugins@example.test")))
+	require.NoError(t, err)
+	assert.Len(t, fp, 40)
+}
+
+func TestPublic_RefusesAnythingElse(t *testing.T) {
+	t.Parallel()
+
+	e := newEntity(t, "plugins@example.test")
+
+	var private bytes.Buffer
+	w, err := armor.Encode(&private, openpgp.PrivateKeyType, nil)
+	require.NoError(t, err)
+	require.NoError(t, e.SerializePrivate(w, nil))
+	require.NoError(t, w.Close())
+
+	for name, key := range map[string][]byte{
+		"a private key": private.Bytes(),
+		"two keys":      append(armored(t, e), armored(t, newEntity(t, "plugins@example.test"))...),
+		"not a key":     []byte("not armored"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := pluginkeys.Public(key)
+			assert.ErrorIs(t, err, pluginkeys.ErrNotPublicKey)
+		})
+	}
+}
+
+func TestPublic_RefusesAPrivateKeyAfterThePublicOne(t *testing.T) {
+	t.Parallel()
+
+	e := newEntity(t, "plugins@example.test")
+
+	var private bytes.Buffer
+	w, err := armor.Encode(&private, openpgp.PrivateKeyType, nil)
+	require.NoError(t, err)
+	require.NoError(t, e.SerializePrivate(w, nil))
+	require.NoError(t, w.Close())
+
+	_, err = pluginkeys.Public(append(armored(t, e), private.Bytes()...))
+	assert.ErrorIs(t, err, pluginkeys.ErrNotPublicKey)
+}

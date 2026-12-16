@@ -58,3 +58,21 @@ Feature: A generated tool can host plugins
     Then the project exit code is 0
     And the generated "cmd/feattool/plugins.go" file exists
     And the generated "pkg/cmd/root/cmd.go" file contains 'const pluginKeySource = "both"'
+
+  Scenario: Enabling the host with no key says how to make one
+    Given a freshly generated gtb project
+    When I run gtb in the project with "enable plugins --email plugins@example.test"
+    Then the project exit code is 0
+    And the generated "cmd/feattool/plugins.go" file exists
+    And the project output contains "sigillum keys mint --backend aws-kms"
+    And the project output contains "gtb enable plugins --public-key plugin-key.asc"
+
+  Scenario: A keyless host needs verification off
+    Given a freshly generated gtb project
+    When I run gtb in the project with "enable plugins --no-key"
+    Then the project exit code is not zero
+    And the generated "cmd/feattool/plugins.go" file does not exist
+    When I run gtb in the project with "enable plugins --no-key --allow-unverified"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/root/cmd.go" file contains "const pluginsUnverified = true"
+    And the project output does not contain "sigillum keys mint"
