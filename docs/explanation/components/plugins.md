@@ -13,6 +13,12 @@ revoked key is refused, and the error names the fix.
 
 The design is [spec 0223](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0223-a-tool-can-ship-heavyweight-commands-as-a-plugin).
 
+!!! warning "Plugins are a preview"
+    The plugin transport's credentials are still under review (spec 0223 D22).
+    Until that review passes, a tool that hosts plugins says so in `version`
+    and with a doctor warning, and gtb labels the feature "preview" wherever it
+    offers it.
+
 !!! note "Launching is not in this release"
     This release finds, verifies and trusts plugins. A plugin that passes every
     check is refused with "this build of the tool checks plugins but cannot
@@ -41,9 +47,10 @@ the tool is built. No config key, flag or environment variable changes them.
 
 | Field | Meaning |
 | :--- | :--- |
-| `Keys` | The armored public plugin key, or keys. A tool with none runs no plugins. |
+| `Keys` | The armored public plugin key, or keys. A tool with none refuses every plugin, says so in `version` and fails doctor, unless it was built with verification off. Its own commands are unaffected. |
 | `Partners` | Partner keys, each with an endorsement: a detached signature by the plugin key over the partner key's fingerprint. A partner without a valid endorsement is ignored, and doctor fails. |
-| `KeySource` | `embedded` (the default), `external` or `both`. With `external` or `both`, `plugin trust` also requires the plugin key published over WKD at `KeyEmail` to be the key that signed. |
+| `KeySource` | `embedded` (the default), `external` or `both`. With `external` or `both`, `plugin trust` also requires the plugin key published over WKD to be the key that signed. |
+| `KeyEmail` | The plugin key's WKD address. Leave it empty, as a generated tool does, and the host reads it from the keys: every plugin key must carry exactly one shared email in its user IDs, or `external` and `both` fail. |
 | `Unverified` | Run plugins without checking who signed them. Such a build warns on every plugin run, fails doctor and says so in `version`. |
 | `RevocationList`, `RevocationListSignature` | A plugin revocation list built into the tool. |
 | `RevocationListURL` | Where `plugin trust` fetches the current revocation list. |
@@ -127,7 +134,8 @@ An untrusted project-local `.<tool>.yaml` can set no `plugin_host.*` key, and no
 
 | Check | Fails when |
 | :--- | :--- |
-| Plugin verification | The build has verification off, no plugin key, or a partner key without a valid endorsement. |
+| Plugin host | Never: it warns while plugins are a preview. |
+| Plugin verification | The build has verification off, no plugin key, a partner key without a valid endorsement, or a key source of `external` or `both` with plugin keys that do not share one email. |
 | Plugin trust files | A trust file cannot be read. It warns when a plugin has a record in both files. |
 | Plugins | Any plugin would be refused, with each reason. |
 | Command names | A plugin was skipped because its name is taken. |

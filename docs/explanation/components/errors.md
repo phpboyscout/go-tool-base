@@ -235,12 +235,24 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 | `ErrPluginNotTrusted` | the plugin is not trusted | The plugin has never been trusted. Run `<tool> plugin trust <name>`. |
 | `ErrPluginChanged` | the plugin has changed since it was trusted | The plugin's build differs from the one trusted, which is also how an upgrade looks. Run `<tool> plugin trust <name>` again. |
 | `ErrPluginSignature` | the plugin's signature does not verify | The `.sig` beside the plugin is missing, does not match the plugin, or was made by a key the tool was not built with or that has been revoked. Get a signed build from the plugin's publisher. |
-| `ErrNoPluginKey` | this tool has no plugin key, so it runs no plugins | The tool was built with plugins enabled but no plugin key. It is a build mistake for the tool's author. |
-| `ErrPartnerNotEndorsed` | the partner key is not endorsed by the plugin key | A partner key built into the tool has no valid endorsement, so plugins it signs are refused. `doctor` reports it; it is for the tool's author to fix. |
+| `ErrNoPluginKey` | this tool has no plugin key, so it runs no plugins | The tool was built with plugins enabled but no plugin key. Its author adds one with `gtb enable plugins --public-key`. The tool's own commands still run. |
+| `ErrPartnerNotEndorsed` | the partner key is not endorsed by the plugin key | `pluginkeys.ErrPartnerNotEndorsed`, re-exported: see [`pkg/pluginhost/pluginkeys`](#pkgpluginhostpluginkeys). |
 | `ErrReservedPluginName` | that name is the plugin command's own | A plugin cannot be called `plugin` or `plugins`. Rename it. |
 | `ErrSystemTrustUnsupported` | there is no system plugin trust file on this platform | `--system` was used where there is no system trust file, which in the first release is Windows. Trust the plugin per user instead. |
 | `ErrSystemTrustRefused` | system plugin trust refused | `--system` was used without `--as`, as a user that does not exist, without root, or on a tool built with plugin verification off. The error says which. |
 | `ErrLaunchUnavailable` | this build of the tool checks plugins but cannot launch them yet | The plugin passed every check, but this release of the framework does not launch plugins yet. |
+
+---
+
+## `pkg/pluginhost/pluginkeys`
+
+The checks on the keys a plugin host is built with. The host's `doctor` and the
+generator's `gtb generate --plugin-key` and `gtb enable plugins` all use them.
+
+| Error | Message | Typical Handling |
+|-------|---------|-----------------|
+| `ErrPartnerNotEndorsed` | the partner key is not endorsed by the plugin key | A partner key built into the tool has no valid endorsement, so plugins it signs are refused. `doctor` reports it, and `gtb enable plugins` refuses the partner. It is for the tool's author to fix. |
+| `ErrKeyEmail` | the plugin keys do not share exactly one email | The key source is `external` or `both`, and the plugin keys' user IDs do not share one email to look them up at over WKD. Mint the keys with one shared address. |
 
 ---
 

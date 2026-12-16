@@ -15,11 +15,13 @@ const (
 	checkFail = "fail"
 )
 
-// Checks are doctor's plugin checks: verification off, partner keys left out,
-// the trust files, and every plugin that would be refused (spec 0223 D26, D30,
-// D53, D62, D67, D68).
+// Checks are doctor's plugin checks: the preview, verification off or no
+// plugin key, partner keys left out, a key source with no WKD address, the
+// trust files, and every plugin that would be refused (spec 0223 D26, D30,
+// D53, D56, D62, D67, D68, D69, D71).
 func (h *Host) Checks() []setup.CheckFunc {
 	return []setup.CheckFunc{
+		func(context.Context, *props.Props) setup.CheckResult { return checkPreview() },
 		func(context.Context, *props.Props) setup.CheckResult { return h.checkVerification() },
 		func(context.Context, *props.Props) setup.CheckResult { return h.checkTrustFiles() },
 		func(ctx context.Context, _ *props.Props) setup.CheckResult { return h.checkPlugins(ctx) },
@@ -38,6 +40,12 @@ func (h *Host) checkVerification() setup.CheckResult {
 		return setup.CheckResult{Name: name, Status: checkFail, Message: err.Error()}
 	}
 
+	if source := h.Tool.Plugins.KeySource; source != "" && source != props.PluginKeySourceDefault {
+		if _, err := h.KeyEmail(); err != nil {
+			return setup.CheckResult{Name: name, Status: checkFail, Message: "key source " + source + " has no WKD address: " + err.Error()}
+		}
+	}
+
 	if refused := keys.Refused(); len(refused) > 0 {
 		return setup.CheckResult{
 			Name: name, Status: checkFail,
@@ -47,6 +55,10 @@ func (h *Host) checkVerification() setup.CheckResult {
 	}
 
 	return setup.CheckResult{Name: name, Status: checkPass, Message: "plugins are checked against the keys the tool was built with"}
+}
+
+func checkPreview() setup.CheckResult {
+	return setup.CheckResult{Name: "Plugin host", Status: checkWarn, Message: PreviewNotice}
 }
 
 func (h *Host) checkTrustFiles() setup.CheckResult {

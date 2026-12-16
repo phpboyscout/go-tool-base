@@ -2,6 +2,7 @@ package version
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go/errorhandling"
+	"gitlab.com/phpboyscout/go/features"
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -98,4 +100,48 @@ func TestPrintVersionText_PluginsUnverified(t *testing.T) {
 
 	printVersionText(&out, &VersionInfo{Version: "v1.0.0", Current: true, PluginsUnverified: true})
 	assert.Contains(t, out.String(), "Plugins: verification off")
+}
+
+// pluginHostFeatures is a resolved set in which the plugin host is linked.
+func pluginHostFeatures(t *testing.T) features.Set {
+	t.Helper()
+
+	r := features.NewRegistry()
+	features.MustDeclare(r, p.FeatureDescriptor{ID: p.PluginsCmd, Kind: p.KindLink, Default: true, OptIn: true})
+
+	set, err := features.Resolve(r.Snapshot(), nil)
+	require.NoError(t, err)
+
+	return set
+}
+
+// Spec 0223 D69 and D71: a host says it is a preview, and a host with no
+// plugin key says it refuses every plugin. A tool that hosts none says neither.
+func TestNewCmdVersion_SaysWhatAPluginHostIs(t *testing.T) {
+	// Serial (no t.Parallel): uses t.Setenv via newTestProps.
+	for _, tc := range []struct {
+		name          string
+		host          bool
+		keys          [][]byte
+		preview, none bool
+	}{
+		{name: "no host"},
+		{name: "host without a key", host: true, preview: true, none: true},
+		{name: "host with a key", host: true, keys: [][]byte{[]byte("key")}, preview: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			props := newTestProps(t, failingReleaseProvider())
+			props.Version = ver.NewInfo("v1.2.3-dev", "abc123", "2026-06-20")
+			props.Tool.Plugins.Keys = tc.keys
+
+			if tc.host {
+				props.Features = pluginHostFeatures(t)
+			}
+
+			text, err := runVersionCmd(t, props, "text")
+			require.NoError(t, err)
+			assert.Equal(t, tc.preview, strings.Contains(text, "Plugins: a preview feature"), text)
+			assert.Equal(t, tc.none, strings.Contains(text, "Plugins: no plugin key"), text)
+		})
+	}
 }

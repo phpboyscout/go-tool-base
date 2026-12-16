@@ -25,6 +25,7 @@ func TestFeatureDescriptionsReachNothingButPropsAndScaffold(t *testing.T) {
 	for _, description := range []string{
 		module + "/pkg/mcp/feature",
 		module + "/pkg/setup/keychain/feature",
+		module + "/pkg/pluginhost/feature",
 	} {
 		var extra []string
 
@@ -38,9 +39,9 @@ func TestFeatureDescriptionsReachNothingButPropsAndScaffold(t *testing.T) {
 	}
 }
 
-// The generator offers mcp and keychain through their descriptions, so it must
-// not reach either feature (spec 0227 Destination). gtb's own binary links both
-// from cli/cmd/gtb, because it uses them itself.
+// The generator offers mcp, keychain and the plugin host through their descriptions, so it must
+// not reach any of them (spec 0227 Destination). gtb's own binary links mcp
+// and keychain from cli/cmd/gtb, because it uses them itself.
 func TestTheGeneratorDoesNotLinkTheFeaturesItOffers(t *testing.T) {
 	testutil.SkipIfNotIntegration(t, "deps")
 
@@ -49,7 +50,7 @@ func TestTheGeneratorDoesNotLinkTheFeaturesItOffers(t *testing.T) {
 	const module = "gitlab.com/phpboyscout/go-tool-base"
 
 	generatorDeps := deps(t, module+"/cli/pkg/generator/...")
-	for _, feature := range []string{module + "/pkg/mcp", module + "/pkg/setup/keychain"} {
+	for _, feature := range []string{module + "/pkg/mcp", module + "/pkg/setup/keychain", module + "/pkg/pluginhost"} {
 		assert.NotContainsf(t, generatorDeps, feature, "the generator links %s; it should import %s/feature", feature, feature)
 	}
 }
