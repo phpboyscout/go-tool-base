@@ -71,6 +71,10 @@ func pluginCommand(host *Host, name string) *setup.Command {
 				ctx = context.Background()
 			}
 
+			if rest, ok := helpArgs(args); ok {
+				return host.help(ctx, name, rest, cmd.OutOrStdout())
+			}
+
 			prepared, err := host.Prepare(ctx, name)
 			if err != nil {
 				return err
@@ -80,5 +84,38 @@ func pluginCommand(host *Host, name string) *setup.Command {
 		},
 	}
 
+	cmd.SetHelpFunc(func(c *cobra.Command, _ []string) {
+		if err := host.help(c.Context(), name, nil, c.OutOrStdout()); err != nil {
+			c.PrintErrln(err)
+		}
+	})
+
+	cmd.ValidArgsFunction = func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		return host.complete(name, args, toComplete), cobra.ShellCompDirectiveNoFileComp
+	}
+
 	return setup.ExcludeFromMCP(setup.Wrap(Feature, cmd))
+}
+
+// helpArgs reports whether args ask for help before any "--", and the
+// arguments before it without the help flag. Cobra finds the command they
+// name from the plugin's own flag definitions.
+func helpArgs(args []string) ([]string, bool) {
+	var (
+		rest  []string
+		asked bool
+	)
+
+	for _, arg := range args {
+		switch arg {
+		case "--":
+			return rest, asked
+		case "-h", "--help":
+			asked = true
+		default:
+			rest = append(rest, arg)
+		}
+	}
+
+	return rest, asked
 }

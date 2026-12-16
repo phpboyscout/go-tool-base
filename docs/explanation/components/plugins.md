@@ -21,11 +21,9 @@ The design is [spec 0223](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/sp
 
 !!! note "What a plugin run does not do yet"
     A trusted plugin runs on Linux and macOS. On Windows it is refused with
-    "this build of the tool checks plugins but cannot launch them yet". The
-    plugin's commands are reached by name, as `<tool> <plugin> <command>`, but
-    they have no help or completion yet, progress is logged at debug level
-    rather than drawn, and a plugin gets no config beyond the secrets it asks
-    for.
+    "this build of the tool checks plugins but cannot launch them yet".
+    Progress is logged at debug level rather than drawn, and a plugin gets no
+    config beyond the secrets it asks for.
 
 ## Linking the host
 
@@ -146,6 +144,15 @@ names the revoked key and its revoke date.
 `<tool> <plugin> <command> [args]` checks the plugin as above, starts it, runs the
 command and exits with the plugin's exit code. Each run starts its own plugin
 process, which ends with it (spec 0223 D36).
+
+**Help and completion.** `<tool> <plugin> --help`, and `--help` after any of
+its commands, print from the command tree recorded when the plugin was
+trusted, and shell completion offers the same commands and flags. Neither
+launches the plugin. A plugin never trusted has no recorded tree, so its help
+names the `plugin trust` command to run and completion offers nothing beneath
+its name. A tool built with verification off launches the plugin for its help
+when nothing is recorded (D31, D50). The tree changes only when the plugin is
+trusted again, so with verification off it can describe an older build.
 
 The tool's own global flags, such as `--config` and `--debug`, stay with the
 tool wherever they appear on the line, so a plugin flag cannot share one of
