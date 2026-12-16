@@ -118,6 +118,7 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
+	github.com/flynn/noise v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/go-git/gcfg v1.5.1-0.20230307220236-3a3c6141e376 // indirect
 	github.com/go-git/go-billy/v5 v5.9.2 // indirect
@@ -198,6 +199,7 @@ require (
 	gitlab.com/phpboyscout/go/mcp v0.2.10 // indirect
 	gitlab.com/phpboyscout/go/observability v0.6.4 // indirect
 	gitlab.com/phpboyscout/go/output v0.3.1 // indirect
+	gitlab.com/phpboyscout/go/plugin v0.1.0 // indirect
 	gitlab.com/phpboyscout/go/regexutil v0.2.4 // indirect
 	gitlab.com/phpboyscout/go/tls v0.2.4 // indirect
 	gitlab.com/phpboyscout/go/yamldoc v0.10.1 // indirect

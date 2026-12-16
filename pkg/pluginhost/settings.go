@@ -1,0 +1,96 @@
+package pluginhost
+
+import (
+	"os"
+	"strings"
+
+	"gitlab.com/phpboyscout/go/config"
+	"gitlab.com/phpboyscout/go/plugin/pluginv1"
+	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
+)
+
+// The plugin_host settings this file reads. Every plugin_host key is refused
+// from a project file (spec 0223 D66), so only the user's own config sets one.
+const (
+	settingProxy  = "plugin_host.proxy"
+	settingCAFile = "plugin_host.ca_file"
+)
+
+func (h *Host) getenv(key string) string {
+	if h.Getenv == nil {
+		return os.Getenv(key)
+	}
+
+	return h.Getenv(key)
+}
+
+// view is one snapshot of the tool's config, or nil for none.
+func (h *Host) view() config.Reader {
+	if h.Config == nil {
+		return nil
+	}
+
+	return h.Config()
+}
+
+func settingString(view config.Reader, key string) string {
+	if view == nil {
+		return ""
+	}
+
+	return view.GetString(key)
+}
+
+// envEither reads a variable under its upper- or lower-case name, as Go's
+// proxy lookup does.
+func (h *Host) envEither(key string) string {
+	if v := h.getenv(key); v != "" {
+		return v
+	}
+
+	return h.getenv(strings.ToLower(key))
+}
+
+// launchRequest is the host's first call after the handshake (spec 0223 D66):
+// its version and signer, and the proxy and certificate settings the plugin's
+// environment leaves out (D64). plugin_host.proxy and plugin_host.ca_file
+// take precedence over the host's environment.
+func (h *Host) launchRequest() *pluginv1.LaunchRequest {
+	view := h.view()
+
+	req := &pluginv1.LaunchRequest{
+		HostVersion: h.Version,
+		HostSigner:  h.releaseSigner(),
+		HttpsProxy:  h.envEither("HTTPS_PROXY"),
+		HttpProxy:   h.envEither("HTTP_PROXY"),
+		NoProxy:     h.envEither("NO_PROXY"),
+		SslCertFile: h.getenv("SSL_CERT_FILE"),
+		SslCertDir:  h.getenv("SSL_CERT_DIR"),
+	}
+
+	if proxy := settingString(view, settingProxy); proxy != "" {
+		req.HttpsProxy, req.HttpProxy = proxy, proxy
+	}
+
+	if ca := settingString(view, settingCAFile); ca != "" {
+		req.SslCertFile = ca
+	}
+
+	return req
+}
+
+// releaseSigner is the fingerprints of the release keys the host was built
+// with, comma-separated: a binary cannot tell which of them signed it.
+func (h *Host) releaseSigner() string {
+	keys := h.Tool.Signing.EmbeddedKeys
+	if len(keys) == 0 {
+		return ""
+	}
+
+	set, err := verify.LoadTrustSet(keys...)
+	if err != nil {
+		return ""
+	}
+
+	return strings.Join(set.Fingerprints(), ",")
+}

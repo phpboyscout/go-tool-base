@@ -241,6 +241,8 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 | `ErrSystemTrustUnsupported` | there is no system plugin trust file on this platform | `--system` was used where there is no system trust file, which in the first release is Windows. Trust the plugin per user instead. |
 | `ErrSystemTrustRefused` | system plugin trust refused | `--system` was used without `--as`, as a user that does not exist, without root, or on a tool built with plugin verification off. The error says which. |
 | `ErrLaunchUnavailable` | this build of the tool checks plugins but cannot launch them yet | The plugin passed every check, but this release of the framework does not launch plugins yet. |
+| `ErrPluginStart` | the plugin did not start | The plugin could not be started or reached on any transport the host tried, or on the one its trust record pins. The error names each transport and what the plugin wrote to stderr. |
+| `ErrProtocolMajor` | the plugin speaks another version of the plugin protocol | The plugin was built against a different major version of the plugin protocol. Get a build of the plugin made for this version of the tool. |
 
 ---
 

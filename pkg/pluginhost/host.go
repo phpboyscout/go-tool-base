@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/httpclient"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
@@ -55,6 +56,16 @@ type Host struct {
 	// Euid is the effective user ID, which --system requires to be root.
 	// Nil means the process's own.
 	Euid func() int
+	// Version is the host's own version, declared to each plugin (D66).
+	Version string
+	// Config pins a view of the tool's config, for plugin_host.* settings.
+	// Nil, or a nil result, means every setting's default.
+	Config func() config.Reader
+	// Getenv reads the host's environment. Nil means os.Getenv.
+	Getenv func(string) string
+	// RunRoot holds each launch's private directory. Empty means the system's
+	// temporary directory.
+	RunRoot string
 }
 
 // NewHost is the plugin host for p's tool.
@@ -68,6 +79,9 @@ func NewHost(p *props.Props) *Host {
 		UserDir:    setup.ConfigDir(p.Tool),
 		SystemDir:  systemDir(p.Tool.Name),
 		Euid:       os.Geteuid,
+		Version:    p.Version.Version,
+		Config:     func() config.Reader { return props.ViewOrNil(p) },
+		Getenv:     os.Getenv,
 	}
 }
 
