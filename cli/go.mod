@@ -28,7 +28,6 @@ require (
 	gitlab.com/phpboyscout/go/chat-openai v0.22.6
 	gitlab.com/phpboyscout/go/chat-openai-azure v0.3.9
 	gitlab.com/phpboyscout/go/config v0.22.1
-	gitlab.com/phpboyscout/go/config-toml v0.3.15
 	gitlab.com/phpboyscout/go/controls v0.9.3
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
 	gitlab.com/phpboyscout/go/errors v0.4.1
@@ -153,7 +152,6 @@ require (
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
 	github.com/leodido/go-conventionalcommits v0.13.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
-	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/microcosm-cc/bluemonday v1.0.27 // indirect
 	github.com/mitchellh/hashstructure/v2 v2.0.2 // indirect
@@ -193,12 +191,7 @@ require (
 	gitlab.com/phpboyscout/go/changelog v0.6.5 // indirect
 	gitlab.com/phpboyscout/go/clientlifecycle v0.3.0 // indirect
 	gitlab.com/phpboyscout/go/config-afero v0.1.19 // indirect
-	gitlab.com/phpboyscout/go/config-dotenv v0.2.18 // indirect
-	gitlab.com/phpboyscout/go/config-hcl v0.2.16 // indirect
-	gitlab.com/phpboyscout/go/config-ini v0.2.18 // indirect
-	gitlab.com/phpboyscout/go/config-json v0.2.18 // indirect
-	gitlab.com/phpboyscout/go/config-properties v0.2.18 // indirect
-	gitlab.com/phpboyscout/go/config-xml v0.2.15 // indirect
+	gitlab.com/phpboyscout/go/config-toml v0.3.15 // indirect
 	gitlab.com/phpboyscout/go/credentials v0.4.1 // indirect
 	gitlab.com/phpboyscout/go/grpcclient v0.2.7 // indirect
 	gitlab.com/phpboyscout/go/httpclient v0.2.9 // indirect
@@ -243,3 +236,8 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 )
+
+// The CLI builds against the framework in this checkout, as go.work does,
+// so a standalone tidy (Renovate's) resolves framework code no release
+// carries yet. go install of the CLI is therefore refused (spec 0194 D2, #290).
+replace gitlab.com/phpboyscout/go-tool-base => ../

@@ -15,6 +15,7 @@ charm.land/log/v2 v2.0.1/go.mod h1:VXZNB8zoPPEIcvd7bRi2fpQpGCWweCSfWOwczA9dibs=
 cloud.google.com/go v0.123.0 h1:2NAUJwPR47q+E35uaJeYoNhuNEM9kM8SjgRgdeOJUSE=
 cloud.google.com/go v0.123.0/go.mod h1:xBoMV08QcqUGuPW65Qfm1o9Y4zKZBpGS+7bImXLTAZU=
 cloud.google.com/go/auth v0.24.6 h1:9nC7OIZf6MY1aiUOjXKhuxBu/rW+OAY7wjWmIN6oH6E=
+cloud.google.com/go/auth v0.24.6/go.mod h1:5nHWkJ19xFi9FzTDV7F2nyB/H7jyCA340aZXAczXfIk=
 cloud.google.com/go/auth/oauth2adapt v0.3.1 h1:BKLDdbWS7pafd820dsyFDF6fPEzIGqr7ny6hbTzCCgE=
 cloud.google.com/go/auth/oauth2adapt v0.3.1/go.mod h1:B1nM4FJDxoDqAt3PXFG4IflUoQ5kvWAOOM3R+5wAszg=
 cloud.google.com/go/compute/metadata v0.10.0 h1:pyKMUQSwchgkIBBJGdILqQbs/BNJXqwSA7Ej6LAvvtY=
@@ -450,8 +451,6 @@ github.com/zclconf/go-cty v1.20.0 h1:V2Mh9pu2xWPATCY7US3LnGBNSq/AAZDsqQZmmOAV7DI
 github.com/zclconf/go-cty v1.20.0/go.mod h1:12W89jGn3JCOIQi7infWr9m80rOkb5RNYJqXMZcN4c8=
 gitlab.com/gitlab-org/api/client-go/v3 v3.63.0 h1:XlAQ+w1/JCeMT8Qs6/DChh+YYCaAi+oGCsTUi7sZQD0=
 gitlab.com/gitlab-org/api/client-go/v3 v3.63.0/go.mod h1:JRH0Gln7L+cJ1yXdSTRKBKgdFUskvCog3Q5EpJBvh78=
-gitlab.com/phpboyscout/go-tool-base v0.58.0 h1:/ZGv7cmBin6+Y80odyXVm/QLTj8Ht7Ob4Okxpw7NEtk=
-gitlab.com/phpboyscout/go-tool-base v0.58.0/go.mod h1:WfQWDhQOe35ChTLD+AF9VfN3EbL1QiZZlVicrkbhosY=
 gitlab.com/phpboyscout/go/aferobilly v0.2.5 h1:gZ4BEEXu+SM4q3JDNlwS9xIP28PmQ3ID8/FYRkzIgWw=
 gitlab.com/phpboyscout/go/aferobilly v0.2.5/go.mod h1:mKj3DibCxWTJfcB8k6lrKwTQ5/8A1KKq+vbV39qc8wA=
 gitlab.com/phpboyscout/go/authn v0.3.2 h1:mC97wLj5ZDGBs/Z9RmrqCAYA5GGNNm3siSAczprvyPo=
@@ -485,6 +484,7 @@ gitlab.com/phpboyscout/go/config-afero v0.1.19/go.mod h1:ealVCBMrj9H5/5N4rIoiKG1
 gitlab.com/phpboyscout/go/config-dotenv v0.2.18 h1:5bVGDiY/MlZbGM2L4Mh+QdtX6iI/hgP2NY4mLCDlNNY=
 gitlab.com/phpboyscout/go/config-dotenv v0.2.18/go.mod h1:3ENJyZOIJcB5PQFs7tRZKfYXSZ/yz9mKCz4JUWi76+Y=
 gitlab.com/phpboyscout/go/config-filekv v0.2.18 h1:TvM29VSLKvSwn5754tR1PrxwVoqz+OTtSaLWLwMzvNU=
+gitlab.com/phpboyscout/go/config-filekv v0.2.18/go.mod h1:kUJTQ6MMWFszRt85VSw4bcMJE+nyUyM7UIM1jWXvlao=
 gitlab.com/phpboyscout/go/config-hcl v0.2.16 h1:rC0YFKdQTuoJg3Nf50tGitxr+j0UQ3Q1VoOocMNF1ZU=
 gitlab.com/phpboyscout/go/config-hcl v0.2.16/go.mod h1:s44LRW+LJTMB7qvXiIEH5WeTphVnspX/LZ/NKhvy7GY=
 gitlab.com/phpboyscout/go/config-ini v0.2.18 h1:S/58zWYDeiU8a0Tb7TVwR0qgXVPAXP45inMspVO0l2E=

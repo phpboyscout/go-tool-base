@@ -55,10 +55,9 @@ cd go-tool-base && just install
 ```
 
 This builds the CLI through the repository's Go workspace, so it gets the
-framework at the same commit. **Do not use `go install .../cli/cmd/gtb@latest`**:
-it ignores the workspace and builds the CLI against the framework release
-named in `cli/go.mod`, which is not kept in step with the CLI between
-releases. Every supported install path (the scripts, Homebrew, self-update
+framework at the same commit. **`go install .../cli/cmd/gtb@<version>` does
+not work**: `cli/go.mod` replaces the framework with the checkout beside it,
+and `go install` refuses a module that carries a `replace`. Every supported install path (the scripts, Homebrew, self-update
 and this one) ships the two from one commit. Ensure `$GOPATH/bin` is on your
 `$PATH`.
 
@@ -205,11 +204,12 @@ That is expected: the tool will not guess at configuration it does not have. See
 
 ## Common problems
 
-**`go install` of gtb fails, with `does not contain package` or an
-`unknown field` or `undefined:` compile error.** `go install` is not a
-supported way to install gtb. The CLI is a nested module, and a module-mode
-install builds it against the framework release named in `cli/go.mod`, which
-lags the CLI. Use the install script, Homebrew, or a checkout built with
+**`go install` of gtb fails, with `contains one or more replace directives`,
+`does not contain package`, or an `unknown field` or `undefined:` compile
+error.** `go install` is not a way to install gtb. The CLI is a nested module
+that builds against the framework at the same commit: from the release after
+v0.59.0 its `go.mod` says so with a `replace`, which `go install` refuses, and
+an older release builds against a framework version that lags it. Use the install script, Homebrew, or a checkout built with
 `just install` ([Install the gtb CLI](#install-the-gtb-cli)), then
 `gtb update --version <version>` for a specific release.
 
