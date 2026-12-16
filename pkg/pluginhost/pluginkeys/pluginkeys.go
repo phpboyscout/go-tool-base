@@ -6,6 +6,7 @@ package pluginkeys
 
 import (
 	"bytes"
+	"encoding/hex"
 	"maps"
 	"slices"
 	"strings"
@@ -27,7 +28,36 @@ var (
 	// have no one WKD address to be checked at.
 	ErrKeyEmail = errors.NewSentinel("gtb.pluginkeys.key_email",
 		"the plugin keys do not share exactly one email")
+	// ErrNotPublicKey is a key file that is not one armored public key. A
+	// private key in it would ship in every copy of the tool.
+	ErrNotPublicKey = errors.NewSentinel("gtb.pluginkeys.not_public_key",
+		"the file is not one armored OpenPGP public key")
 )
+
+// Public is the fingerprint of the one public key the file holds. The armour
+// reader stops at the first block, so a second block, which may be a private
+// key, is refused before it is read.
+func Public(armored []byte) (string, error) {
+	if blocks := bytes.Count(armored, []byte("-----BEGIN PGP")); blocks > 1 {
+		return "", errors.Wrapf(ErrNotPublicKey, "it holds %d armoured blocks", blocks)
+	}
+
+	entities, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(armored))
+	if err != nil {
+		return "", errors.Wrapf(ErrNotPublicKey, "%v", err)
+	}
+
+	if len(entities) != 1 {
+		return "", errors.Wrapf(ErrNotPublicKey, "it holds %d keys", len(entities))
+	}
+
+	if entities[0].PrivateKey != nil {
+		return "", errors.WithHint(errors.Wrap(ErrNotPublicKey, "it holds a private key"),
+			"Export the public half: sigillum keys mint writes it.")
+	}
+
+	return strings.ToUpper(hex.EncodeToString(entities[0].PrimaryKey.Fingerprint)), nil
+}
 
 // Endorsed is the partner key's fingerprint, if a key in pluginKeys signed it.
 // The endorsement is a detached signature over the partner key's primary
