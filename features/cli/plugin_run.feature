@@ -3,8 +3,9 @@ Feature: Running a plugin
   A trusted plugin's commands run under the tool's own name. The tool passes
   the arguments through, relays the plugin's output, exits with the plugin's
   exit code, and answers a secret the plugin asks for from the tool's config
-  only once the plugin's trust record approves it (spec 0223). The plugin is cli/cmd/e2e/noddy, signed with each
-  scenario's test plugin key.
+  only once the plugin's trust record approves it. Trusting the plugin
+  approves what it lists (spec 0223 D35). The plugin is cli/cmd/e2e/noddy,
+  signed with each scenario's test plugin key.
 
   Background:
     Given the gtb binary is built
@@ -12,6 +13,11 @@ Feature: Running a plugin
     And the tool is built with a test plugin key
     And the noddy plugin is installed signed by the plugin key
     And I run gtb with "plugin trust noddy"
+
+  Scenario: Trusting a plugin shows the secrets it may ask for
+    When I run gtb with "plugin trust noddy"
+    Then the exit code is 0
+    And stdout contains "may ask for secret plugins.noddy.token"
 
   Scenario: A trusted plugin's command runs, with its output relayed
     When I run gtb with "noddy echo --shout hello world"
@@ -30,8 +36,7 @@ Feature: Running a plugin
     And stderr contains "echo, secret, fail, serve"
 
   Scenario: The tool answers an approved secret from its config
-    Given the trust file approves the secret "plugins.noddy.token" for "noddy"
-    And a config file exists with:
+    Given a config file exists with:
       """
       plugins:
         noddy:
@@ -44,7 +49,8 @@ Feature: Running a plugin
     And stdout contains "token=s3cret"
 
   Scenario: A secret the trust record does not approve is refused, even when it is set
-    Given a config file exists with:
+    Given the trust record for "noddy" approves no secrets
+    And a config file exists with:
       """
       plugins:
         noddy:
@@ -58,7 +64,6 @@ Feature: Running a plugin
     And stderr contains "is not approved for noddy"
 
   Scenario: An approved secret the config does not hold fails the run, naming its key
-    Given the trust file approves the secret "plugins.noddy.token" for "noddy"
     When I run gtb with "noddy secret"
     Then the exit code is not 0
     And stderr contains "plugins.noddy.token"

@@ -100,9 +100,11 @@ mytool plugin trust --list                       list trusted plugins
 mytool plugin trust heavy --forget               stop trusting it
 ```
 
-`plugin trust` checks the plugin's signature, then records its digest and the
-fingerprint of the key that signed it in `plugins.yaml` in the tool's config
-directory. With `--system` the record goes in `/etc/<tool>/plugins.yaml` instead.
+`plugin trust` checks the plugin's signature, then launches it once to ask what
+it offers. It records the digest, the fingerprint of the key that signed it, the
+plugin's commands, and the config keys and secrets it asks for, in
+`plugins.yaml` in the tool's config directory, and prints what it approved
+(D35, D45). With `--system` the record goes in `/etc/<tool>/plugins.yaml` instead.
 `--system` needs root and `--as`, the user who will run the plugin, and is
 refused on Windows and on a build with verification off. The system file is
 readable by everyone (mode 0644), since every user's plugins depend on it, and
@@ -185,10 +187,10 @@ rungs gtb uses for forge credentials: `<key>.env` names a variable,
 the secret itself (D63).
 
 The plugin's trust record must also approve the key, in its
-`approved_secrets` list in `plugins.yaml`. A plugin never trusted has no
-record, so it gets no secret even on a tool built with verification off
-(D35, D42). For now that list is edited by hand: `plugin trust` will show
-and record what a plugin asks for once it reads the plugin's commands.
+`approved_secrets` list in `plugins.yaml`. `plugin trust` approves what the
+plugin lists when it is trusted, so a new build that asks for more gets it only
+once it is trusted again. A plugin never trusted has no record, so it gets no
+secret even on a tool built with verification off (D35, D42).
 
 ```yaml
 plugins:

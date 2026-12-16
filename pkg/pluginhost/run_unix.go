@@ -44,17 +44,9 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 		h.Logger.Debug("plugin stderr", slog.String("plugin", p.Plugin.Name), slog.String("stderr", r.stderr.String()))
 	}()
 
-	describeCtx, stopDescribe := context.WithTimeout(ctx, h.settingDuration(settingDescribeTimeout))
-	desc, err := r.Describe(describeCtx, &pluginv1.DescribeRequest{})
-
-	stopDescribe()
-
+	desc, err := h.describeRunning(ctx, r, p.Plugin.Name)
 	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-
-		return h.ended(r, p.Plugin.Name, errors.Wrap(err, "describing the plugin"))
+		return err
 	}
 
 	start, err := startFor(desc.GetRoot(), args)
@@ -83,6 +75,36 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 	}
 
 	return relay.loop(ctx)
+}
+
+// describe launches the plugin and asks what it offers.
+func (h *Host) describe(ctx context.Context, p Prepared) (*pluginv1.DescribeResponse, error) {
+	r, err := h.launch(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { _ = r.Close(h.settingDuration(settingGracePeriod)) }()
+
+	return h.describeRunning(ctx, r, p.Plugin.Name)
+}
+
+// describeRunning asks a launched plugin what it offers, within the describe
+// timeout (spec 0223 D17).
+func (h *Host) describeRunning(ctx context.Context, r *running, name string) (*pluginv1.DescribeResponse, error) {
+	describeCtx, stop := context.WithTimeout(ctx, h.settingDuration(settingDescribeTimeout))
+	defer stop()
+
+	desc, err := r.Describe(describeCtx, &pluginv1.DescribeRequest{})
+	if err == nil {
+		return desc, nil
+	}
+
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+
+	return nil, h.ended(r, name, errors.Wrap(err, "describing the plugin"))
 }
 
 // runStream is the host's end of a Run call.

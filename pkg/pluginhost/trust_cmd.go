@@ -113,6 +113,14 @@ func runTrust(cmd *cobra.Command, host *Host, flags trustFlags, args []string) e
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  signed by %s\n", record.Signer)
 	}
 
+	for _, key := range record.ApprovedKeys {
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  may read config %s\n", key)
+	}
+
+	for _, key := range record.ApprovedSecrets {
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  may ask for secret %s\n", key)
+	}
+
 	return nil
 }
 

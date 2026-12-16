@@ -17,6 +17,7 @@ import (
 	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/httpclient"
+	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
 
@@ -76,6 +77,9 @@ type Host struct {
 	signals <-chan os.Signal
 	// downloadedMark replaces the platform's downloaded-file check in tests.
 	downloadedMark func(path string) (bool, error)
+	// describer replaces launching the plugin to describe it, in tests whose
+	// plugin is bytes that cannot run.
+	describer func(context.Context, Prepared) (*pluginv1.DescribeResponse, error)
 }
 
 // NewHost is the plugin host for p's tool.
@@ -410,8 +414,9 @@ type TrustOptions struct {
 	Scope Scope
 }
 
-// Trust verifies the plugin called name and records its digest and signer in
-// the trust file of opts.Scope (spec 0223 D29, D56). Unlike a launch, it may
+// Trust verifies the plugin called name, launches it to describe itself, and
+// records its digest, signer, command tree and what it asks for in the trust
+// file of opts.Scope (spec 0223 D29, D35, D45, D56). Unlike a launch, it may
 // use the network: it fetches the keys site's revocation list, and for a key
 // source of "external" or "both" it requires the plugin key's WKD copy to
 // hold the key that signed. Trusting a plugin again keeps the transport its
@@ -429,7 +434,11 @@ func (h *Host) Trust(ctx context.Context, name string, opts TrustOptions) (Recor
 
 	record := Record{Digest: Digest(binary)}
 
-	if !h.Tool.Plugins.Unverified {
+	if h.Tool.Plugins.Unverified {
+		if err := h.refuseDownloaded(plugin); err != nil {
+			return Record{}, err
+		}
+	} else {
 		signer, err := h.verify(ctx, plugin, binary, h.fetchRevocationList(ctx)...)
 		if err != nil {
 			return Record{}, err
@@ -444,6 +453,13 @@ func (h *Host) Trust(ctx context.Context, name string, opts TrustOptions) (Recor
 
 	file, err := h.readTrustFile(opts.Scope)
 	if err != nil {
+		return Record{}, err
+	}
+
+	record.Transport = file.Plugins[name].Transport
+
+	prepared := Prepared{Plugin: plugin, Binary: binary, Digest: record.Digest, Selection: Selection{Record: record, Scope: opts.Scope, Matched: true}}
+	if err := h.describeInto(ctx, &record, prepared); err != nil {
 		return Record{}, err
 	}
 

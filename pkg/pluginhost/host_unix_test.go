@@ -77,6 +77,8 @@ func newHostFixture(t *testing.T) *hostFixture {
 
 	f.build(t, "plugin v1", &pluginKey)
 
+	pluginhost.SkipDescribe(f.host)
+
 	return f
 }
 

@@ -50,7 +50,7 @@ func initPluginSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the noddy plugin is installed unsigned$`, theNoddyPluginIsInstalledUnsigned)
 	ctx.Step(`^the gtb binary is built with plugin verification off$`, theBinaryIsBuiltUnverified)
 	ctx.Step(`^I run the noddy plugin directly$`, iRunTheNoddyPluginDirectly)
-	ctx.Step(`^the trust file approves the secret "([^"]*)" for "([^"]*)"$`, theTrustFileApprovesTheSecret)
+	ctx.Step(`^the trust record for "([^"]*)" approves no secrets$`, theTrustRecordApprovesNoSecrets)
 	ctx.Step(`^the gtb binary is running the noddy plugin's serve command$`, theBinaryIsRunningNoddyServe)
 }
 
@@ -106,7 +106,7 @@ func aPluginSignedBy(ctx context.Context, name, signer string) error {
 		key = pw.stranger
 	}
 
-	return writeSignedPlugin(pluginPath(ctx, name), []byte("#!/bin/sh\necho build 1\n"), key)
+	return installBuild(pluginPath(ctx, name), "build 1", key)
 }
 
 func aNewBuildOfThePlugin(ctx context.Context, name string) error {
@@ -115,7 +115,38 @@ func aNewBuildOfThePlugin(ctx context.Context, name string) error {
 		return err
 	}
 
-	return writeSignedPlugin(pluginPath(ctx, name), []byte("#!/bin/sh\necho build 2\n"), pw.key)
+	return installBuild(pluginPath(ctx, name), "build 2", pw.key)
+}
+
+// installBuild installs the test plugin at path, with marker appended so each
+// build has its own digest, and signs it. Trusting a plugin launches it to
+// record its commands (spec 0223 D45), so a build must be one that runs.
+func installBuild(path, marker string, key *openpgp.Entity) error {
+	built, err := support.PluginBinaryPath()
+	if err != nil {
+		return err
+	}
+
+	if err := copyPlugin(built, path); err != nil {
+		return err
+	}
+
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+
+	if _, err := f.WriteString(marker); err != nil {
+		_ = f.Close()
+
+		return err
+	}
+
+	if err := f.Close(); err != nil {
+		return err
+	}
+
+	return signPlugin(path, key)
 }
 
 // theNoddyPluginIsInstalled puts the real test plugin (cli/cmd/e2e/noddy) in
@@ -184,18 +215,6 @@ func copyPlugin(from, to string) error {
 	}
 
 	return dst.Close()
-}
-
-func writeSignedPlugin(path string, content []byte, key *openpgp.Entity) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-
-	if err := os.WriteFile(path, content, 0o700); err != nil {
-		return err
-	}
-
-	return signPlugin(path, key)
 }
 
 // signPlugin writes the detached signature beside the plugin at path.
@@ -300,7 +319,7 @@ func theBinaryIsRunningNoddyServe(ctx context.Context) (context.Context, error) 
 
 // theTrustFileApprovesTheSecret adds key to the plugin's approved_secrets in
 // the user's trust file, as a person editing it would (spec 0223 D35).
-func theTrustFileApprovesTheSecret(ctx context.Context, key, name string) error {
+func theTrustRecordApprovesNoSecrets(ctx context.Context, name string) error {
 	path := filepath.Join(getCLIWorld(ctx).configDir, ".gtb", "plugins.yaml")
 
 	data, err := os.ReadFile(path)
@@ -318,7 +337,7 @@ func theTrustFileApprovesTheSecret(ctx context.Context, key, name string) error 
 		return fmt.Errorf("%s has no trust record: trust it first", name)
 	}
 
-	record.ApprovedSecrets = append(record.ApprovedSecrets, key)
+	record.ApprovedSecrets = nil
 	file.Plugins[name] = record
 
 	out, err := yaml.Marshal(&file)
