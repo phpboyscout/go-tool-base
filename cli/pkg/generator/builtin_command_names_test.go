@@ -21,6 +21,7 @@ import (
 	// The root under test links every feature the generator offers, which the
 	// generator itself does not (spec 0227 D3).
 	_ "gitlab.com/phpboyscout/go-tool-base/pkg/mcp"
+	_ "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
 	_ "gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain"
 )
 
@@ -426,6 +427,9 @@ func TestBuiltinCommandNames_MatchTheRoot(t *testing.T) {
 	got := map[string]bool{}
 	for _, c := range root.NewCmdRoot(p).Commands() {
 		got[c.Name()] = true
+		for _, alias := range c.Aliases {
+			got[alias] = true
+		}
 	}
 
 	want := map[string]bool{"version": true}

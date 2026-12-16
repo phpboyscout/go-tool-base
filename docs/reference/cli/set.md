@@ -80,6 +80,14 @@ it is enabled.
 | Feature | Option | Choices | Default |
 |---|---|---|---|
 | `mcp` | `mode` | `compact`, `direct` | `compact` |
+| `plugins` | `key-source` | `embedded`, `external`, `both` | `embedded` |
+| `plugins` | `verification` | `on`, `off` | `on` |
+
+The plugin host's options are fixed when the tool is built: each renders as a
+constant in the root, which `-ldflags -X` cannot change. `verification off`
+builds a host that runs any plugin and says so in `version`, `doctor` and on
+every plugin run. `external` and `both` need the plugin keys to share one email,
+which is where the host looks the key up over WKD.
 
 ## Refused paths
 
