@@ -219,7 +219,7 @@ func TestPluginCommands(t *testing.T) {
 
 	f.trust(t)
 	err = cmds[0].RunE(cmds[0].Command, nil)
-	require.ErrorIs(t, err, pluginhost.ErrLaunchUnavailable)
+	require.ErrorIs(t, err, pluginhost.ErrPluginStart, "the fixture's plugin is not a program")
 }
 
 func TestPluginCommands_AnUnreadableDirectoryListsNothing(t *testing.T) {

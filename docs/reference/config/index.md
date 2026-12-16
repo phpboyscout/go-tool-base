@@ -394,6 +394,24 @@ declared in a lower layer.
 See the [Telemetry reference](../cli/telemetry.md) and the
 [component docs](../../explanation/components/telemetry/index.md).
 
+## Plugin host keys
+
+Read by a tool that hosts plugins. A project-local file can set none of them.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `plugin_host.grace_period` | duration | `10s` | How long a cancelled plugin has to stop before it is killed. |
+| `plugin_host.proxy` | string | unset | The proxy given to every plugin, in place of the host's `HTTPS_PROXY` and `HTTP_PROXY`. |
+| `plugin_host.ca_file` | string | unset | The CA bundle given to every plugin, in place of the host's `SSL_CERT_FILE`. |
+| `plugins.<name>.<secret>.env` | string | unset | The name of the variable holding a secret the plugin asks for. |
+| `plugins.<name>.<secret>.keychain` | string | unset | The `service/account` keychain entry holding it. |
+| `plugins.<name>.<secret>.value` | string | unset | The secret itself, in plaintext. |
+
+No default declares these keys, so by the underscore rule above
+`MYTOOL_PLUGIN_HOST_GRACE_PERIOD` maps to `plugin.host.grace.period` and does
+nothing. Set them in a config file. See the
+[plugins component docs](../../explanation/components/plugins.md#running-a-plugin).
+
 ## Server keys
 
 Read by tools that use `pkg/http`, `pkg/grpc` or `go/controls`. A plain CLI has

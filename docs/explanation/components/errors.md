@@ -243,6 +243,9 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 | `ErrLaunchUnavailable` | this build of the tool checks plugins but cannot launch them yet | The plugin passed every check, but this release of the framework does not launch plugins yet. |
 | `ErrPluginStart` | the plugin did not start | The plugin could not be started or reached on any transport the host tried, or on the one its trust record pins. The error names each transport and what the plugin wrote to stderr. |
 | `ErrProtocolMajor` | the plugin speaks another version of the plugin protocol | The plugin was built against a different major version of the plugin protocol. Get a build of the plugin made for this version of the tool. |
+| `ErrPluginUsage` | the plugin command was not used correctly | The words after the plugin's name name no runnable command, or pass a flag that command does not declare. Exit code 2. |
+| `ErrPluginEnded` | the plugin ended without reporting how its run went | The plugin crashed or exited mid-run. The error carries its stderr. Exit code 70. |
+| `ErrSecretRefused` | the plugin may not have this secret | The plugin asked for a secret it did not list, or one outside its own `plugins.<name>.` subtree. The plugin is told so and gets no value. |
 
 ---
 

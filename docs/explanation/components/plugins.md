@@ -1,6 +1,6 @@
 ---
 title: Plugins
-description: How a gtb tool finds, verifies and trusts plugin executables, and revokes the keys that sign them.
+description: How a gtb tool finds, verifies, trusts and runs plugin executables, and revokes the keys that sign them.
 ---
 
 # Plugins
@@ -19,10 +19,13 @@ The design is [spec 0223](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/sp
     and with a doctor warning, and gtb labels the feature "preview" wherever it
     offers it.
 
-!!! note "Launching is not in this release"
-    This release finds, verifies and trusts plugins. A plugin that passes every
-    check is refused with "this build of the tool checks plugins but cannot
-    launch them yet". Launching arrives in a later release.
+!!! note "What a plugin run does not do yet"
+    A trusted plugin runs on Linux and macOS. On Windows it is refused with
+    "this build of the tool checks plugins but cannot launch them yet". The
+    plugin's commands are reached by name, as `<tool> <plugin> <command>`, but
+    they have no help or completion yet, progress is logged at debug level
+    rather than drawn, and a plugin gets no config beyond the secrets it asks
+    for.
 
 ## Linking the host
 
@@ -135,6 +138,70 @@ directory and applies to every run after, offline. An older, expired or badly
 signed list is logged and ignored. Revoking the only plugin key is allowed: every
 plugin is then refused until a new build of the tool ships a new key. A refusal
 names the revoked key and its revoke date.
+
+## Running a plugin
+
+`<tool> <plugin> <command> [args]` checks the plugin as above, starts it, runs the
+command and exits with the plugin's exit code. Each run starts its own plugin
+process, which ends with it (spec 0223 D36).
+
+**What the plugin starts from.** The host runs a private copy of the bytes it
+verified, so a file swapped after the check is never run: a sealed memory file
+on Linux, and a file in a directory only the host's user can open elsewhere
+(D48). The plugin gets an environment the host builds, never its own: `PATH`,
+`LANG`, `TZ`, and `HOME` and `TMPDIR` set to that private directory, so a cloud
+SDK in the plugin finds none of the user's ambient credentials (D64). On Linux
+the host also stops the plugin reading the host's environment from `/proc`.
+
+**How the host reaches it.** The host tries a unix socket in that directory,
+then loopback TCP, then the plugin's stdin and stdout, and logs which it used at
+debug level. A trust record can pin one with `transport: unix`, `tcp` or `stdio`
+in `plugins.yaml`. A pinned transport that fails is an error, never a fallback
+(D7, D13, D44). Whichever transport is used, the two sides complete an encrypted
+handshake keyed by a token the host writes to the plugin's stdin, and the
+plugin accepts no second connection (D11).
+
+**What the host tells it.** The host's first message gives the plugin the host's
+version, the fingerprints of the release keys the host was built with, and the
+proxy and certificate settings from the host's environment (`HTTPS_PROXY`,
+`HTTP_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`). A plugin may refuse
+a host it does not support, and the run then fails with the plugin's reason
+(D66).
+
+**Secrets.** A plugin has no secret except what it asks the host for, and only
+for keys it listed under its own `plugins.<name>.` subtree. The host resolves
+each ask fresh, so a rotated credential is picked up, through the same three
+rungs gtb uses for forge credentials: `<key>.env` names a variable,
+`<key>.keychain` names a `service/account` keychain entry, and `<key>.value` is
+the secret itself (D63).
+
+```yaml
+plugins:
+  deploy:
+    token:
+      env: DEPLOY_TOKEN
+```
+
+**Stopping.** Ctrl-C or SIGTERM asks the plugin to stop, waits the grace period,
+then kills the plugin and everything in its process group. A second Ctrl-C kills
+it at once. Either way the tool exits 130 after Ctrl-C and 143 after SIGTERM, as
+a shell does (D39). A plugin that responds also ends when its host is killed;
+a plugin that has hung, and a child that left its process group, can outlive it
+(D41).
+
+**Exit codes and output.** The plugin's output goes to the tool's stdout and
+stderr, and its log lines go to the tool's logger, tagged with the plugin's
+name. A plugin that fails reports its own error, hint and exit code, and the
+tool exits with that code. A plugin that ends without reporting, because it
+crashed, exits 70 with the host's own error and whatever the plugin wrote to
+its stderr. That stderr is otherwise shown only at debug level (D37, D38). A
+command or flag the plugin does not declare exits 2.
+
+| Setting | Default | What it does |
+| :--- | :--- | :--- |
+| `plugin_host.grace_period` | `10s` | How long a cancelled plugin has before it is killed. |
+| `plugin_host.proxy` | unset | The proxy given to every plugin, in place of `HTTPS_PROXY` and `HTTP_PROXY`. |
+| `plugin_host.ca_file` | unset | The CA bundle given to every plugin, in place of `SSL_CERT_FILE`. |
 
 ## Project files
 

@@ -91,6 +91,10 @@ func (h *Host) launch(ctx context.Context, p Prepared) (*running, error) {
 
 	_ = dir.Close()
 
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+
 	err = errors.Wrapf(ErrPluginStart, "%s: %s", p.Plugin.Name, joinErrors(tried))
 	if pin != "" && pin != TransportAuto {
 		return nil, errors.WithHint(err, "The trust record pins the "+string(pin)+" transport, and a pinned transport does not fall back.")
@@ -206,7 +210,7 @@ func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (
 		return nil, nil, errors.Wrap(err, "starting the plugin")
 	}
 
-	r.release = release
+	r.release = sync.OnceFunc(release)
 	cmd := r.cmd
 
 	go func() {
@@ -313,9 +317,12 @@ func (r *running) withStderr(err error) error {
 	return err
 }
 
-// kill ends the plugin's process group at once, and waits for it.
+// kill ends the plugin's process group at once, and waits for it. A plugin
+// that has exited is not signalled, since its group ID may be reused.
 func (r *running) kill() {
-	if r.cmd.Process != nil {
+	select {
+	case <-r.exited:
+	default:
 		_ = syscall.Kill(-r.cmd.Process.Pid, syscall.SIGKILL)
 	}
 

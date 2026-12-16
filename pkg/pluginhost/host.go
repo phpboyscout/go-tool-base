@@ -66,6 +66,9 @@ type Host struct {
 	// RunRoot holds each launch's private directory. Empty means the system's
 	// temporary directory.
 	RunRoot string
+
+	// signals replaces the process's own signals in tests.
+	signals <-chan os.Signal
 }
 
 // NewHost is the plugin host for p's tool.

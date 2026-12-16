@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,10 +43,78 @@ func testPlugin() *plugin.Plugin {
 		Name:    "noddy",
 		Host:    "tool",
 		Version: "1.0.0",
-		Commands: []*plugin.Command{{
-			Name: "echo",
-			Run:  func(context.Context, *plugin.Invocation) error { return nil },
-		}},
+		Secrets: []string{"plugins.noddy.token"},
+		Commands: []*plugin.Command{
+			{
+				Name:  "echo",
+				Flags: []plugin.Flag{{Name: "shout", Type: plugin.Bool}, {Name: "prefix", Shorthand: "p", Type: plugin.String}},
+				Run:   noddyEcho,
+			},
+			{
+				Name: "secret",
+				Run: func(ctx context.Context, inv *plugin.Invocation) error {
+					v, err := inv.Secret(ctx, "plugins.noddy.token")
+					if err != nil {
+						return err
+					}
+
+					_, err = fmt.Fprintf(inv.Stdout(), "secret=%s\n", v)
+
+					return err
+				},
+			},
+			{
+				Name: "fail",
+				Run: func(context.Context, *plugin.Invocation) error {
+					return plugin.Exit(4, errors.New("the key is locked"), "unlock it and run again")
+				},
+			},
+			{
+				Name: "vanish",
+				Run: func(context.Context, *plugin.Invocation) error {
+					_, _ = fmt.Fprintln(os.Stderr, "noddy vanished")
+					os.Exit(5)
+
+					return nil
+				},
+			},
+			{
+				Name: "log",
+				Run: func(_ context.Context, inv *plugin.Invocation) error {
+					inv.Logger().Warn("careful now", "thing", "kettle")
+
+					return inv.Progress("boiling", 1, 2)
+				},
+			},
+			{
+				Name: "wait",
+				Run: func(ctx context.Context, inv *plugin.Invocation) error {
+					_, _ = fmt.Fprintln(inv.Stdout(), "waiting")
+					<-ctx.Done()
+
+					return ctx.Err()
+				},
+			},
+			{
+				Name: "hang",
+				Run: func(_ context.Context, inv *plugin.Invocation) error {
+					_, _ = fmt.Fprintln(inv.Stdout(), "waiting")
+
+					time.Sleep(time.Hour)
+
+					return nil
+				},
+			},
+			{
+				Name:  "tools",
+				Flags: []plugin.Flag{{Name: "verbose", Shorthand: "v", Type: plugin.Bool, Persistent: true}},
+				Commands: []*plugin.Command{{
+					Name:    "deep",
+					Aliases: []string{"d"},
+					Run:     noddyEcho,
+				}},
+			},
+		},
 		CheckHost: func(info plugin.HostInfo) error {
 			switch info.Version {
 			case refusedHostVersion:
@@ -58,6 +127,28 @@ func testPlugin() *plugin.Plugin {
 			return nil
 		},
 	}
+}
+
+// noddyEcho prints its arguments and the flags it was given.
+func noddyEcho(_ context.Context, inv *plugin.Invocation) error {
+	out := strings.Join(inv.Args, " ")
+
+	if prefix, _ := inv.String("prefix"); prefix != "" {
+		out = prefix + out
+	}
+
+	if shout, _ := inv.Bool("shout"); shout {
+		out = strings.ToUpper(out)
+	}
+
+	if verbose, err := inv.Bool("verbose"); err == nil && verbose {
+		out += " (verbose)"
+	}
+
+	_, _ = fmt.Fprintln(inv.Stderr(), "to stderr")
+	_, err := fmt.Fprintln(inv.Stdout(), out)
+
+	return err
 }
 
 func testLaunchHost(t *testing.T, version string) (*Host, Prepared) {

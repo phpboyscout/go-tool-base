@@ -1,6 +1,7 @@
 package pluginhost
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/spf13/cobra"
@@ -53,12 +54,18 @@ func pluginCommand(host *Host, name string) *setup.Command {
 		Use:                name,
 		Short:              "Plugin " + name,
 		DisableFlagParsing: true,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if _, err := host.Prepare(cmd.Context(), name); err != nil {
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			if ctx == nil {
+				ctx = context.Background()
+			}
+
+			prepared, err := host.Prepare(ctx, name)
+			if err != nil {
 				return err
 			}
 
-			return errors.Wrap(ErrLaunchUnavailable, name)
+			return host.Run(ctx, prepared, args, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
 
