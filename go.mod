@@ -18,7 +18,7 @@ require (
 	github.com/ProtonMail/go-crypto v1.5.2
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.30
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.0
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1
 	github.com/charmbracelet/keygen v0.5.4
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/creack/pty v1.1.24
@@ -39,9 +39,9 @@ require (
 	gitlab.com/phpboyscout/go/chat v0.42.1
 	gitlab.com/phpboyscout/go/config v0.22.1
 	gitlab.com/phpboyscout/go/config-afero v0.1.19
-	gitlab.com/phpboyscout/go/config-aws-s3 v0.3.14
-	gitlab.com/phpboyscout/go/config-aws-secrets v0.3.11
-	gitlab.com/phpboyscout/go/config-aws-ssm v0.3.12
+	gitlab.com/phpboyscout/go/config-aws-s3 v0.3.15
+	gitlab.com/phpboyscout/go/config-aws-secrets v0.3.12
+	gitlab.com/phpboyscout/go/config-aws-ssm v0.3.13
 	gitlab.com/phpboyscout/go/config-azure-appconfig v0.3.12
 	gitlab.com/phpboyscout/go/config-azure-blob v0.3.9
 	gitlab.com/phpboyscout/go/config-azure-keyvault v0.3.12
@@ -49,11 +49,11 @@ require (
 	gitlab.com/phpboyscout/go/config-dotenv v0.2.18
 	gitlab.com/phpboyscout/go/config-gcp-gcs v0.3.13
 	gitlab.com/phpboyscout/go/config-gcp-parameter v0.3.12
-	gitlab.com/phpboyscout/go/config-gcp-secret v0.3.13
+	gitlab.com/phpboyscout/go/config-gcp-secret v0.3.14
 	gitlab.com/phpboyscout/go/config-hcl v0.2.16
 	gitlab.com/phpboyscout/go/config-ini v0.2.18
 	gitlab.com/phpboyscout/go/config-json v0.2.18
-	gitlab.com/phpboyscout/go/config-keychain v0.2.16
+	gitlab.com/phpboyscout/go/config-keychain v0.2.17
 	gitlab.com/phpboyscout/go/config-properties v0.2.18
 	gitlab.com/phpboyscout/go/config-toml v0.3.15
 	gitlab.com/phpboyscout/go/config-vault v0.4.11
@@ -64,7 +64,7 @@ require (
 	gitlab.com/phpboyscout/go/errors v0.4.1
 	gitlab.com/phpboyscout/go/features v0.1.2
 	gitlab.com/phpboyscout/go/forge v0.40.4
-	gitlab.com/phpboyscout/go/gcpclient v0.1.8
+	gitlab.com/phpboyscout/go/gcpclient v0.1.9
 	gitlab.com/phpboyscout/go/httpclient v0.2.9
 	gitlab.com/phpboyscout/go/mcp v0.2.10
 	gitlab.com/phpboyscout/go/observability v0.6.4
@@ -72,7 +72,7 @@ require (
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/regexutil v0.2.4
 	gitlab.com/phpboyscout/go/repo v0.9.6
-	gitlab.com/phpboyscout/go/signing v0.16.3
+	gitlab.com/phpboyscout/go/signing v0.16.4
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.2
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.1
@@ -99,7 +99,7 @@ require (
 require (
 	cel.dev/expr v0.25.3 // indirect
 	cloud.google.com/go v0.123.0 // indirect
-	cloud.google.com/go/auth v0.24.5 // indirect
+	cloud.google.com/go/auth v0.24.6 // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.3.1 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	cloud.google.com/go/iam v1.15.1 // indirect
@@ -135,7 +135,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16 // indirect
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.3 // indirect
 	github.com/aws/aws-sdk-go-v2/service/signin v1.15.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssm v1.85.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssm v1.85.1 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sso v1.40.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.45.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.56.1 // indirect

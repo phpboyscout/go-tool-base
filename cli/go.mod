@@ -40,7 +40,7 @@ require (
 	gitlab.com/phpboyscout/go/forge-gitlab v0.33.7
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/repo v0.9.6
-	gitlab.com/phpboyscout/go/signing v0.16.3
+	gitlab.com/phpboyscout/go/signing v0.16.4
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.2
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.1
@@ -58,7 +58,7 @@ require (
 	charm.land/glamour/v2 v2.1.0 // indirect
 	charm.land/log/v2 v2.0.1 // indirect
 	cloud.google.com/go v0.123.0 // indirect
-	cloud.google.com/go/auth v0.24.5 // indirect
+	cloud.google.com/go/auth v0.24.6 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	dario.cat/mergo v1.0.2 // indirect
 	gitea.dev/sdk v1.5.2 // indirect
