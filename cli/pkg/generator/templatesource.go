@@ -232,7 +232,7 @@ func containedOutputPath(projectRoot, relPath string) (string, error) {
 		return "", errors.Wrapf(err, "failed to relativise overlay path %q", relPath)
 	}
 
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if relEscapes(rel) {
 		return "", errors.Newf("overlay path %q escapes the project root", relPath)
 	}
 

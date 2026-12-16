@@ -235,7 +235,7 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 | `ErrPluginNotTrusted` | the plugin is not trusted | The plugin has never been trusted. Run `<tool> plugin trust <name>`. |
 | `ErrPluginChanged` | the plugin has changed since it was trusted | The plugin's build differs from the one trusted, which is also how an upgrade looks. Run `<tool> plugin trust <name>` again. |
 | `ErrPluginSignature` | the plugin's signature does not verify | The `.sig` beside the plugin is missing, does not match the plugin, or was made by a key the tool was not built with or that has been revoked. Get a signed build from the plugin's publisher. |
-| `ErrNoPluginKey` | this tool has no plugin key, so it runs no plugins | The tool was built with plugins enabled but no plugin key. Its author adds one with `gtb enable plugins --public-key`. The tool's own commands still run. |
+| `ErrNoPluginKey` | this tool has no plugin key, so it runs no plugins | The tool was built with plugins enabled but no plugin key. Its author adds one with `gtb enable plugins --public-key`, or `gtb generate --plugin-key` for a new project. The tool's own commands still run. |
 | `ErrPartnerNotEndorsed` | the partner key is not endorsed by the plugin key | `pluginkeys.ErrPartnerNotEndorsed`, re-exported: see [`pkg/pluginhost/pluginkeys`](#pkgpluginhostpluginkeys). |
 | `ErrReservedPluginName` | that name is the plugin command's own | A plugin cannot be called `plugin` or `plugins`. Rename it. |
 | `ErrSystemTrustUnsupported` | there is no system plugin trust file on this platform | `--system` was used where there is no system trust file, which in the first release is Windows. Trust the plugin per user instead. |

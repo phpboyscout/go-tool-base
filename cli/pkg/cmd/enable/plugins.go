@@ -3,7 +3,7 @@ package enable
 import (
 	"fmt"
 	"io"
-	"path/filepath"
+	"maps"
 	"slices"
 	"strings"
 
@@ -15,7 +15,9 @@ import (
 	icmd "gitlab.com/phpboyscout/go-tool-base/cli/pkg/cmd"
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator"
 	pluginfeature "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/pluginkeys"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
@@ -23,10 +25,6 @@ var (
 	// ErrPluginFlags is a gtb enable plugins invocation whose flags cannot
 	// hold together.
 	ErrPluginFlags = errors.NewSentinel("gtb.enable.plugin_flags", "conflicting plugin flags")
-	// ErrPluginKeyEmail is a key source that needs a WKD address the plugin
-	// keys cannot give, or --email naming another one.
-	ErrPluginKeyEmail = errors.NewSentinel("gtb.enable.plugin_key_email",
-		"the plugin keys give no WKD address for this key source")
 )
 
 type pluginsOptions struct {
@@ -109,15 +107,15 @@ func runEnablePlugins(cmd *cobra.Command, p *props.Props, opts *pluginsOptions) 
 		return err
 	}
 
-	merged := current
-	for k, v := range setOptions {
-		merged[k] = v
-	}
+	merged := maps.Clone(current)
+	maps.Copy(merged, setOptions)
 
 	change, err := readPluginKeyChange(p.FS, opts)
 	if err != nil {
 		return err
 	}
+
+	change.KeySource = merged[pluginfeature.OptionKeySource]
 
 	plan, err := gen.PlanPluginKeys(change)
 	if err != nil {
@@ -154,10 +152,6 @@ func pluginOptionFlags(cmd *cobra.Command, opts *pluginsOptions) (map[string]str
 	set := map[string]string{}
 
 	if cmd.Flags().Changed("key-source") {
-		if !validKeySources[opts.KeySource] {
-			return nil, errors.Wrapf(ErrInvalidKeySource, "%q", opts.KeySource)
-		}
-
 		set[pluginfeature.OptionKeySource] = opts.KeySource
 	}
 
@@ -168,10 +162,18 @@ func pluginOptionFlags(cmd *cobra.Command, opts *pluginsOptions) (map[string]str
 		}
 	}
 
+	if err := scaffold.CheckValues(pluginfeature.Feature{}, set); err != nil {
+		return nil, err
+	}
+
 	return set, checkPluginFlags(cmd, opts)
 }
 
 func checkPluginFlags(cmd *cobra.Command, opts *pluginsOptions) error {
+	if err := generator.ValidateSigningExternalKeyEmail(opts.Email); err != nil {
+		return errors.Wrap(ErrPluginFlags, err.Error())
+	}
+
 	switch {
 	case cmd.Flags().Changed("backend") && !slices.Contains(generator.SigningBackends(), opts.Backend):
 		return errors.Wrapf(ErrInvalidBackend, "%q (available: %s)", opts.Backend, strings.Join(generator.SigningBackends(), ", "))
@@ -186,21 +188,12 @@ func checkPluginFlags(cmd *cobra.Command, opts *pluginsOptions) error {
 }
 
 func readPluginKeyChange(fs afero.Fs, opts *pluginsOptions) (generator.PluginKeyChange, error) {
-	change := generator.PluginKeyChange{Keys: map[string][]byte{}}
-
-	for _, src := range opts.PublicKeys {
-		body, err := afero.ReadFile(fs, src)
-		if err != nil {
-			return change, errors.Wrapf(err, "reading plugin key %s", src)
-		}
-
-		name := generator.PluginKeyFileName(src)
-		if _, dup := change.Keys[name]; dup {
-			return change, errors.Wrapf(ErrPluginFlags, "two plugin keys are both named %s", name)
-		}
-
-		change.Keys[name] = body
+	keys, err := generator.ReadPluginKeys(fs, opts.PublicKeys)
+	if err != nil {
+		return generator.PluginKeyChange{}, err
 	}
+
+	change := generator.PluginKeyChange{Keys: keys}
 
 	for i, src := range opts.Partners {
 		key, err := afero.ReadFile(fs, src)
@@ -214,7 +207,7 @@ func readPluginKeyChange(fs afero.Fs, opts *pluginsOptions) (generator.PluginKey
 		}
 
 		change.Partners = append(change.Partners, generator.PluginPartnerFiles{
-			Name:        strings.TrimSuffix(filepath.Base(src), ".asc"),
+			Name:        generator.PluginPartnerName(src),
 			Key:         key,
 			Endorsement: endorsement,
 		})
@@ -224,25 +217,25 @@ func readPluginKeyChange(fs afero.Fs, opts *pluginsOptions) (generator.PluginKey
 }
 
 // checkPluginKeys refuses a host its settings cannot run, and returns the
-// plugin keys' shared email when they have one.
+// email for the printed sigillum commands: --email, or the one the plugin keys
+// share.
 func checkPluginKeys(opts *pluginsOptions, options map[string]string, plan *generator.PluginKeyPlan) (string, error) {
 	if err := checkNoKey(opts, options, len(plan.Keys)); err != nil {
 		return "", err
 	}
 
 	if len(plan.Keys) == 0 {
-		return "", nil
+		return opts.Email, nil
 	}
 
-	email, emailErr := plan.Email()
-
-	if source := options[pluginfeature.OptionKeySource]; source != props.PluginKeySourceDefault && emailErr != nil {
-		return "", errors.WithHint(errors.Wrapf(ErrPluginKeyEmail, "key source %s: %v", source, emailErr),
-			"Mint the plugin keys with one shared --email, or keep the key source embedded.")
-	}
+	email, emailErr := pluginkeys.Email(plan.Keys)
 
 	if opts.Email != "" && emailErr == nil && !strings.EqualFold(opts.Email, email) {
-		return "", errors.Wrapf(ErrPluginKeyEmail, "--email %s, but the plugin keys carry %s", opts.Email, email)
+		return "", errors.Wrapf(generator.ErrPluginKeyEmail, "--email %s, but the plugin keys carry %s", opts.Email, email)
+	}
+
+	if opts.Email != "" {
+		return opts.Email, nil
 	}
 
 	return email, nil
@@ -271,7 +264,7 @@ type pluginReport struct {
 }
 
 func reportEnablePlugins(w io.Writer, p *props.Props, opts *pluginsOptions, r pluginReport) {
-	p.Logger.Warn("Plugins are a preview: the plugin transport's credentials are still under review.")
+	p.Logger.Warn("Plugins are a preview: " + pluginfeature.PreviewReason + ".")
 
 	for _, path := range r.added {
 		p.Logger.Info("Embedded " + path)
@@ -281,56 +274,14 @@ func reportEnablePlugins(w io.Writer, p *props.Props, opts *pluginsOptions, r pl
 		p.Logger.Warn("This host runs plugins without checking who signed them, and says so on every plugin run, in version and in doctor.")
 	}
 
-	email := opts.Email
-	if email == "" {
-		email = r.email
-	}
-
 	switch {
-	case r.keys == 0 && opts.NoKey:
+	case r.keys == 0 && (opts.NoKey || r.options[pluginfeature.OptionVerification] == pluginfeature.VerificationOff):
 		return
 	case r.keys == 0:
 		p.Logger.Warn("The host has no plugin key, so every plugin is refused until one is embedded.")
 
-		_, _ = fmt.Fprint(w, mintCommands(r.tool, opts, email))
+		_, _ = fmt.Fprint(w, generator.PluginKeyCommands(r.tool, opts.Backend, opts.KeyID, r.email))
 	case r.options[pluginfeature.OptionKeySource] != props.PluginKeySourceDefault:
-		_, _ = fmt.Fprint(w, wkdCommand(email))
+		_, _ = fmt.Fprint(w, generator.PluginWKDCommand(r.email))
 	}
-}
-
-func mintCommands(tool string, opts *pluginsOptions, email string) string {
-	backend := opts.Backend
-	if backend == "" {
-		backend = "aws-kms"
-	}
-
-	keyID := opts.KeyID
-	if keyID == "" {
-		keyID = "<key id, ARN or PEM path>"
-	}
-
-	if email == "" {
-		email = "<plugins@your-domain>"
-	}
-
-	return fmt.Sprintf(`Make the plugin key with sigillum, then embed it:
-
-  sigillum keys mint --backend %s --key-id %s \
-      --name %q --email %s --output plugin-key.asc
-  gtb enable plugins --public-key plugin-key.asc
-
-`, backend, keyID, tool+" plugins", email) + wkdCommand(email)
-}
-
-func wkdCommand(email string) string {
-	if email == "" {
-		email = "<plugins@your-domain>"
-	}
-
-	return fmt.Sprintf(`For key source external or both, publish the key over WKD:
-
-  sigillum keys wkd --domain <your-domain> --email %s \
-      --output ./wkd-staging %s/*.asc
-
-`, email, pluginfeature.TrustKeysDir)
 }

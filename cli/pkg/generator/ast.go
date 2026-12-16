@@ -864,12 +864,33 @@ func (g *Generator) containedCommandPath(rel string) (string, error) {
 // its root-relative form, rejecting any result that escapes root. Shared by
 // the command-directory chokepoint above and the AI doc-tool containment in
 // docs.go so the two guards cannot drift apart.
+func relEscapes(rel string) bool {
+	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// Within reports whether path is root or lies beneath it, both resolved
+// against the working directory.
+func Within(root, path string) (bool, error) {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return false, errors.Wrapf(err, "resolving %s", root)
+	}
+
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return false, errors.Wrapf(err, "resolving %s", path)
+	}
+
+	rel, err := filepath.Rel(absRoot, absPath)
+
+	return err == nil && !relEscapes(rel), nil
+}
+
 func joinContained(root, rel string) (target, contained string, err error) {
 	target = filepath.Join(root, rel)
 
 	contained, rerr := filepath.Rel(root, target)
-	if rerr != nil || contained == ".." ||
-		strings.HasPrefix(contained, ".."+string(filepath.Separator)) {
+	if rerr != nil || relEscapes(contained) {
 		return "", "", errors.Newf("path %q escapes %q", rel, root)
 	}
 

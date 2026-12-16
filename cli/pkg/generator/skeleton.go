@@ -58,6 +58,9 @@ type SkeletonConfig struct {
 	TelemetryEndpoint     string // populated from manifest telemetry.endpoint
 	TelemetryOTelEndpoint string // populated from manifest telemetry.otel_endpoint
 	EnvPrefix             string // environment variable prefix for config overrides
+	// PluginKeys are plugin keys to embed, by file name, when the project
+	// hosts plugins (spec 0223 D70).
+	PluginKeys map[string][]byte
 	// ConfigLayers declares which config-stack layers the project wires. Empty
 	// inherits the framework default, which is what every project generated
 	// before this field existed does.
@@ -558,7 +561,16 @@ func (g *Generator) describeGitInit(config SkeletonConfig) []string {
 func (g *Generator) generateSkeleton(ctx context.Context, config SkeletonConfig) error {
 	g.props.Logger.Info("generating skeleton", "name", config.Name, "path", config.Path)
 
+	pluginKeys, err := g.planSkeletonPluginKeys(config)
+	if err != nil {
+		return err
+	}
+
 	if err := g.generateSkeletonFiles(config); err != nil {
+		return err
+	}
+
+	if err := pluginKeys.Write(); err != nil {
 		return err
 	}
 
