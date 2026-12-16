@@ -11,6 +11,7 @@ import (
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 
+	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/pluginkeys"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
@@ -25,8 +26,7 @@ var (
 		"the plugin's signature does not verify")
 	// ErrPartnerNotEndorsed is an embedded partner key the plugin key has not
 	// endorsed. It counts for nothing (spec 0223 D67).
-	ErrPartnerNotEndorsed = errors.NewSentinel("gtb.pluginhost.partner_not_endorsed",
-		"the partner key is not endorsed by the plugin key")
+	ErrPartnerNotEndorsed = pluginkeys.ErrPartnerNotEndorsed
 )
 
 // Signer is who signed a plugin that verified.
@@ -65,7 +65,7 @@ func LoadKeys(cfg props.PluginHostConfig) (*Keys, error) {
 	armored := slices.Clone(cfg.Keys)
 
 	for _, p := range cfg.Partners {
-		fingerprint, err := endorsedFingerprint(pluginKeys, p)
+		fingerprint, err := pluginkeys.Endorsed(pluginKeys, p)
 		if err != nil {
 			k.refused = append(k.refused, err)
 
@@ -81,26 +81,6 @@ func LoadKeys(cfg props.PluginHostConfig) (*Keys, error) {
 	}
 
 	return k, nil
-}
-
-// endorsedFingerprint is the partner key's fingerprint, if a plugin key signed
-// it.
-func endorsedFingerprint(pluginKeys *verify.TrustSet, p props.PluginPartner) (string, error) {
-	partner, err := verify.LoadTrustSet(p.Key)
-	if err != nil {
-		return "", errors.Wrapf(ErrPartnerNotEndorsed, "partner %s: its key cannot be read: %v", p.Name, err)
-	}
-
-	fingerprints := partner.Fingerprints()
-	if len(fingerprints) != 1 {
-		return "", errors.Wrapf(ErrPartnerNotEndorsed, "partner %s: its file must hold one key, not %d", p.Name, len(fingerprints))
-	}
-
-	if _, err := pluginKeys.VerifyManifestSignatureSigner([]byte(fingerprints[0]), p.Endorsement); err != nil {
-		return "", errors.Wrapf(ErrPartnerNotEndorsed, "partner %s", p.Name)
-	}
-
-	return fingerprints[0], nil
 }
 
 // Refused reports each embedded partner key left out for want of a valid

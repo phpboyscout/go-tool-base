@@ -12,6 +12,7 @@ import (
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/output"
 
+	pluginfeature "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 	ver "gitlab.com/phpboyscout/go-tool-base/pkg/version"
@@ -50,6 +51,22 @@ type VersionInfo struct {
 	// PluginsUnverified marks a build whose plugin host runs plugins without
 	// checking who signed them (spec 0223 D68).
 	PluginsUnverified bool `json:"plugins_unverified,omitempty"`
+	// PluginsPreview marks a build that hosts plugins while the feature is a
+	// preview (spec 0223 D69).
+	PluginsPreview bool `json:"plugins_preview,omitempty"`
+	// PluginsNoKey marks a host built with verification on and no plugin key,
+	// which refuses every plugin (spec 0223 D71).
+	PluginsNoKey bool `json:"plugins_no_key,omitempty"`
+}
+
+// markPluginHost says what version reports of a build that hosts plugins.
+func markPluginHost(props *p.Props, info *VersionInfo) {
+	if !props.GetFeatures().Enabled(p.PluginsCmd) {
+		return
+	}
+
+	info.PluginsPreview = true
+	info.PluginsNoKey = !props.Tool.Plugins.Unverified && len(props.Tool.Plugins.Keys) == 0
 }
 
 // inCI agrees with the root's gate: the --ci flag or ci config key through the
@@ -92,6 +109,7 @@ builds.`,
 
 				PluginsUnverified: props.Tool.Plugins.Unverified,
 			}
+			markPluginHost(props, info)
 
 			if localOnly(props, info, check) {
 				return writeVersion(out, info)
@@ -221,7 +239,20 @@ func printVersionText(w io.Writer, info *VersionInfo) {
 		_, _ = fmt.Fprintf(w, "Managed: %s\n", info.ManagedBy)
 	}
 
-	if info.PluginsUnverified {
-		_, _ = fmt.Fprintln(w, "Plugins: verification off, plugins run without a signature check")
+	printPluginHost(w, info)
+}
+
+func printPluginHost(w io.Writer, info *VersionInfo) {
+	for _, line := range []struct {
+		when bool
+		text string
+	}{
+		{info.PluginsPreview, "a preview feature, " + pluginfeature.PreviewReason},
+		{info.PluginsUnverified, "verification off, plugins run without a signature check"},
+		{info.PluginsNoKey, "no plugin key, every plugin is refused"},
+	} {
+		if line.when {
+			_, _ = fmt.Fprintln(w, "Plugins: "+line.text)
+		}
 	}
 }

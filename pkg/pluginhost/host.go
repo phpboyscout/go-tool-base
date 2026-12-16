@@ -19,6 +19,8 @@ import (
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
 
+	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/pluginkeys"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
@@ -241,6 +243,9 @@ func (h *Host) read(name string) (Plugin, []byte, error) {
 	return plugin, binary, nil
 }
 
+// PreviewNotice is what a host says in doctor while plugins are a preview.
+const PreviewNotice = "plugins are a preview feature: " + feature.PreviewReason
+
 // UnverifiedWarning is what a host built with verification off says on every
 // launch, in doctor and in version (spec 0223 D68).
 func UnverifiedWarning(tool string) string {
@@ -422,6 +427,16 @@ func (h *Host) Forget(name string, scope Scope) (bool, error) {
 	return true, writeTrustFile(path, &file, scope)
 }
 
+// KeyEmail is the plugin key's WKD address: the tool's KeyEmail where it sets
+// one, and otherwise the one email the plugin keys share (spec 0223 D56).
+func (h *Host) KeyEmail() (string, error) {
+	if h.Tool.Plugins.KeyEmail != "" {
+		return h.Tool.Plugins.KeyEmail, nil
+	}
+
+	return pluginkeys.Email(h.Tool.Plugins.Keys)
+}
+
 // checkKeySource applies the build's key source to the plugin key that
 // signed. A partner key is always the embedded one (spec 0223 D56, D67).
 func (h *Host) checkKeySource(ctx context.Context, signer Signer) error {
@@ -430,9 +445,14 @@ func (h *Host) checkKeySource(ctx context.Context, signer Signer) error {
 		return nil
 	}
 
+	email, err := h.KeyEmail()
+	if err != nil {
+		return err
+	}
+
 	resolver, err := verify.BuildKeyResolver(verify.KeyResolverConfig{
 		KeySource:                 source,
-		ExternalKeyEmail:          h.Tool.Plugins.KeyEmail,
+		ExternalKeyEmail:          email,
 		RequireExternalCrosscheck: true,
 		HTTPClient:                h.HTTPClient,
 		Logger:                    h.Logger,
@@ -443,12 +463,12 @@ func (h *Host) checkKeySource(ctx context.Context, signer Signer) error {
 
 	set, err := resolver.Resolve(ctx)
 	if err != nil {
-		return errors.Wrapf(err, "checking the plugin key at %s", h.Tool.Plugins.KeyEmail)
+		return errors.Wrapf(err, "checking the plugin key at %s", email)
 	}
 
 	if !slices.Contains(set.Fingerprints(), signer.Fingerprint) {
 		return errors.Wrapf(ErrPluginSignature, "the key that signed, %s, is not the plugin key published for %s",
-			signer.Fingerprint, h.Tool.Plugins.KeyEmail)
+			signer.Fingerprint, email)
 	}
 
 	return nil

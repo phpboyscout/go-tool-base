@@ -209,7 +209,9 @@ type PluginHostConfig struct {
 	KeySource string `json:"-" yaml:"-"`
 
 	// KeyEmail is the plugin key's WKD address, which is never the release
-	// key's, because update trusts every key published there.
+	// key's, because update trusts every key published there. Empty means the
+	// one email the plugin keys' user IDs share, which a generated root leaves
+	// it as.
 	KeyEmail string `json:"-" yaml:"-"`
 
 	// Keys are the ASCII-armored public plugin keys.

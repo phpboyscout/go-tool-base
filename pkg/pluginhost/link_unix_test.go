@@ -17,6 +17,7 @@ import (
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
@@ -33,7 +34,7 @@ func TestImportDeclaresTheLinkFeature(t *testing.T) {
 
 	fd, isGTB := d.(props.FeatureDescriptor)
 	require.True(t, isGTB)
-	assert.Equal(t, pluginhost.PackagePath, fd.ConstPackage)
+	assert.Equal(t, feature.PackagePath, fd.ConstPackage)
 
 	p, err := props.New(props.Tool{Name: "linked"}, logger.NewNoop(), afero.NewMemMapFs())
 	require.NoError(t, err)
@@ -243,10 +244,19 @@ func (f *hostFixture) check(t *testing.T, i int) setup.CheckResult {
 }
 
 const (
-	verificationCheck = iota
+	previewCheck = iota
+	verificationCheck
 	trustFilesCheck
 	pluginsCheck
 )
+
+func TestChecks_Preview(t *testing.T) {
+	t.Parallel()
+
+	preview := newHostFixture(t).check(t, previewCheck)
+	assert.Equal(t, "warn", preview.Status)
+	assert.Equal(t, pluginhost.PreviewNotice, preview.Message)
+}
 
 func TestChecks_Verification(t *testing.T) {
 	t.Parallel()
@@ -258,6 +268,15 @@ func TestChecks_Verification(t *testing.T) {
 	refused := f.check(t, verificationCheck)
 	assert.Equal(t, "fail", refused.Status)
 	assert.Contains(t, refused.Details, "acme")
+
+	f.host.Tool.Plugins.Partners = nil
+	f.host.Tool.Plugins.KeySource = "both"
+	assert.Equal(t, "pass", f.check(t, verificationCheck).Status, "the key's one email is its WKD address")
+
+	f.host.Tool.Plugins.Keys = append(f.host.Tool.Plugins.Keys, partnerKey.pub)
+	noAddress := f.check(t, verificationCheck)
+	assert.Equal(t, "fail", noAddress.Status, "two plugin keys with different emails")
+	assert.Contains(t, noAddress.Message, "no WKD address")
 
 	f.host.Tool.Plugins = props.PluginHostConfig{}
 	assert.Equal(t, "fail", f.check(t, verificationCheck).Status, "no plugin key")

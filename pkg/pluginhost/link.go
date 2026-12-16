@@ -7,17 +7,14 @@ import (
 
 	"gitlab.com/phpboyscout/go/errors"
 
+	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
-// Feature is the feature this import declares: props.PluginsCmd, kept there
-// as the ID so a main that names it links nothing.
-const Feature = props.PluginsCmd
-
-// PackagePath is this package's import path, the ConstPackage the descriptor
-// carries: for a link, the package to blank-import.
-const PackagePath = "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
+// Feature is the feature this import declares. Its ID lives in the feature
+// package, so the generator names it without linking the host.
+const Feature = feature.ID
 
 // ErrLaunchUnavailable is a plugin that passed every check, on a host that
 // cannot launch one yet.
@@ -25,13 +22,7 @@ var ErrLaunchUnavailable = errors.NewSentinel("gtb.pluginhost.launch_unavailable
 	"this build of the tool checks plugins but cannot launch them yet")
 
 func init() {
-	props.RegisterFeature(props.FeatureDescriptor{
-		ID:           Feature,
-		ConstName:    "Feature",
-		ConstPackage: PackagePath,
-		Kind:         props.KindLink,
-		Default:      true,
-	})
+	props.RegisterFeature(feature.Descriptor)
 
 	setup.RegisterRootCommands(Feature, func(p *props.Props) *setup.Command { return NewHost(p).Command() })
 	setup.RegisterDiscoveredCommands(Feature, func(p *props.Props) []*setup.Command { return NewHost(p).PluginCommands() })
