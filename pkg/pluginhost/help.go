@@ -56,11 +56,13 @@ func (h *Host) complete(name string, args []string, toComplete string) []string 
 	var offers []string
 
 	if strings.HasPrefix(toComplete, "-") {
-		target.Flags().VisitAll(func(f *pflag.Flag) {
+		offer := func(f *pflag.Flag) {
 			if !f.Hidden {
 				offers = append(offers, "--"+f.Name)
 			}
-		})
+		}
+		target.LocalFlags().VisitAll(offer)
+		target.InheritedFlags().VisitAll(offer)
 	} else {
 		for _, sub := range target.Commands() {
 			if !sub.Hidden {

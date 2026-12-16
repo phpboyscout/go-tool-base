@@ -144,17 +144,21 @@ names the revoked key and its revoke date.
 command and exits with the plugin's exit code. Each run starts its own plugin
 process, which ends with it (spec 0223 D36).
 
-**Help and completion.** `<tool> <plugin> --help`, and `--help` after any of
-its commands, print from the command tree recorded when the plugin was
-trusted, and shell completion offers the same commands and flags. Neither
+**Help and completion.** `<tool> <plugin> --help`, `<tool> help <plugin>`,
+and `--help` after any of its commands, print from the command tree recorded
+when the plugin was trusted. Shell completion offers the same commands and
+flags, a persistent flag included beneath the command that declares it. Neither
 launches the plugin. A plugin never trusted has no recorded tree, so its help
 names the `plugin trust` command to run and completion offers nothing beneath
 its name. A tool built with verification off launches the plugin for its help
 when nothing is recorded (D31, D50). The tree changes only when the plugin is
-trusted again, so with verification off it can describe an older build.
+trusted again, so it describes the build that was trusted. With verification
+off that can be older than the build that runs. With verification on, a
+changed plugin is refused when run, but its help and completion still show the
+trusted build's commands until it is trusted again.
 
 The tool's own global flags, such as `--config` and `--debug`, stay with the
-tool wherever they appear on the line, so a plugin flag cannot share one of
+tool wherever they appear on the line, for completion as for a run, so a plugin flag cannot share one of
 their names. Everything after `--` goes to the plugin untouched.
 
 **What the plugin starts from.** The host runs a private copy of the bytes it

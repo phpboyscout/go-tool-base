@@ -5,8 +5,10 @@ package pluginhost
 import (
 	"bytes"
 	"context"
+	"io"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -119,4 +121,53 @@ func TestHelp_AFlagValueIsNotACommandWord(t *testing.T) {
 	h := trustedNoddy(t)
 
 	assert.Contains(t, helpText(t, h, "echo", "--prefix", "tools", "--shout"), "tool noddy echo")
+}
+
+// throughRoot runs args through a tool root holding the plugin command, as a
+// shell's completion or `<tool> help` would, and returns what it printed.
+func throughRoot(t *testing.T, h *Host, args ...string) string {
+	t.Helper()
+
+	root := &cobra.Command{Use: "mytool"}
+	root.PersistentFlags().Bool("ci", false, "")
+	root.PersistentFlags().String("config", "", "")
+	root.AddCommand(pluginCommand(h, "noddy").Command)
+
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(io.Discard)
+	root.SetArgs(args)
+	require.NoError(t, root.ExecuteContext(t.Context()))
+
+	return out.String()
+}
+
+func TestComplete_OffersAPersistentFlagWhereItApplies(t *testing.T) {
+	t.Parallel()
+
+	h := trustedNoddy(t)
+
+	assert.Contains(t, h.complete("noddy", []string{"tools"}, "-"), "--verbose", "declared on tools")
+	assert.Contains(t, h.complete("noddy", []string{"tools", "deep"}, "-"), "--verbose", "inherited from tools")
+	assert.Contains(t, throughRoot(t, h, "__complete", "noddy", "tools", "deep", "-"), "--verbose")
+}
+
+func TestComplete_TheToolsOwnFlagsAreNotThePlugins(t *testing.T) {
+	t.Parallel()
+
+	h := trustedNoddy(t)
+
+	for _, args := range [][]string{
+		{"__complete", "noddy", "--ci", "echo", "-"},
+		{"__complete", "noddy", "--config", "/etc/mytool.yaml", "echo", "-"},
+		{"__complete", "noddy", "echo", "--ci", "-"},
+	} {
+		assert.Contains(t, throughRoot(t, h, args...), "--shout", "as a run reads them: %q", args)
+	}
+}
+
+func TestHelp_TheHelpCommandShowsThePluginsTree(t *testing.T) {
+	t.Parallel()
+
+	assert.Contains(t, throughRoot(t, trustedNoddy(t), "help", "noddy"), "echo")
 }
