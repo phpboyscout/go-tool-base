@@ -54,7 +54,18 @@ func pluginCommand(host *Host, name string) *setup.Command {
 		Use:                name,
 		Short:              "Plugin " + name,
 		DisableFlagParsing: true,
+		// Cobra validates args before the root's bootstrap runs, so this is
+		// where the tool's own flags are taken out and set, in time for
+		// --config to be read.
+		Args: func(cmd *cobra.Command, args []string) error {
+			hostFlags := cmd.InheritedFlags()
+			own, _ := splitHostFlags(hostFlags, args)
+
+			return hostFlags.Parse(own)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			_, args = splitHostFlags(cmd.InheritedFlags(), args)
+
 			ctx := cmd.Context()
 			if ctx == nil {
 				ctx = context.Background()

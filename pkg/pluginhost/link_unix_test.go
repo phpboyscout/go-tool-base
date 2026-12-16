@@ -4,12 +4,14 @@ package pluginhost_test
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"os/user"
 	"path/filepath"
 	"testing"
 
 	"github.com/spf13/afero"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -220,6 +222,34 @@ func TestPluginCommands(t *testing.T) {
 	f.trust(t)
 	err = cmds[0].RunE(cmds[0].Command, nil)
 	require.ErrorIs(t, err, pluginhost.ErrPluginStart, "the fixture's plugin is not a program")
+}
+
+func TestPluginCommands_TheToolKeepsItsOwnFlags(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+
+	var configSeen string
+
+	root := &cobra.Command{
+		Use: "mytool",
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			configSeen, _ = cmd.Flags().GetString("config")
+
+			return nil
+		},
+	}
+	root.PersistentFlags().String("config", "", "")
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+
+	cmds := f.host.PluginCommands()
+	require.Len(t, cmds, 1)
+	root.AddCommand(cmds[0].Command)
+
+	root.SetArgs([]string{"heavy", "echo", "--config", "/etc/mytool.yaml", "hi"})
+	require.ErrorIs(t, root.Execute(), pluginhost.ErrPluginNotTrusted)
+	assert.Equal(t, "/etc/mytool.yaml", configSeen, "the tool reads its own flag before its bootstrap")
 }
 
 func TestPluginCommands_AnUnreadableDirectoryListsNothing(t *testing.T) {

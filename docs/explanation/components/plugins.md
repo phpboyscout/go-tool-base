@@ -145,6 +145,10 @@ names the revoked key and its revoke date.
 command and exits with the plugin's exit code. Each run starts its own plugin
 process, which ends with it (spec 0223 D36).
 
+The tool's own global flags, such as `--config` and `--debug`, stay with the
+tool wherever they appear on the line, so a plugin flag cannot share one of
+their names. Everything after `--` goes to the plugin untouched.
+
 **What the plugin starts from.** The host runs a private copy of the bytes it
 verified, so a file swapped after the check is never run: a sealed memory file
 on Linux, and a file in a directory only the host's user can open elsewhere
