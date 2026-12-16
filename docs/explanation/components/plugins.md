@@ -184,6 +184,12 @@ rungs gtb uses for forge credentials: `<key>.env` names a variable,
 `<key>.keychain` names a `service/account` keychain entry, and `<key>.value` is
 the secret itself (D63).
 
+The plugin's trust record must also approve the key, in its
+`approved_secrets` list in `plugins.yaml`. A plugin never trusted has no
+record, so it gets no secret even on a tool built with verification off
+(D35, D42). For now that list is edited by hand: `plugin trust` will show
+and record what a plugin asks for once it reads the plugin's commands.
+
 ```yaml
 plugins:
   deploy:

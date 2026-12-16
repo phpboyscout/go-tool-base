@@ -136,16 +136,30 @@ func TestRun_AnswersASecretFromConfig(t *testing.T) {
 
 	h, p := testLaunchHost(t, "1.2.3")
 	withSettings(t, h, "plugins:\n  noddy:\n    token:\n      value: s3cret\n")
+	p.Selection.Record.ApprovedSecrets = []string{"plugins.noddy.token"}
 
 	res := runNoddy(t, t.Context(), h, p, "secret")
 	require.NoError(t, res.err)
 	assert.Equal(t, "secret=s3cret\n", res.stdout)
 }
 
+func TestRun_ASecretTheTrustRecordDoesNotApproveIsRefused(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+	withSettings(t, h, "plugins:\n  noddy:\n    token:\n      value: s3cret\n")
+
+	res := runNoddy(t, t.Context(), h, p, "secret")
+	require.Error(t, res.err)
+	assert.NotContains(t, res.stdout, "s3cret", "spec 0223 D35")
+	assert.Contains(t, res.err.Error(), "not approved")
+}
+
 func TestRun_ASecretThatIsNotSetFailsTheRunNamingIt(t *testing.T) {
 	t.Parallel()
 
 	h, p := testLaunchHost(t, "1.2.3")
+	p.Selection.Record.ApprovedSecrets = []string{"plugins.noddy.token"}
 
 	res := runNoddy(t, t.Context(), h, p, "secret")
 	require.Error(t, res.err)

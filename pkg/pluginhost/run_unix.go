@@ -77,8 +77,9 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 	}
 
 	relay := &runRelay{
-		host: h, r: r, name: p.Plugin.Name, secrets: desc.GetSecrets(),
-		stream: stream, stdout: stdout, stderr: stderr, grace: grace,
+		host: h, r: r, name: p.Plugin.Name,
+		secrets: secretGrant{listed: desc.GetSecrets(), approved: p.Selection.Record.ApprovedSecrets},
+		stream:  stream, stdout: stdout, stderr: stderr, grace: grace,
 	}
 
 	return relay.loop(ctx)
@@ -96,7 +97,7 @@ type runRelay struct {
 	host    *Host
 	r       *running
 	name    string
-	secrets []string
+	secrets secretGrant
 	stream  runStream
 	stdout  io.Writer
 	stderr  io.Writer

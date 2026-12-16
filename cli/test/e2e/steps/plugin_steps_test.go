@@ -17,7 +17,10 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/cucumber/godog"
 
+	"gopkg.in/yaml.v3"
+
 	"gitlab.com/phpboyscout/go-tool-base/cli/test/e2e/support"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
 
 	minisign "gitlab.com/phpboyscout/go/signing-minisign"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
@@ -45,6 +48,7 @@ func initPluginSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a revocation list beside the plugin "([^"]*)" revokes the plugin key$`, aRevocationListBesideThePlugin)
 	ctx.Step(`^the noddy plugin is installed signed by the plugin key$`, theNoddyPluginIsInstalled)
 	ctx.Step(`^I run the noddy plugin directly$`, iRunTheNoddyPluginDirectly)
+	ctx.Step(`^the trust file approves the secret "([^"]*)" for "([^"]*)"$`, theTrustFileApprovesTheSecret)
 	ctx.Step(`^the gtb binary is running the noddy plugin's serve command$`, theBinaryIsRunningNoddyServe)
 }
 
@@ -268,4 +272,35 @@ func theBinaryIsRunningNoddyServe(ctx context.Context) (context.Context, error) 
 	}
 
 	return startSignalFixture(ctx, "noddy serve", false)
+}
+
+// theTrustFileApprovesTheSecret adds key to the plugin's approved_secrets in
+// the user's trust file, as a person editing it would (spec 0223 D35).
+func theTrustFileApprovesTheSecret(ctx context.Context, key, name string) error {
+	path := filepath.Join(getCLIWorld(ctx).configDir, ".gtb", "plugins.yaml")
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+
+	var file pluginhost.TrustFile
+	if err := yaml.Unmarshal(data, &file); err != nil {
+		return err
+	}
+
+	record, ok := file.Plugins[name]
+	if !ok {
+		return fmt.Errorf("%s has no trust record: trust it first", name)
+	}
+
+	record.ApprovedSecrets = append(record.ApprovedSecrets, key)
+	file.Plugins[name] = record
+
+	out, err := yaml.Marshal(&file)
+	if err != nil {
+		return err
+	}
+
+	return os.WriteFile(path, out, 0o600)
 }

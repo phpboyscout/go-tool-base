@@ -2,8 +2,8 @@
 Feature: Running a plugin
   A trusted plugin's commands run under the tool's own name. The tool passes
   the arguments through, relays the plugin's output, exits with the plugin's
-  exit code, and answers the secrets the plugin asks for from the tool's
-  config (spec 0223). The plugin is cli/cmd/e2e/noddy, signed with each
+  exit code, and answers a secret the plugin asks for from the tool's config
+  only once the plugin's trust record approves it (spec 0223). The plugin is cli/cmd/e2e/noddy, signed with each
   scenario's test plugin key.
 
   Background:
@@ -29,8 +29,9 @@ Feature: Running a plugin
     Then the exit code is 2
     And stderr contains "echo, secret, fail, serve"
 
-  Scenario: The tool answers a plugin's secret from its config
-    Given a config file exists with:
+  Scenario: The tool answers an approved secret from its config
+    Given the trust file approves the secret "plugins.noddy.token" for "noddy"
+    And a config file exists with:
       """
       plugins:
         noddy:
@@ -42,7 +43,22 @@ Feature: Running a plugin
     Then the exit code is 0
     And stdout contains "token=s3cret"
 
-  Scenario: A secret the config does not hold fails the run, naming its key
+  Scenario: A secret the trust record does not approve is refused, even when it is set
+    Given a config file exists with:
+      """
+      plugins:
+        noddy:
+          token:
+            env: NODDY_TOKEN
+      """
+    And I set environment variable "NODDY_TOKEN" to "s3cret"
+    When I run gtb with "noddy secret"
+    Then the exit code is not 0
+    And stdout does not contain "s3cret"
+    And stderr contains "is not approved for noddy"
+
+  Scenario: An approved secret the config does not hold fails the run, naming its key
+    Given the trust file approves the secret "plugins.noddy.token" for "noddy"
     When I run gtb with "noddy secret"
     Then the exit code is not 0
     And stderr contains "plugins.noddy.token"
