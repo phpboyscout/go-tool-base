@@ -17,13 +17,6 @@ import (
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 )
 
-// settingGracePeriod is how long a cancelled plugin has to finish before it
-// is killed (spec 0223 D39).
-const (
-	settingGracePeriod = "plugin_host.grace_period"
-	defaultGracePeriod = 10 * time.Second
-)
-
 // stderrSettle is how long the host waits for a plugin that ended its run
 // without an exit event to exit, so its stderr is complete.
 const stderrSettle = time.Second
@@ -44,14 +37,18 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 		return err
 	}
 
-	grace := h.gracePeriod()
+	grace := h.settingDuration(settingGracePeriod)
 
 	defer func() {
 		_ = r.Close(grace)
 		h.Logger.Debug("plugin stderr", slog.String("plugin", p.Plugin.Name), slog.String("stderr", r.stderr.String()))
 	}()
 
-	desc, err := r.Describe(ctx, &pluginv1.DescribeRequest{})
+	describeCtx, stopDescribe := context.WithTimeout(ctx, h.settingDuration(settingDescribeTimeout))
+	desc, err := r.Describe(describeCtx, &pluginv1.DescribeRequest{})
+
+	stopDescribe()
+
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -85,16 +82,6 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 	}
 
 	return relay.loop(ctx)
-}
-
-func (h *Host) gracePeriod() time.Duration {
-	if view := h.view(); view != nil {
-		if d := view.GetDuration(settingGracePeriod); d > 0 {
-			return d
-		}
-	}
-
-	return defaultGracePeriod
 }
 
 // runStream is the host's end of a Run call.

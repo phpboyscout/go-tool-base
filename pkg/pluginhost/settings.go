@@ -3,6 +3,7 @@ package pluginhost
 import (
 	"os"
 	"strings"
+	"time"
 
 	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
@@ -12,9 +13,23 @@ import (
 // The plugin_host settings this file reads. Every plugin_host key is refused
 // from a project file (spec 0223 D66), so only the user's own config sets one.
 const (
-	settingProxy  = "plugin_host.proxy"
-	settingCAFile = "plugin_host.ca_file"
+	settingProxy           = "plugin_host.proxy"
+	settingCAFile          = "plugin_host.ca_file"
+	settingGracePeriod     = "plugin_host.grace_period"
+	settingDescribeTimeout = "plugin_host.describe_timeout"
 )
+
+// The grace period a cancelled plugin has before it is killed (D39), and how
+// long Describe may take (D17).
+const (
+	defaultGracePeriod     = 10 * time.Second
+	defaultDescribeTimeout = 10 * time.Second
+)
+
+var durationDefaults = map[string]time.Duration{
+	settingGracePeriod:     defaultGracePeriod,
+	settingDescribeTimeout: defaultDescribeTimeout,
+}
 
 func (h *Host) getenv(key string) string {
 	if h.Getenv == nil {
@@ -31,6 +46,17 @@ func (h *Host) view() config.Reader {
 	}
 
 	return h.Config()
+}
+
+// settingDuration is a positive duration setting, or its default.
+func (h *Host) settingDuration(key string) time.Duration {
+	if view := h.view(); view != nil {
+		if d := view.GetDuration(key); d > 0 {
+			return d
+		}
+	}
+
+	return durationDefaults[key]
 }
 
 func settingString(view config.Reader, key string) string {

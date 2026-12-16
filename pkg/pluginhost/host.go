@@ -35,6 +35,11 @@ const (
 	systemFilePerm = 0o644
 )
 
+// ErrPluginDownloaded is a plugin carrying the downloaded-file mark, on a
+// host built with verification off (spec 0223 D47).
+var ErrPluginDownloaded = errors.NewSentinel("gtb.pluginhost.plugin_downloaded",
+	"the plugin was downloaded and this tool does not verify plugins")
+
 // ErrSystemTrustUnsupported is --system where the host keeps no system trust
 // file (spec 0223 D54).
 var ErrSystemTrustUnsupported = errors.NewSentinel("gtb.pluginhost.system_trust_unsupported",
@@ -69,6 +74,8 @@ type Host struct {
 
 	// signals replaces the process's own signals in tests.
 	signals <-chan os.Signal
+	// downloadedMark replaces the platform's downloaded-file check in tests.
+	downloadedMark func(path string) (bool, error)
 }
 
 // NewHost is the plugin host for p's tool.
@@ -225,6 +232,10 @@ func (h *Host) Prepare(ctx context.Context, name string) (Prepared, error) {
 	if h.Tool.Plugins.Unverified {
 		h.Logger.Warn(UnverifiedWarning(h.Tool.Name), slog.String("plugin", name))
 
+		if err := h.refuseDownloaded(plugin); err != nil {
+			return Prepared{}, err
+		}
+
 		prepared.Selection, err = files.Select(name, prepared.Digest, false)
 
 		return prepared, err
@@ -240,6 +251,27 @@ func (h *Host) Prepare(ctx context.Context, name string) (Prepared, error) {
 	}
 
 	return prepared, nil
+}
+
+// refuseDownloaded refuses a plugin that carries the downloaded-file mark
+// while verification is off: the private copy loses the mark, so nothing
+// would have checked it (spec 0223 D47).
+func (h *Host) refuseDownloaded(plugin Plugin) error {
+	check := h.downloadedMark
+	if check == nil {
+		check = hasDownloadedMark
+	}
+
+	marked, err := check(plugin.Target)
+	if err != nil {
+		return errors.Wrapf(ErrPluginRefused, "reading the downloaded-file mark on %s: %v", plugin.Target, err)
+	}
+
+	if !marked {
+		return nil
+	}
+
+	return errors.WithHint(errors.Wrapf(ErrPluginDownloaded, "%s", plugin.Target), clearMarkHint(plugin.Target))
 }
 
 func (h *Host) read(name string) (Plugin, []byte, error) {

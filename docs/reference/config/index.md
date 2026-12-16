@@ -401,6 +401,7 @@ Read by a tool that hosts plugins. A project-local file can set none of them.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `plugin_host.grace_period` | duration | `10s` | How long a cancelled plugin has to stop before it is killed. |
+| `plugin_host.describe_timeout` | duration | `10s` | How long a plugin has to describe its commands before the run fails. |
 | `plugin_host.proxy` | string | unset | The proxy given to every plugin, in place of the host's `HTTPS_PROXY` and `HTTP_PROXY`. |
 | `plugin_host.ca_file` | string | unset | The CA bundle given to every plugin, in place of the host's `SSL_CERT_FILE`. |
 | `plugins.<name>.<secret>.env` | string | unset | The name of the variable holding a secret the plugin asks for. |

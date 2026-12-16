@@ -161,6 +161,11 @@ in `plugins.yaml`. A pinned transport that fails is an error, never a fallback
 handshake keyed by a token the host writes to the plugin's stdin, and the
 plugin accepts no second connection (D11).
 
+A tool built with verification off checks no signature, so on macOS it refuses
+a plugin that still carries the quarantine mark a download leaves, and says how
+to clear it. The private copy would lose the mark, so nothing else would check
+it (D47).
+
 **What the host tells it.** The host's first message gives the plugin the host's
 version, the fingerprints of the release keys the host was built with, and the
 proxy and certificate settings from the host's environment (`HTTPS_PROXY`,
@@ -200,6 +205,7 @@ command or flag the plugin does not declare exits 2.
 | Setting | Default | What it does |
 | :--- | :--- | :--- |
 | `plugin_host.grace_period` | `10s` | How long a cancelled plugin has before it is killed. |
+| `plugin_host.describe_timeout` | `10s` | How long a plugin has to describe its commands before the run fails. |
 | `plugin_host.proxy` | unset | The proxy given to every plugin, in place of `HTTPS_PROXY` and `HTTP_PROXY`. |
 | `plugin_host.ca_file` | unset | The CA bundle given to every plugin, in place of `SSL_CERT_FILE`. |
 

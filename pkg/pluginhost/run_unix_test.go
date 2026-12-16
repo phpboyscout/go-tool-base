@@ -238,10 +238,16 @@ func runHang(t *testing.T, h *Host, p Prepared, after func()) (time.Duration, er
 	}
 }
 
-func TestGracePeriod_DefaultsToTenSeconds(t *testing.T) {
+func TestSettingDuration_DefaultsWhenUnsetOrNotPositive(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, 10*time.Second, (&Host{}).gracePeriod(), "spec 0223 D39")
+	assert.Equal(t, 10*time.Second, (&Host{}).settingDuration(settingGracePeriod), "spec 0223 D39")
+
+	h := &Host{}
+	withSettings(t, h, "plugin_host:\n  grace_period: -1s\n  describe_timeout: 3s\n")
+
+	assert.Equal(t, 10*time.Second, h.settingDuration(settingGracePeriod))
+	assert.Equal(t, 3*time.Second, h.settingDuration(settingDescribeTimeout))
 }
 
 // syncWriter is a buffer the relay writes while a test reads it.
