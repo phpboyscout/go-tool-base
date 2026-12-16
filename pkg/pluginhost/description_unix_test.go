@@ -3,12 +3,15 @@
 package pluginhost
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 )
 
 // installNoddy puts the test plugin in a fresh tool directory of h's, as the
@@ -57,4 +60,39 @@ func TestRecord_CachedTreeIsNilWithoutOne(t *testing.T) {
 	tree, err := Record{}.CachedTree()
 	require.NoError(t, err)
 	assert.Nil(t, tree)
+}
+
+func TestTrust_RefusesASecretOutsideThePluginsSection(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+	installNoddy(t, h, p.Binary)
+
+	h.describer = func(context.Context, Prepared) (*pluginv1.DescribeResponse, error) {
+		return &pluginv1.DescribeResponse{Secrets: []string{"plugins.Noddy.token"}}, nil
+	}
+
+	_, err := h.Trust(t.Context(), "noddy", TrustOptions{Scope: ScopeUser})
+	require.ErrorIs(t, err, ErrSecretRefused, "D42")
+}
+
+func TestTrust_RefusesAConfigKeyItWouldRefuseAtRun(t *testing.T) {
+	t.Parallel()
+
+	for name, desc := range map[string]*pluginv1.DescribeResponse{
+		"a key above a secret":     {Secrets: []string{"plugins.noddy.token"}, ConfigKeys: []*pluginv1.ConfigKey{{Key: "plugins.noddy", Field: "name"}}},
+		"another plugin's section": {ConfigKeys: []*pluginv1.ConfigKey{{Key: "plugins.other.token", Field: "name"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			h, p := testLaunchHost(t, "1.2.3")
+			installNoddy(t, h, p.Binary)
+
+			h.describer = func(context.Context, Prepared) (*pluginv1.DescribeResponse, error) { return desc, nil }
+
+			_, err := h.Trust(t.Context(), "noddy", TrustOptions{Scope: ScopeUser})
+			require.ErrorIs(t, err, ErrConfigRefused, "refused where the user is looking, not only at every run")
+		})
+	}
 }

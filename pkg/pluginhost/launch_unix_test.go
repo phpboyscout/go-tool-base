@@ -44,7 +44,24 @@ func testPlugin() *plugin.Plugin {
 		Host:    "tool",
 		Version: "1.0.0",
 		Secrets: []string{"plugins.noddy.token"},
+		// FlagValue stands in for a plugin's own config message: a string
+		// field and a repeated one.
+		Config:     &pluginv1.FlagValue{},
+		ConfigKeys: []plugin.ConfigKey{{Key: "greeting", Field: "name"}},
 		Commands: []*plugin.Command{
+			{
+				Name: "config",
+				Run: func(_ context.Context, inv *plugin.Invocation) error {
+					cfg := &pluginv1.FlagValue{}
+					if err := inv.Config(cfg); err != nil {
+						return err
+					}
+
+					_, err := fmt.Fprintf(inv.Stdout(), "name=%s values=%s\n", cfg.GetName(), strings.Join(cfg.GetValues(), ","))
+
+					return err
+				},
+			},
 			{
 				Name:  "echo",
 				Flags: []plugin.Flag{{Name: "shout", Type: plugin.Bool}, {Name: "prefix", Shorthand: "p", Type: plugin.String}},

@@ -44,7 +44,7 @@ func (h *Host) answerSecret(ctx context.Context, plugin string, grant secretGran
 }
 
 func (h *Host) resolveSecret(ctx context.Context, plugin string, grant secretGrant, key string) (string, error) {
-	if !strings.HasPrefix(key, "plugins."+plugin+".") || !slices.Contains(grant.listed, key) {
+	if !strings.HasPrefix(key, pluginPrefix(plugin)+".") || !slices.Contains(grant.listed, key) {
 		return "", errors.Wrapf(ErrSecretRefused, "%s", key)
 	}
 

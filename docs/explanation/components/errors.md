@@ -246,6 +246,7 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 | `ErrPluginUsage` | the plugin command was not used correctly | The words after the plugin's name name no runnable command, or pass a flag that command does not declare. Exit code 2. |
 | `ErrPluginEnded` | the plugin ended without reporting how its run went | The plugin crashed or exited mid-run. The error carries its stderr. Exit code 70. |
 | `ErrSecretRefused` | the plugin may not have this secret | The plugin asked for a secret it did not list, one outside its own `plugins.<name>.` subtree, or one its trust record does not approve in `approved_secrets`. The plugin is told so and gets no value. |
+| `ErrConfigRefused` | the plugin's config was refused | A key in the `plugins.<name>` section, or a config key the plugin names, does not fit its config message: a key that is no field, a value of the wrong type, both names of one field, two members of a `oneof`, or a field filled twice. Or the config key is not approved in its trust record, or the message or a config key would read one of the plugin's secrets (at, below or above it), or the key is in another plugin's section. The error names the key; trust the plugin again to approve a new key. |
 | `ErrPluginDownloaded` | the plugin was downloaded and this tool does not verify plugins | macOS only: the tool was built with plugin verification off, and the plugin carries the quarantine mark a download leaves. Clear it with `xattr -d com.apple.quarantine <path>` once you trust where it came from. |
 
 ---

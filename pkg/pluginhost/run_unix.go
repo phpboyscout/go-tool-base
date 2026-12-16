@@ -54,6 +54,10 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 		return errorhandling.WithExitCode(err, errorhandling.ExitCodeUsage)
 	}
 
+	if start.Config, err = h.payload(p.Plugin.Name, desc, p.Selection.Record); err != nil {
+		return err
+	}
+
 	// The stream outlives ctx, so a cancelled run can still say so and hear
 	// the plugin's answer.
 	streamCtx, stopStream := context.WithCancel(context.WithoutCancel(ctx))

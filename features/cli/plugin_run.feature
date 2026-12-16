@@ -68,6 +68,29 @@ Feature: Running a plugin
     Then the exit code is not 0
     And stderr contains "plugins.noddy.token"
 
+  Scenario: The plugin receives its config section as its typed payload
+    Given a config file exists with:
+      """
+      plugins:
+        noddy:
+          name: kettle
+          values: [tea, milk]
+      """
+    When I run gtb with "noddy config"
+    Then the exit code is 0
+    And stdout contains "name=kettle values=tea,milk"
+
+  Scenario: Config the plugin's payload has no field for is refused, naming the key
+    Given a config file exists with:
+      """
+      plugins:
+        noddy:
+          colour: red
+      """
+    When I run gtb with "noddy config"
+    Then the exit code is not 0
+    And stderr contains "colour"
+
   Scenario: Run directly, the plugin says it belongs to the tool
     When I run the noddy plugin directly
     Then the exit code is 2

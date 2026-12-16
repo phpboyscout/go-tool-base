@@ -22,8 +22,7 @@ The design is [spec 0223](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/sp
 !!! note "What a plugin run does not do yet"
     A trusted plugin runs on Linux and macOS. On Windows it is refused with
     "this build of the tool checks plugins but cannot launch them yet".
-    Progress is logged at debug level rather than drawn, and a plugin gets no
-    config beyond the secrets it asks for.
+    Progress is logged at debug level rather than drawn.
 
 ## Linking the host
 
@@ -204,6 +203,47 @@ plugins:
   deploy:
     token:
       env: DEPLOY_TOKEN
+```
+
+**Config.** A plugin that takes config declares its own protobuf message, and
+the host builds it field by field: for each field the message declares, it
+reads `plugins.<name>.<field>` from config, under the field's proto name or its
+JSON name. Nothing else in the section is read, so a secret there never
+reaches the payload. It crosses only when the plugin asks (D73).
+
+Keys follow the tool's config. By default config lowercases every key, so any
+capitalisation works, and the keys of a map field arrive lowercased. A tool
+that keeps key case (`props.KeyCaseExact`) takes each name spelt exactly,
+inside lists and maps of messages too. A list or map of messages, or a
+well-known type such as `google.protobuf.Struct`, is read whole at its key. A
+message read whole, `Struct` included, cannot sit above one of the plugin's
+secrets, since it would carry it.
+
+A plugin can also name config keys outside its section, each filling one
+field, and `plugin trust` approves them as it does secrets. Each of these fails
+the run, naming the key:
+
+- a key that is no field (several are named in order);
+- a value that does not fit, or a plain value or null where a message is
+  declared;
+- both names of one field set, or two members of one `oneof`, whether in the
+  section or split between it and config keys;
+- a field set both in the section and by a config key, or by two config keys;
+- a set config key that is not approved.
+
+So does a plugin whose message has a field for one of its secrets, or two
+fields with the same name ignoring case, or that names a config key at, below
+or above a secret or in another plugin's section (D46, D49, D73). `plugin trust`
+refuses such a config key too, rather than approving one every run would
+refuse. A plugin that
+lists a secret outside its own `plugins.<name>.` section, spelt exactly, cannot
+be trusted or run (D42).
+
+```yaml
+plugins:
+  deploy:
+    region: eu-west-2
+    targets: [web, worker]
 ```
 
 **Stopping.** Ctrl-C or SIGTERM asks the plugin to stop, waits the grace period,
