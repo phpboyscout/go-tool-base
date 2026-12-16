@@ -16,6 +16,7 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator"
 	pluginfeature "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 )
 
 const hostManifest = "properties:\n  name: tool\n  module_path: github.com/acme/tool\ncommands:\n  - name: post\n    description: publish\n"
@@ -145,9 +146,10 @@ func TestEnablePlugins_Refuses(t *testing.T) {
 		"--no-key with verification on":    {[]string{"--no-key"}, ErrPluginFlags},
 		"--no-key with a key":              {[]string{"--no-key", "--allow-unverified", "--public-key", "/keys/plugin.asc"}, ErrPluginFlags},
 		"a partner without an endorsement": {[]string{"--public-key", "/keys/plugin.asc", "--partner", "/keys/partner.asc"}, ErrPluginFlags},
-		"an email the key does not carry":  {[]string{"--public-key", "/keys/plugin.asc", "--email", "other@acme.test"}, ErrPluginKeyEmail},
-		"external with no shared email":    {[]string{"--public-key", "/keys/plugin.asc", "--public-key", "/keys/other.asc", "--key-source", "external"}, ErrPluginKeyEmail},
-		"a key source outside the choices": {[]string{"--key-source", "dns"}, ErrInvalidKeySource},
+		"an email the key does not carry":  {[]string{"--public-key", "/keys/plugin.asc", "--email", "other@acme.test"}, generator.ErrPluginKeyEmail},
+		"external with no shared email":    {[]string{"--public-key", "/keys/plugin.asc", "--public-key", "/keys/other.asc", "--key-source", "external"}, generator.ErrPluginKeyEmail},
+		"a key source outside the choices": {[]string{"--key-source", "dns"}, scaffold.ErrBadValue},
+		"an email that is not one address": {[]string{"--email", "Plugins <plugins@acme.test>"}, ErrPluginFlags},
 		"a backend sigillum lacks":         {[]string{"--backend", "gpg"}, ErrInvalidBackend},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -183,4 +185,19 @@ func TestEnablePlugins_AllowUnverifiedWithNoKey(t *testing.T) {
 	assert.Empty(t, out, "a keyless host on purpose is not told to mint one")
 	assert.Equal(t, pluginfeature.VerificationOff, pluginOptions(t, p)[pluginfeature.OptionVerification])
 	assert.Contains(t, readFile(t, fs, "/work/pkg/cmd/root/cmd.go"), "const pluginsUnverified = true")
+}
+
+func TestEnablePlugins_UnverifiedHostIsNotToldToMintAKey(t *testing.T) {
+	t.Parallel()
+
+	fs := afero.NewMemMapFs()
+	p := newTestProps(fs)
+	writeProject(t, fs, hostManifest)
+
+	_, err := runPlugins(t, p, "--allow-unverified", "--no-key")
+	require.NoError(t, err)
+
+	out, err := runPlugins(t, p)
+	require.NoError(t, err)
+	assert.Empty(t, out, "a host that runs plugins unchecked refuses none for want of a key")
 }

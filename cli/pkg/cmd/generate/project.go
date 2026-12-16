@@ -59,6 +59,9 @@ type SkeletonOptions struct {
 	// FeatureOptions are the described features' option values, by feature
 	// (spec 0227 D6).
 	FeatureOptions map[string]map[string]string
+	// PluginKeys are plugin key files the new plugin host embeds.
+	PluginKeys []string
+	pluginKeys pluginKeyRunner
 	// featureOptionArgs are the raw --feature-option values.
 	featureOptionArgs []string
 	// requestedFeatureOptions are the parsed --feature-option values, kept to
@@ -252,6 +255,8 @@ otherwise supply the flags directly.`,
 		"Release channel for self-update: forge (this project's forge releases, the default when hosted) or static (a pointer and per-tag manifests at --release-base-url, no forge involved)")
 	cmd.Flags().StringVar(&opts.ReleaseBaseURL, "release-base-url", "",
 		"Static release channel: the https location the release publishes under (see docs/reference/static-release-channel.md for the layout)")
+	cmd.Flags().StringArrayVar(&opts.PluginKeys, "plugin-key", nil,
+		"With the plugins feature: a plugin key to embed, an armored OpenPGP public key file; repeatable")
 	cmd.Flags().StringVar(&opts.HomebrewTap, "homebrew-tap", "",
 		"Publish a Homebrew cask on release to this tap, <owner>/<name> on the project's own GitLab or GitHub")
 
@@ -2056,7 +2061,23 @@ func (o *SkeletonOptions) Run(ctx context.Context, p *props.Props) error {
 		NoVerify:  o.NoVerify,
 	}).EnableRealTemplateClone()
 
-	return gen.GenerateSkeleton(ctx, o.skeletonConfig(templates))
+	pluginKeys, err := o.resolvePluginKeys(ctx, p)
+	if err != nil {
+		return err
+	}
+
+	cfg := o.skeletonConfig(templates)
+	cfg.PluginKeys = pluginKeys
+
+	if err := gen.GenerateSkeleton(ctx, cfg); err != nil {
+		return err
+	}
+
+	if o.needsPluginKey() && len(pluginKeys) == 0 && !o.shared.dryRun() {
+		o.reportKeylessHost(p, p.GetIO().Out())
+	}
+
+	return nil
 }
 
 // skeletonConfig assembles the generator's input from the resolved options.

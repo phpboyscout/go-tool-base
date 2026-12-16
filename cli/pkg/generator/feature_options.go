@@ -341,3 +341,35 @@ func diffFeatureOptions(before, after []ManifestFeature) []string {
 
 	return out
 }
+
+// EnableFeatureWithOptions turns the feature named id on and records options
+// for it, in one manifest write.
+func (g *Generator) EnableFeatureWithOptions(ctx context.Context, id string, options map[string]string) error {
+	return g.editFeatureOption(ctx, func(features []ManifestFeature) ([]ManifestFeature, error) {
+		var err error
+
+		for _, option := range slices.Sorted(maps.Keys(options)) {
+			if features, err = setFeatureOption(features, id, option, options[option]); err != nil {
+				return nil, err
+			}
+		}
+
+		return upsertOrClearFeature(features, id, true), nil
+	})
+}
+
+// FeatureOptions are the options of the feature named id as the manifest
+// records them, defaults filled in.
+func (g *Generator) FeatureOptions(id string) (map[string]string, error) {
+	f, err := optionedFeature(id)
+	if err != nil {
+		return nil, err
+	}
+
+	m, err := g.loadManifest()
+	if err != nil {
+		return nil, err
+	}
+
+	return optionValues(f, m.Properties.Features), nil
+}

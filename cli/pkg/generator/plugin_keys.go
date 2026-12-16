@@ -2,7 +2,7 @@ package generator
 
 import (
 	"bytes"
-	"context"
+	"fmt"
 	"maps"
 	"path"
 	"path/filepath"
@@ -18,6 +18,7 @@ import (
 	pluginfeature "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/pluginkeys"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
 var (
@@ -32,6 +33,10 @@ var (
 		"invalid plugin key or partner name")
 	// ErrPluginNoKey is a host whose key settings need a plugin key it does
 	// not have.
+	// ErrPluginKeyEmail is a key source that looks the plugin key up over WKD,
+	// with plugin keys that share no one email to look it up by.
+	ErrPluginKeyEmail = errors.NewSentinel("gtb.generator.plugin_key_email",
+		"the plugin keys give no WKD address for this key source")
 	ErrPluginNoKey = errors.NewSentinel("gtb.generator.plugin_no_key",
 		"the host has no plugin key")
 )
@@ -53,6 +58,9 @@ type PluginPartnerFiles struct {
 type PluginKeyChange struct {
 	Keys     map[string][]byte
 	Partners []PluginPartnerFiles
+	// KeySource is the host's key source. Any but embedded needs the plugin
+	// keys to share one email.
+	KeySource string
 }
 
 // PluginKeyPlan is a checked PluginKeyChange, ready to write.
@@ -67,13 +75,7 @@ type PluginKeyPlan struct {
 	Added []string
 }
 
-// Email is the WKD address the host's plugin keys share.
-func (p *PluginKeyPlan) Email() (string, error) {
-	return pluginkeys.Email(p.Keys)
-}
-
-// PluginKeyFileName is the name a plugin key at src is embedded under.
-func PluginKeyFileName(src string) string {
+func pluginKeyFileNameFor(src string) string {
 	name := filepath.Base(src)
 	if !strings.HasSuffix(name, ".asc") {
 		name += ".asc"
@@ -82,13 +84,48 @@ func PluginKeyFileName(src string) string {
 	return name
 }
 
+// PluginPartnerName is the name a partner key at src is embedded under.
+func PluginPartnerName(src string) string {
+	return strings.TrimSuffix(filepath.Base(src), ".asc")
+}
+
+// ReadPluginKeys reads plugin key files by the name each is embedded under,
+// checking each is one armored public key before anything is written.
+func ReadPluginKeys(fs afero.Fs, srcs []string) (map[string][]byte, error) {
+	keys := make(map[string][]byte, len(srcs))
+
+	for _, src := range srcs {
+		body, err := afero.ReadFile(fs, src)
+		if err != nil {
+			return nil, errors.Wrapf(err, "reading plugin key %s", src)
+		}
+
+		if _, err := pluginkeys.Public(body); err != nil {
+			return nil, errors.Wrapf(err, "plugin key %s", src)
+		}
+
+		name := pluginKeyFileNameFor(src)
+		if _, dup := keys[name]; dup {
+			return nil, errors.Wrapf(ErrPluginKeyName, "two plugin keys are both named %s", name)
+		}
+
+		keys[name] = body
+	}
+
+	return keys, nil
+}
+
 // PlanPluginKeys checks change against the keys the project already embeds and
 // writes nothing. Every key must be one armored public key, every partner must
 // be endorsed by a plugin key, and a file already embedded must match.
 func (g *Generator) PlanPluginKeys(change PluginKeyChange) (*PluginKeyPlan, error) {
-	plan := &PluginKeyPlan{fs: g.props.FS, root: g.config.Path, writes: map[string][]byte{}}
+	return g.planPluginKeys(g.config.Path, change)
+}
 
-	existing, err := g.embeddedPluginKeys()
+func (g *Generator) planPluginKeys(root string, change PluginKeyChange) (*PluginKeyPlan, error) {
+	plan := &PluginKeyPlan{fs: g.props.FS, root: root, writes: map[string][]byte{}}
+
+	existing, err := g.embeddedPluginKeys(root)
 	if err != nil {
 		return nil, err
 	}
@@ -101,27 +138,44 @@ func (g *Generator) PlanPluginKeys(change PluginKeyChange) (*PluginKeyPlan, erro
 		}
 	}
 
-	if len(change.Partners) == 0 {
-		return plan, nil
+	if err := setup.CheckTrustKeys(plan.Keys, nil); err != nil {
+		return nil, errors.Wrap(err, "checking the plugin keys")
 	}
 
-	if len(plan.Keys) == 0 {
-		return nil, errors.WithHint(errors.Wrap(ErrPluginNoKey, "a partner needs a plugin key to endorse it"),
-			"Add the plugin key with --public-key.")
+	if err := checkPluginKeyEmail(change.KeySource, plan.Keys); err != nil {
+		return nil, err
 	}
 
-	trusted, err := verify.LoadTrustSet(plan.Keys...)
-	if err != nil {
-		return nil, errors.Wrap(err, "loading the plugin keys")
-	}
-
-	for _, partner := range change.Partners {
-		if err := plan.addPartner(trusted, partner); err != nil {
-			return nil, err
-		}
+	if err := plan.addPartners(change.Partners); err != nil {
+		return nil, err
 	}
 
 	return plan, nil
+}
+
+// addPartners stages each partner, which a plugin key must endorse.
+func (p *PluginKeyPlan) addPartners(partners []PluginPartnerFiles) error {
+	if len(partners) == 0 {
+		return nil
+	}
+
+	if len(p.Keys) == 0 {
+		return errors.WithHint(errors.Wrap(ErrPluginNoKey, "a partner needs a plugin key to endorse it"),
+			"Add the plugin key with --public-key.")
+	}
+
+	trusted, err := verify.LoadTrustSet(p.Keys...)
+	if err != nil {
+		return errors.Wrap(err, "loading the plugin keys")
+	}
+
+	for _, partner := range partners {
+		if err := p.addPartner(trusted, partner); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (p *PluginKeyPlan) addKey(name string, key []byte) error {
@@ -213,8 +267,8 @@ func (p *PluginKeyPlan) Write() error {
 
 // embeddedPluginKeys are the plugin keys in the project's trust-keys
 // directory, as the generated accessor embeds them.
-func (g *Generator) embeddedPluginKeys() ([][]byte, error) {
-	dir := filepath.Join(g.config.Path, pluginfeature.TrustKeysDir)
+func (g *Generator) embeddedPluginKeys(root string) ([][]byte, error) {
+	dir := filepath.Join(root, pluginfeature.TrustKeysDir)
 
 	matches, err := afero.Glob(g.props.FS, filepath.Join(dir, "*.asc"))
 	if err != nil {
@@ -237,34 +291,73 @@ func (g *Generator) embeddedPluginKeys() ([][]byte, error) {
 	return keys, nil
 }
 
-// EnableFeatureWithOptions turns the feature named id on and records options
-// for it, in one manifest write.
-func (g *Generator) EnableFeatureWithOptions(ctx context.Context, id string, options map[string]string) error {
-	return g.editFeatureOption(ctx, func(features []ManifestFeature) ([]ManifestFeature, error) {
-		var err error
+// checkPluginKeyEmail refuses keys a host could never look up: doctor fails
+// such a host and it refuses every plugin.
+func checkPluginKeyEmail(source string, keys [][]byte) error {
+	if len(keys) == 0 || source == "" || source == props.PluginKeySourceDefault {
+		return nil
+	}
 
-		for _, option := range slices.Sorted(maps.Keys(options)) {
-			if features, err = setFeatureOption(features, id, option, options[option]); err != nil {
-				return nil, err
-			}
-		}
+	if _, err := pluginkeys.Email(keys); err != nil {
+		return errors.WithHint(errors.Wrapf(ErrPluginKeyEmail, "key source %s: %v", source, err),
+			"Mint the plugin keys with one shared email, or keep the key source embedded.")
+	}
 
-		return upsertOrClearFeature(features, id, true), nil
-	})
+	return nil
 }
 
-// FeatureOptions are the options of the feature named id as the manifest
-// records them, defaults filled in.
-func (g *Generator) FeatureOptions(id string) (map[string]string, error) {
-	f, err := optionedFeature(id)
+// planSkeletonPluginKeys checks the plugin keys a new project is generated
+// with against its key source, before a file is written. The plan is empty when
+// there are none.
+func (g *Generator) planSkeletonPluginKeys(config SkeletonConfig) (*PluginKeyPlan, error) {
+	if len(config.PluginKeys) == 0 {
+		return &PluginKeyPlan{}, nil
+	}
+
+	source, err := featureOptionValue(config.Features, string(pluginfeature.ID), pluginfeature.OptionKeySource)
 	if err != nil {
 		return nil, err
 	}
 
-	m, err := g.loadManifest()
-	if err != nil {
-		return nil, err
+	return g.planPluginKeys(config.Path, PluginKeyChange{Keys: config.PluginKeys, KeySource: source})
+}
+
+// PluginKeyCommands are the sigillum commands that make a plugin key and
+// publish it over WKD, for an author whose host has none. gtb links no signing
+// backend, so it prints them (spec 0223 D57).
+func PluginKeyCommands(tool, backend, keyID, email string) string {
+	if backend == "" {
+		backend = "aws-kms"
 	}
 
-	return optionValues(f, m.Properties.Features), nil
+	if keyID == "" {
+		keyID = "<key id, ARN or PEM path>"
+	}
+
+	return fmt.Sprintf(`Make the plugin key with sigillum, then embed it:
+
+  sigillum keys mint --backend %s --key-id %s \
+      --name %q --email %s --output plugin-key.asc
+  gtb enable plugins --public-key plugin-key.asc
+
+`, backend, keyID, tool+" plugins", emailOrPlaceholder(email)) + PluginWKDCommand(email)
+}
+
+// PluginWKDCommand is the sigillum command that publishes a host's plugin
+// keys over WKD, for key source external or both.
+func PluginWKDCommand(email string) string {
+	return fmt.Sprintf(`For key source external or both, publish the key over WKD:
+
+  sigillum keys wkd --domain <your-domain> --email %s \
+      --output ./wkd-staging %s/*.asc
+
+`, emailOrPlaceholder(email), pluginfeature.TrustKeysDir)
+}
+
+func emailOrPlaceholder(email string) string {
+	if email == "" {
+		return "<plugins@your-domain>"
+	}
+
+	return email
 }

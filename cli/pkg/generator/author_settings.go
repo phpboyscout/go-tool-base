@@ -95,6 +95,7 @@ var authorSettings = []AuthorSetting{
 	{Field: "ReleaseBaseURL", Kind: KindSetting, Flag: "release-base-url", Wizard: "release-base-url", Manifest: "release_source.static.base_url"},
 	{Field: "GoVersion", Kind: KindSetting, Flag: "go-version", Manifest: "version.go"},
 	{Field: "Path", Kind: KindRunOption, Flag: "path"},
+	{Field: "PluginKeys", Kind: KindRunOption, Flag: "plugin-key"},
 }
 
 // AuthorSettings returns the classification of every SkeletonConfig field.

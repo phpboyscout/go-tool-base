@@ -35,8 +35,11 @@ asked for: `gtb generate --features ...,plugins`, or
 existing project. Either writes `cmd/<tool>/plugins.go`, the trust-keys
 package's `internal/trustkeys/plugins.go` with its `plugins/` directory, and two
 constants in the root that fix verification and the key source.
-`gtb enable plugins --public-key` embeds the plugin key there, and a re-run adds
-a rotated key or a partner.
+`gtb generate --plugin-key` and `gtb enable plugins --public-key` embed the
+plugin key there, and a re-run of `enable` adds a rotated key or a partner.
+Without one, an interactive `generate` with `sigillum` on the `PATH` offers to
+make the key, and a host left keyless is warned about at generate and refuses
+its plugin commands at run time.
 
 ```go
 import _ "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"

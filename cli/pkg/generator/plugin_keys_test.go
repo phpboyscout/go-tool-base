@@ -15,9 +15,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	pluginfeature "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/pluginkeys"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
 func pgpEntity(t *testing.T, email string) *openpgp.Entity {
@@ -89,7 +91,7 @@ func TestPlanPluginKeys_AddsAKeyOnceAndRefusesADifferentOne(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, rotated.Keys, 2, "a rotation embeds both keys")
 
-	email, err := rotated.Email()
+	email, err := pluginkeys.Email(rotated.Keys)
 	require.NoError(t, err)
 	assert.Equal(t, "plugins@example.test", email)
 }
@@ -198,4 +200,99 @@ func TestEnableFeatureWithOptions_OneWrite(t *testing.T) {
 
 	_, err = p.FS.Stat("/proj/cmd/test-project/plugins.go")
 	require.NoError(t, err, "enabling writes the host's link")
+}
+
+func TestGenerateSkeleton_EmbedsThePluginKeys(t *testing.T) {
+	t.Parallel()
+
+	fs := afero.NewMemMapFs()
+	p := &props.Props{FS: fs, Logger: logger.NewNoop(), Config: emptyTestStore(t)}
+	g := New(p, &Config{})
+	g.runCommand = func(_ context.Context, _, _ string, _ ...string) ([]byte, error) { return []byte("done"), nil }
+
+	key := pgpPublic(t, pgpEntity(t, "plugins@example.test"))
+
+	require.NoError(t, g.GenerateSkeleton(context.Background(), SkeletonConfig{
+		Name: "tool", Repo: "acme/tool", Host: "github.com", Path: "/proj",
+		Features:   []ManifestFeature{{Name: "plugins", Enabled: true}},
+		PluginKeys: map[string][]byte{"plugin-key.asc": key},
+	}))
+
+	got, err := afero.ReadFile(fs, filepath.Join("/proj", pluginfeature.TrustKeysDir, "plugin-key.asc"))
+	require.NoError(t, err)
+	assert.Equal(t, key, got)
+}
+
+func TestGenerateSkeleton_RefusesKeysAnExternalHostCannotLookUp(t *testing.T) {
+	t.Parallel()
+
+	fs := afero.NewMemMapFs()
+	p := &props.Props{FS: fs, Logger: logger.NewNoop(), Config: emptyTestStore(t)}
+	g := New(p, &Config{})
+	g.runCommand = func(_ context.Context, _, _ string, _ ...string) ([]byte, error) { return []byte("done"), nil }
+
+	err := g.GenerateSkeleton(context.Background(), SkeletonConfig{
+		Name: "tool", Repo: "acme/tool", Host: "github.com", Path: "/proj",
+		Features: []ManifestFeature{{Name: "plugins", Enabled: true,
+			Options: map[string]string{pluginfeature.OptionKeySource: "external"}}},
+		PluginKeys: map[string][]byte{
+			"a.asc": pgpPublic(t, pgpEntity(t, "a@example.test")),
+			"b.asc": pgpPublic(t, pgpEntity(t, "b@example.test")),
+		},
+	})
+	require.ErrorIs(t, err, ErrPluginKeyEmail)
+
+	exists, _ := afero.DirExists(fs, "/proj")
+	assert.False(t, exists, "a refused key is refused before the project is written")
+}
+
+func TestPlanPluginKeys_RefusesOneKeyUnderTwoNames(t *testing.T) {
+	t.Parallel()
+
+	g, _ := pluginTestGenerator(t)
+	key := pgpPublic(t, pgpEntity(t, "plugins@example.test"))
+
+	_, err := g.PlanPluginKeys(PluginKeyChange{Keys: map[string][]byte{"a.asc": key, "b.asc": key}})
+	require.ErrorIs(t, err, setup.ErrDuplicateTrustKey, "a key embedded twice no longer matches its WKD bucket")
+}
+
+func TestPlanPluginKeys_ExternalKeySourceNeedsOneEmail(t *testing.T) {
+	t.Parallel()
+
+	keys := map[string][]byte{
+		"a.asc": pgpPublic(t, pgpEntity(t, "a@example.test")),
+		"b.asc": pgpPublic(t, pgpEntity(t, "b@example.test")),
+	}
+
+	for _, source := range []string{"external", "both"} {
+		g, _ := pluginTestGenerator(t)
+
+		_, err := g.PlanPluginKeys(PluginKeyChange{Keys: keys, KeySource: source})
+		require.ErrorIs(t, err, ErrPluginKeyEmail, source)
+	}
+
+	g, _ := pluginTestGenerator(t)
+
+	_, err := g.PlanPluginKeys(PluginKeyChange{Keys: keys, KeySource: props.PluginKeySourceDefault})
+	require.NoError(t, err, "an embedded key source never looks the key up")
+}
+
+func TestReadPluginKeys(t *testing.T) {
+	t.Parallel()
+
+	fs := afero.NewMemMapFs()
+	key := pgpPublic(t, pgpEntity(t, "plugins@example.test"))
+	require.NoError(t, afero.WriteFile(fs, "/a/plugin", key, 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/b/plugin.asc", pgpPublic(t, pgpEntity(t, "plugins@example.test")), 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/c/not-a-key.asc", []byte("hello"), 0o644))
+
+	keys, err := ReadPluginKeys(fs, []string{"/a/plugin"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]byte{"plugin.asc": key}, keys)
+
+	_, err = ReadPluginKeys(fs, []string{"/a/plugin", "/b/plugin.asc"})
+	require.ErrorIs(t, err, ErrPluginKeyName, "two keys under one name")
+
+	_, err = ReadPluginKeys(fs, []string{"/c/not-a-key.asc"})
+	require.ErrorIs(t, err, pluginkeys.ErrNotPublicKey)
 }

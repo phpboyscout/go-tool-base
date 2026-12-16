@@ -8,7 +8,7 @@ Feature: A generated tool can host plugins
   survive regeneration and a lost manifest.
 
   Covers https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0223-a-tool-can-ship-heavyweight-commands-as-a-plugin
-  (D9, D23, D57, D68) under https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0227-a-feature-describes-its-own-scaffold.
+  (D9, D23, D57, D68, D70) under https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0227-a-feature-describes-its-own-scaffold.
 
   Scenario: A fresh project hosts no plugins
     Given a freshly generated gtb project
@@ -76,3 +76,14 @@ Feature: A generated tool can host plugins
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file contains "const pluginsUnverified = true"
     And the project output does not contain "sigillum keys mint"
+
+  Scenario: Generating a host with no key warns and says how to make one
+    When I generate a gtb project with features "init,update,docs,plugins"
+    Then the project exit code is 0
+    And the project output contains "sigillum keys mint --backend aws-kms"
+    And the project output contains "gtb enable plugins --public-key plugin-key.asc"
+
+  Scenario: A plugin key needs the plugins feature
+    When I generate a gtb project with the flags "--features init,update,docs --plugin-key plugin-key.asc"
+    Then the project exit code is not zero
+    And the project output contains "--plugin-key needs the plugins feature"
