@@ -153,6 +153,15 @@ names the revoked key and its revoke date.
 command and exits with the plugin's exit code. Each run starts its own plugin
 process, which ends with it (spec 0223 D36).
 
+**Reading the arguments.** The host reads the words after the plugin's name
+with cobra, against the command tree the running plugin describes, as the
+tool reads its own commands. A flag's value must parse as the flag's type and,
+where the plugin lists allowed values, be one of them. A required flag must be
+given, and the arguments must fall within the bounds the command declares, so
+a command that declares none takes none. Anything else is a usage error, exit
+code 2, before the plugin is asked to run. Each value is passed on as written,
+once per time the flag is given.
+
 **Help and completion.** `<tool> <plugin> --help`, `<tool> help <plugin>`,
 and `--help` after any of its commands, print from the command tree recorded
 when the plugin was trusted. Shell completion offers the same commands and

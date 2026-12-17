@@ -2,175 +2,147 @@ package pluginhost
 
 import (
 	"slices"
+	"strconv"
 	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 )
 
-// ErrPluginUsage is a plugin invocation that names no runnable command or
-// passes a flag the command does not declare.
+// ErrPluginUsage is a plugin invocation that names no runnable command, or
+// that breaks the flags, flag values or arguments its command declares.
 var ErrPluginUsage = errors.NewSentinel("gtb.pluginhost.plugin_usage", "the plugin command was not used correctly")
 
-// startFor splits a raw invocation into the command path, its flags and its
-// arguments, against the commands the plugin described. Leading words name
-// the command and the rest are read against its flags and its ancestors'
-// persistent ones, as the plugin itself reads them.
+// startFor reads a raw invocation against the commands the plugin described,
+// with cobra, as the plugin's own help presents them: the command path, its
+// flags with their types, allowed values and required ones checked, and its
+// arguments within their declared bounds.
 func startFor(root *pluginv1.Command, args []string) (*pluginv1.Start, error) {
-	cmd := root
+	mounted := cobraTree(root, nil, newParsedValue)
 
-	var (
-		path  []string
-		flags []*pluginv1.Flag
-	)
-
-	i := 0
-	for ; i < len(args) && !strings.HasPrefix(args[i], "-"); i++ {
-		sub := lookupCommand(cmd.GetCommands(), args[i])
-		if sub == nil {
-			break
-		}
-
-		path = append(path, sub.GetName())
-		flags = append(flags, persistentFlags(sub)...)
-		cmd = sub
-	}
-
-	if !cmd.GetRunnable() {
-		return nil, errors.WithHint(errors.Wrapf(ErrPluginUsage, "%s needs a command", strings.Join(append([]string{root.GetName()}, path...), " ")),
-			"Its commands are: "+strings.Join(commandNames(cmd), ", ")+".")
-	}
-
-	for _, f := range cmd.GetFlags() {
-		if !f.GetPersistent() {
-			flags = append(flags, f)
-		}
-	}
-
-	positional, values, err := readFlags(args[i:], flags)
+	target, rest, err := mounted.Find(args)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrap(ErrPluginUsage, err.Error())
 	}
+
+	path := commandPath(mounted, target)
+
+	if !target.Runnable() {
+		return nil, errors.WithHint(errors.Wrapf(ErrPluginUsage, "%s needs a command", strings.Join(append([]string{root.GetName()}, path...), " ")),
+			"Its commands are: "+strings.Join(commandNames(target), ", ")+".")
+	}
+
+	if err := target.ParseFlags(rest); err != nil {
+		return nil, errors.Wrap(ErrPluginUsage, err.Error())
+	}
+
+	positional := target.Flags().Args()
+
+	if err := target.ValidateRequiredFlags(); err != nil {
+		return nil, errors.Wrap(ErrPluginUsage, err.Error())
+	}
+
+	if err := target.ValidateArgs(positional); err != nil {
+		return nil, errors.Wrap(ErrPluginUsage, err.Error())
+	}
+
+	var values []*pluginv1.FlagValue
+
+	target.Flags().Visit(func(f *pflag.Flag) {
+		if v, ok := f.Value.(*parsedValue); ok {
+			values = append(values, &pluginv1.FlagValue{Name: f.Name, Values: v.set})
+		}
+	})
 
 	return &pluginv1.Start{Command: path, Args: positional, Flags: values}, nil
 }
 
-// readFlags reads --name, --name=value, --name value and their one-letter
-// forms. A bool flag takes no separate value, and everything after "--" is an
-// argument.
-func readFlags(args []string, flags []*pluginv1.Flag) ([]string, []*pluginv1.FlagValue, error) {
-	var (
-		positional []string
-		values     []*pluginv1.FlagValue
-	)
-
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-
-		if arg == "--" {
-			positional = append(positional, args[i+1:]...)
-
-			break
-		}
-
-		name, value, hasValue, isFlag := splitFlag(arg)
-		if !isFlag {
-			positional = append(positional, arg)
-
-			continue
-		}
-
-		f := lookupFlag(flags, name)
-		if f == nil {
-			return nil, nil, errors.Wrapf(ErrPluginUsage, "unknown flag %s", arg)
-		}
-
-		switch {
-		case hasValue:
-		case f.GetType() == pluginv1.Flag_TYPE_BOOL:
-			value = "true"
-		case i+1 < len(args):
-			i++
-			value = args[i]
-		default:
-			return nil, nil, errors.Wrapf(ErrPluginUsage, "flag %s needs a value", arg)
-		}
-
-		values = addFlagValue(values, f.GetName(), value)
+// argsRule is the bound a command declares on its arguments. go/plugin's zero
+// Args takes none.
+func argsRule(a *pluginv1.Args) cobra.PositionalArgs {
+	bound := cobra.RangeArgs(int(a.GetMin()), int(a.GetMax()))
+	if a.GetUnbounded() {
+		bound = cobra.MinimumNArgs(int(a.GetMin()))
 	}
 
-	return positional, values, nil
-}
-
-// splitFlag reads one word as a flag: its name, and its value when the word
-// carries one after "=".
-func splitFlag(arg string) (name, value string, hasValue, isFlag bool) {
-	var trimmed string
-
-	switch {
-	case strings.HasPrefix(arg, "--") && len(arg) > 2:
-		trimmed = arg[2:]
-	case strings.HasPrefix(arg, "-") && len(arg) > 1:
-		trimmed = arg[1:]
-	default:
-		return "", "", false, false
+	if len(a.GetValid()) == 0 {
+		return bound
 	}
 
-	name, value, hasValue = strings.Cut(trimmed, "=")
-
-	return name, value, hasValue, true
+	return cobra.MatchAll(bound, cobra.OnlyValidArgs)
 }
 
-func addFlagValue(values []*pluginv1.FlagValue, name, value string) []*pluginv1.FlagValue {
-	for _, v := range values {
-		if v.GetName() == name {
-			v.Values = append(v.Values, value)
+// parsedValue is one flag of a run: each value given, checked against the
+// flag's type and allowed values, and passed on as written.
+type parsedValue struct {
+	flag *pluginv1.Flag
+	set  []string
+}
 
-			return values
-		}
+func newParsedValue(f *pluginv1.Flag) pflag.Value { return &parsedValue{flag: f} }
+
+func (v *parsedValue) String() string { return v.flag.GetDefaultValue() }
+
+func (v *parsedValue) Type() string { return flagTypeName(v.flag.GetType()) }
+
+func (v *parsedValue) Set(s string) error {
+	if valid := v.flag.GetValid(); len(valid) > 0 && !slices.Contains(valid, s) {
+		return errors.Newf("%q is not one of %s", s, strings.Join(valid, ", "))
 	}
 
-	return append(values, &pluginv1.FlagValue{Name: name, Values: []string{value}})
+	if err := checkFlagType(v.flag.GetType(), s); err != nil {
+		return err
+	}
+
+	v.set = append(v.set, s)
+
+	return nil
 }
 
-func lookupCommand(cmds []*pluginv1.Command, name string) *pluginv1.Command {
-	for _, c := range cmds {
-		if c.GetName() == name || slices.Contains(c.GetAliases(), name) {
-			return c
-		}
+func checkFlagType(t pluginv1.Flag_Type, s string) error {
+	var err error
+
+	switch t {
+	case pluginv1.Flag_TYPE_BOOL:
+		_, err = strconv.ParseBool(s)
+	case pluginv1.Flag_TYPE_INT:
+		_, err = strconv.ParseInt(s, 10, strconv.IntSize) // as go/plugin's Invocation.Int reads it
+	case pluginv1.Flag_TYPE_FLOAT:
+		_, err = strconv.ParseFloat(s, 64)
+	case pluginv1.Flag_TYPE_DURATION:
+		_, err = time.ParseDuration(s)
+	case pluginv1.Flag_TYPE_STRING, pluginv1.Flag_TYPE_STRING_SLICE, pluginv1.Flag_TYPE_UNSPECIFIED:
+	}
+
+	if err != nil {
+		return errors.Newf("%q is not a valid %s", s, flagTypeName(t))
 	}
 
 	return nil
 }
 
-func lookupFlag(flags []*pluginv1.Flag, name string) *pluginv1.Flag {
-	for _, f := range flags {
-		if f.GetName() == name || (f.GetShorthand() != "" && f.GetShorthand() == name) {
-			return f
-		}
+// commandPath is the declared names from mounted down to target, without
+// mounted's own.
+func commandPath(mounted, target *cobra.Command) []string {
+	var path []string
+
+	for c := target; c != nil && c != mounted; c = c.Parent() {
+		path = append([]string{c.Name()}, path...)
 	}
 
-	return nil
+	return path
 }
 
-func persistentFlags(cmd *pluginv1.Command) []*pluginv1.Flag {
-	var out []*pluginv1.Flag
-
-	for _, f := range cmd.GetFlags() {
-		if f.GetPersistent() {
-			out = append(out, f)
-		}
-	}
-
-	return out
-}
-
-func commandNames(cmd *pluginv1.Command) []string {
+func commandNames(cmd *cobra.Command) []string {
 	var names []string
 
-	for _, c := range cmd.GetCommands() {
-		if !c.GetHidden() {
-			names = append(names, c.GetName())
+	for _, c := range cmd.Commands() {
+		if !c.Hidden {
+			names = append(names, c.Name())
 		}
 	}
 

@@ -33,7 +33,7 @@ Feature: Running a plugin
   Scenario: A command the plugin does not have is a usage error
     When I run gtb with "noddy brew"
     Then the exit code is 2
-    And stderr contains "echo, secret, fail, serve"
+    And stderr contains "config, echo, fail, secret, serve"
 
   Scenario: The tool answers an approved secret from its config
     Given a config file exists with:

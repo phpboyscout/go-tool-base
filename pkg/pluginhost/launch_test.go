@@ -85,6 +85,7 @@ func testPlugin() *plugin.Plugin {
 			},
 			{
 				Name:  "echo",
+				Args:  plugin.Args{Unbounded: true},
 				Flags: []plugin.Flag{{Name: "shout", Type: plugin.Bool}, {Name: "prefix", Shorthand: "p", Type: plugin.String}},
 				Run:   noddyEcho,
 			},
@@ -159,6 +160,7 @@ func testPlugin() *plugin.Plugin {
 				Commands: []*plugin.Command{{
 					Name:    "deep",
 					Aliases: []string{"d"},
+					Args:    plugin.Args{Max: 1},
 					Run:     noddyEcho,
 				}},
 			},

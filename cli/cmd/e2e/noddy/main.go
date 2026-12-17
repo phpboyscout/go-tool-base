@@ -42,6 +42,7 @@ func main() {
 			{
 				Name:  "echo",
 				Short: "Print the arguments",
+				Args:  plugin.Args{Unbounded: true},
 				Flags: []plugin.Flag{{Name: "shout", Type: plugin.Bool}},
 				Run:   echo,
 			},

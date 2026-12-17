@@ -50,3 +50,22 @@ func hostFlag(hostFlags *pflag.FlagSet, arg string) *pflag.Flag {
 
 	return nil
 }
+
+// splitFlag reads one word as a flag: its name, and its value when the word
+// carries one after "=".
+func splitFlag(arg string) (name, value string, hasValue, isFlag bool) {
+	var trimmed string
+
+	switch {
+	case strings.HasPrefix(arg, "--") && len(arg) > 2:
+		trimmed = arg[2:]
+	case strings.HasPrefix(arg, "-") && len(arg) > 1:
+		trimmed = arg[1:]
+	default:
+		return "", "", false, false
+	}
+
+	name, value, hasValue = strings.Cut(trimmed, "=")
+
+	return name, value, hasValue, true
+}

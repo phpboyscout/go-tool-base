@@ -110,7 +110,7 @@ func (h *Host) describedTree(ctx context.Context, name string) (*pluginv1.Comman
 // displayTree is root as cobra commands under the tool's name, for help and
 // completion. None of them runs.
 func displayTree(tool, name string, root *pluginv1.Command) *cobra.Command {
-	mounted := displayCommand(root, nil)
+	mounted := cobraTree(root, nil, newDisplayValue)
 	mounted.Use = name
 
 	parent := &cobra.Command{Use: tool}
@@ -119,9 +119,10 @@ func displayTree(tool, name string, root *pluginv1.Command) *cobra.Command {
 	return mounted
 }
 
-// displayCommand skips a flag cobra could not build, which a trust record
+// cobraTree is c as a cobra command, its flags holding the values
+// newValue makes. It skips a flag cobra could not build, which a trust record
 // written by hand can hold, rather than panic.
-func displayCommand(c *pluginv1.Command, inherited map[string]string) *cobra.Command {
+func cobraTree(c *pluginv1.Command, inherited map[string]string, newValue func(*pluginv1.Flag) pflag.Value) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:       c.GetName(),
 		Aliases:   c.GetAliases(),
@@ -130,6 +131,7 @@ func displayCommand(c *pluginv1.Command, inherited map[string]string) *cobra.Com
 		Example:   c.GetExample(),
 		Hidden:    c.GetHidden(),
 		ValidArgs: c.GetArgs().GetValid(),
+		Args:      argsRule(c.GetArgs()),
 	}
 
 	if c.GetRunnable() {
@@ -150,8 +152,12 @@ func displayCommand(c *pluginv1.Command, inherited map[string]string) *cobra.Com
 			flags = cmd.PersistentFlags()
 		}
 
-		flag := flags.VarPF(&displayValue{typ: flagTypeName(f.GetType()), value: f.GetDefaultValue()}, f.GetName(), f.GetShorthand(), f.GetUsage())
+		flag := flags.VarPF(newValue(f), f.GetName(), f.GetShorthand(), f.GetUsage())
 		flag.Hidden = f.GetHidden()
+
+		if f.GetRequired() {
+			_ = cobra.MarkFlagRequired(flags, f.GetName())
+		}
 
 		if f.GetType() == pluginv1.Flag_TYPE_BOOL {
 			flag.NoOptDefVal = "true"
@@ -161,7 +167,7 @@ func displayCommand(c *pluginv1.Command, inherited map[string]string) *cobra.Com
 	passed := persistentFor(c, inherited)
 
 	for _, sub := range c.GetCommands() {
-		cmd.AddCommand(displayCommand(sub, passed))
+		cmd.AddCommand(cobraTree(sub, passed, newValue))
 	}
 
 	return cmd
@@ -199,6 +205,10 @@ func flagTypeName(t pluginv1.Flag_Type) string {
 // displayValue is a flag as help prints it: its type and default.
 type displayValue struct {
 	typ, value string
+}
+
+func newDisplayValue(f *pluginv1.Flag) pflag.Value {
+	return &displayValue{typ: flagTypeName(f.GetType()), value: f.GetDefaultValue()}
 }
 
 func (v *displayValue) String() string { return v.value }
