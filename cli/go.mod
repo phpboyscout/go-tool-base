@@ -20,12 +20,12 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
 	gitlab.com/phpboyscout/go-tool-base v0.58.0
-	gitlab.com/phpboyscout/go/chat v0.42.1
+	gitlab.com/phpboyscout/go/chat v0.42.2
 	gitlab.com/phpboyscout/go/chat-anthropic v0.24.3
-	gitlab.com/phpboyscout/go/chat-bedrock v0.9.3
-	gitlab.com/phpboyscout/go/chat-gemini v0.21.3
+	gitlab.com/phpboyscout/go/chat-bedrock v0.9.4
+	gitlab.com/phpboyscout/go/chat-gemini v0.21.4
 	gitlab.com/phpboyscout/go/chat-mcptools v0.3.5
-	gitlab.com/phpboyscout/go/chat-openai v0.22.6
+	gitlab.com/phpboyscout/go/chat-openai v0.22.7
 	gitlab.com/phpboyscout/go/chat-openai-azure v0.3.9
 	gitlab.com/phpboyscout/go/config v0.22.1
 	gitlab.com/phpboyscout/go/controls v0.9.3
@@ -33,19 +33,19 @@ require (
 	gitlab.com/phpboyscout/go/errors v0.4.1
 	gitlab.com/phpboyscout/go/features v0.1.2
 	gitlab.com/phpboyscout/go/forge v0.40.4
-	gitlab.com/phpboyscout/go/forge-bitbucket v0.20.3
-	gitlab.com/phpboyscout/go/forge-gitea v0.33.5
-	gitlab.com/phpboyscout/go/forge-github v0.32.4
-	gitlab.com/phpboyscout/go/forge-gitlab v0.33.7
+	gitlab.com/phpboyscout/go/forge-bitbucket v0.20.4
+	gitlab.com/phpboyscout/go/forge-gitea v0.33.6
+	gitlab.com/phpboyscout/go/forge-github v0.32.5
+	gitlab.com/phpboyscout/go/forge-gitlab v0.33.8
 	gitlab.com/phpboyscout/go/plugin v0.1.0
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/repo v0.9.6
 	gitlab.com/phpboyscout/go/signing v0.16.4
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.2
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
-	gitlab.com/phpboyscout/go/signing-trust v0.2.1
-	gitlab.com/phpboyscout/go/transit v0.3.5
-	gitlab.com/phpboyscout/go/transport v0.6.9
+	gitlab.com/phpboyscout/go/signing-trust v0.2.2
+	gitlab.com/phpboyscout/go/transit v0.3.6
+	gitlab.com/phpboyscout/go/transport v0.6.10
 	gitlab.com/phpboyscout/go/workspace v0.2.4
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
@@ -77,14 +77,14 @@ require (
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.16 // indirect
-	github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.64.3 // indirect
+	github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.65.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.28 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 // indirect
 	github.com/aws/aws-sdk-go-v2/service/signin v1.15.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sso v1.40.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.45.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.56.1 // indirect
-	github.com/aws/smithy-go v1.29.0 // indirect
+	github.com/aws/smithy-go v1.30.0 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
@@ -185,7 +185,7 @@ require (
 	github.com/yuin/goldmark v1.8.6 // indirect
 	github.com/yuin/goldmark-emoji v1.0.6 // indirect
 	github.com/zalando/go-keyring v0.2.8 // indirect
-	gitlab.com/gitlab-org/api/client-go/v3 v3.63.0 // indirect
+	gitlab.com/gitlab-org/api/client-go/v3 v3.64.1 // indirect
 	gitlab.com/phpboyscout/go/aferobilly v0.2.5 // indirect
 	gitlab.com/phpboyscout/go/authn v0.3.2 // indirect
 	gitlab.com/phpboyscout/go/awsclient v0.1.8 // indirect
@@ -195,9 +195,9 @@ require (
 	gitlab.com/phpboyscout/go/config-afero v0.1.19 // indirect
 	gitlab.com/phpboyscout/go/config-toml v0.3.15 // indirect
 	gitlab.com/phpboyscout/go/credentials v0.4.1 // indirect
-	gitlab.com/phpboyscout/go/grpcclient v0.2.7 // indirect
-	gitlab.com/phpboyscout/go/httpclient v0.2.9 // indirect
-	gitlab.com/phpboyscout/go/mcp v0.2.10 // indirect
+	gitlab.com/phpboyscout/go/grpcclient v0.2.8 // indirect
+	gitlab.com/phpboyscout/go/httpclient v0.2.10 // indirect
+	gitlab.com/phpboyscout/go/mcp v0.2.11 // indirect
 	gitlab.com/phpboyscout/go/observability v0.6.4 // indirect
 	gitlab.com/phpboyscout/go/output v0.3.1 // indirect
 	gitlab.com/phpboyscout/go/regexutil v0.2.4 // indirect
