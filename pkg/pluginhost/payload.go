@@ -12,6 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
@@ -79,7 +81,12 @@ func (h *Host) payload(name string, desc *pluginv1.DescribeResponse, record Reco
 func pluginPrefix(name string) string { return "plugins." + name }
 
 func payloadDescriptor(schema *pluginv1.ConfigSchema) (protoreflect.MessageDescriptor, error) {
-	files, err := protodesc.NewFiles(schema.GetFiles())
+	set, err := withHostWellKnownTypes(schema.GetFiles())
+	if err != nil {
+		return nil, err
+	}
+
+	files, err := protodesc.NewFiles(set)
 	if err != nil {
 		return nil, err
 	}
@@ -95,6 +102,31 @@ func payloadDescriptor(schema *pluginv1.ConfigSchema) (protoreflect.MessageDescr
 	}
 
 	return md, nil
+}
+
+// withHostWellKnownTypes swaps each file of package google.protobuf in set for
+// the host's own copy, which the payload code reads well-known types by. A
+// plugin's own message in that package, or a file of it the host does not
+// know, is refused.
+func withHostWellKnownTypes(set *descriptorpb.FileDescriptorSet) (*descriptorpb.FileDescriptorSet, error) {
+	out := &descriptorpb.FileDescriptorSet{}
+
+	for _, file := range set.GetFile() {
+		if file.GetPackage() != wellKnownPackage {
+			out.File = append(out.File, file)
+
+			continue
+		}
+
+		host, err := protoregistry.GlobalFiles.FindFileByPath(file.GetName())
+		if err != nil {
+			return nil, errors.Wrapf(ErrConfigRefused, "the schema declares %s in package %s, which the host does not know", file.GetName(), wellKnownPackage)
+		}
+
+		out.File = append(out.File, protodesc.ToFileDescriptorProto(host))
+	}
+
+	return out, nil
 }
 
 // refuseForeignSecrets refuses a listed secret outside the plugin's own
@@ -567,8 +599,12 @@ func related(a, b string) bool {
 	return covers(a, b) || covers(b, a)
 }
 
+// wellKnownPackage is protobuf's own package, whose messages a payload reads
+// whole.
+const wellKnownPackage = "google.protobuf"
+
 func isWellKnown(md protoreflect.MessageDescriptor) bool {
-	return md.FullName().Parent() == "google.protobuf"
+	return md.FullName().Parent() == wellKnownPackage
 }
 
 // readsWhole says whether a message is read at one key rather than field by
