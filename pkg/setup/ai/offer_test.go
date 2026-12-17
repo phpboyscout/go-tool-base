@@ -89,9 +89,9 @@ func TestProviderKeys_DeriveFromChat(t *testing.T) {
 // only when ai.provider is unset, and the note says so instead of promising
 // an override the code does not perform.
 func TestDefaultProviderForm_EnvNoteSaysFallback(t *testing.T) {
-	t.Setenv(chat.EnvAIProvider, "openai")
+	t.Parallel()
 
-	note := envOverrideNote()
+	note := envOverrideNote("openai")
 	require.NotEmpty(t, note)
 	assert.Contains(t, note, "only when ai.provider is unset")
 	assert.NotContains(t, note, "takes precedence over the config file")
@@ -124,6 +124,30 @@ func TestRunAIForms_AccessibleAsksNoHiddenPage(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, out.String(), "Credential Storage")
 	assert.NotContains(t, out.String(), "Environment Variable Name")
+}
+
+// TestRunAIForms_FileOnlyProviderHidesTheVariableNote proves the wizard says
+// nothing of AI_PROVIDER when ai.provider is file-only, since the variable is
+// then ignored (spec 0214 D11).
+func TestRunAIForms_FileOnlyProviderHidesTheVariableNote(t *testing.T) {
+	// Not parallel: sets AI_PROVIDER.
+	t.Setenv(chat.EnvAIProvider, "openai")
+
+	wizardOutput := func(fileOnly ...string) string {
+		var out bytes.Buffer
+
+		p := newTestProps(t)
+		p.Tool.Config.FileOnly = fileOnly
+		p.IO = props.StdIO{Stdin: formtest.Answers(strconv.Itoa(providerNumber(t, "claude-local"))), Stdout: &out, Stderr: &out, AccessibleMode: true}
+
+		_, err := runAIForms(t.Context(), p, testutil.StoreFromYAML(t, "").View(), allLinked)
+		require.NoError(t, err)
+
+		return out.String()
+	}
+
+	require.Contains(t, wizardOutput(), "AI_PROVIDER is set", "the variable is noted while it can apply")
+	assert.NotContains(t, wizardOutput("ai.provider"), "AI_PROVIDER is set")
 }
 
 // TestRunAIForms_PipedKeyIsRead: on a pipe nothing echoes, so the key field

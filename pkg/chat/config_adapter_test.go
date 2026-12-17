@@ -244,3 +244,27 @@ openai:
 	assert.Equal(t, "env-literal-key", key)
 	assert.NotNil(t, got.HTTPClient)
 }
+
+func TestSettingsFromProps_AIProviderFillsAnUnsetProvider(t *testing.T) {
+	t.Setenv(EnvAIProvider, "openai")
+
+	p := &props.Props{Logger: logger.NewNoop(), Config: chatStoreFromYAML(t, "ai:\n  model: m\n")}
+
+	settings, err := SettingsFromProps(p, gochat.Config{})
+	require.NoError(t, err)
+	assert.Equal(t, gochat.ProviderOpenAI, settings.Config.Provider)
+}
+
+// Spec 0214 D11: a file-only ai.provider is not filled from AI_PROVIDER.
+func TestSettingsFromProps_FileOnlyProviderIgnoresAIProvider(t *testing.T) {
+	t.Setenv(EnvAIProvider, "openai")
+
+	p := &props.Props{
+		Logger: logger.NewNoop(),
+		Config: chatStoreFromYAML(t, "ai:\n  model: m\n"),
+		Tool:   props.Tool{Config: props.ConfigSpec{FileOnly: []string{"ai.provider"}}},
+	}
+
+	_, err := SettingsFromProps(p, gochat.Config{})
+	require.ErrorIs(t, err, ErrProviderUnset)
+}

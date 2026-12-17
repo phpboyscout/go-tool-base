@@ -32,7 +32,9 @@ func SettingsFromProps(p *props.Props, cfg gochat.Config) (gochat.Settings, erro
 	// chose, and "the only one this binary links" is the author's one.
 	log := props.SlogLogger(p)
 
-	if err := applyDefaultProvider(log, &cfg, defaultCandidates(p.GetFeatures(), gochat.RegisteredProviders())); err != nil {
+	envProvider, _ := p.LookupByNameEnv(EnvAIProvider, ConfigKeyAIProvider)
+
+	if err := applyDefaultProvider(log, &cfg, envProvider, defaultCandidates(p.GetFeatures(), gochat.RegisteredProviders())); err != nil {
 		return gochat.Settings{}, err
 	}
 

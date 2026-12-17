@@ -1,6 +1,7 @@
 package props
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"unicode"
@@ -59,4 +60,42 @@ func (s ConfigSpec) EnvDenials() []string {
 	}
 
 	return out
+}
+
+// IsFileOnly reports whether a FileOnly pattern covers key.
+func (s ConfigSpec) IsFileOnly(key string) bool {
+	return slices.ContainsFunc(s.FileOnly, func(pattern string) bool {
+		return fileOnlyPatternMatches(pattern, key)
+	})
+}
+
+// LookupByNameEnv reads a variable the framework reads by name, outside the
+// store, as os.LookupEnv does, unless key, the config key it stands for, is
+// file-only (spec 0214 D11).
+func (p *Props) LookupByNameEnv(name, key string) (string, bool) {
+	if p != nil && p.Tool.Config.IsFileOnly(key) {
+		return "", false
+	}
+
+	return os.LookupEnv(name)
+}
+
+// fileOnlyPatternMatches restates go/config's unexported matchPattern, which a
+// read outside the store cannot reach: * is one segment, a final ** is one or
+// more. Segments compare without case, as a folded store does. go/config#36
+// asks for the rule to be exported.
+func fileOnlyPatternMatches(pattern, key string) bool {
+	parts, segs := strings.Split(pattern, "."), strings.Split(key, ".")
+
+	for i, part := range parts {
+		if part == "**" {
+			return len(segs) > i
+		}
+
+		if i >= len(segs) || (part != "*" && !strings.EqualFold(part, segs[i])) {
+			return false
+		}
+	}
+
+	return len(parts) == len(segs)
 }

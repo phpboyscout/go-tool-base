@@ -193,3 +193,32 @@ func TestPromptTelemetryConsent_CIFlagSkips(t *testing.T) {
 		promptTelemetryConsent(t.Context(), props)
 	})
 }
+
+// Spec 0214 D11: a file-only telemetry.enabled holds against TELEMETRY_ENABLED.
+func TestBuildTelemetryCollector_FileOnlyKeyIgnoresTheEnvOverride(t *testing.T) {
+	// Not parallel: sets TELEMETRY_ENABLED.
+	t.Setenv("TELEMETRY_ENABLED", "true")
+	t.Setenv("HOME", t.TempDir())
+
+	props := telemetryProps(t, p.TelemetryConfig{}, true)
+	props.Tool.Config.FileOnly = []string{"telemetry.enabled"}
+
+	c := buildTelemetryCollector(context.Background(), props)
+	require.NotNil(t, c)
+	assert.False(t, c.Enabled())
+}
+
+func TestBuildTelemetryCollector_FileOnlyLocalKeyIgnoresTelemetryLocal(t *testing.T) {
+	// Not parallel: sets TELEMETRY_ENABLED / TELEMETRY_LOCAL.
+	t.Setenv("TELEMETRY_ENABLED", "true")
+	t.Setenv("TELEMETRY_LOCAL", "true")
+	t.Setenv("HOME", t.TempDir())
+
+	props := telemetryProps(t, p.TelemetryConfig{}, true)
+	props.Tool.Config.FileOnly = []string{"telemetry.local_only"}
+
+	c := buildTelemetryCollector(context.Background(), props)
+	require.NotNil(t, c)
+	assert.True(t, c.Enabled(), "TELEMETRY_ENABLED still applies")
+	assert.NotContains(t, c.BackendInfo(), "file", "TELEMETRY_LOCAL is ignored for a file-only telemetry.local_only")
+}

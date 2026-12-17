@@ -2,6 +2,7 @@ package root
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -211,4 +212,44 @@ func TestEnvRecorder_KeyCaseIsANoOpWhenTheInnerCannotBind(t *testing.T) {
 	rec := &envRecorder{inner: plainBackend{}}
 
 	assert.NoError(t, rec.BindKeyCase(true))
+}
+
+// Spec 0214 D11: a variable read by name is withheld and warned about like a
+// prefixed one when its key is file-only.
+func TestFileOnly_ByNameVariableIsWithheldWithThePrefixedOnes(t *testing.T) {
+	run := buildFileOnly(t, p.KeyCaseFolded, []string{"update.**", "telemetry.enabled"}, map[string]string{
+		"MYTOOL_UPDATE_CHANNEL": "beta",
+		"TELEMETRY_ENABLED":     "true",
+		"AI_PROVIDER":           "openai",
+	})
+
+	assert.Equal(t, []string{"MYTOOL_UPDATE_CHANNEL", "TELEMETRY_ENABLED"}, run.props.WithheldEnv)
+	assert.Contains(t, fmt.Sprint(run.log.Entries()), "TELEMETRY_ENABLED")
+}
+
+func TestFileOnly_AnUnsetByNameVariableIsNotReported(t *testing.T) {
+	for _, name := range []string{"TELEMETRY_ENABLED", "TELEMETRY_LOCAL", "AI_PROVIDER"} {
+		t.Setenv(name, "")
+		require.NoError(t, os.Unsetenv(name))
+	}
+
+	run := buildFileOnly(t, p.KeyCaseFolded, []string{"telemetry.**", "ai.provider"}, nil)
+
+	assert.Empty(t, run.props.WithheldEnv)
+}
+
+func TestFileOnly_EachByNameVariableIsWithheldForItsOwnKey(t *testing.T) {
+	env := map[string]string{"TELEMETRY_ENABLED": "true", "TELEMETRY_LOCAL": "true", "AI_PROVIDER": "openai"}
+
+	for key, variable := range map[string]string{
+		"telemetry.enabled":    "TELEMETRY_ENABLED",
+		"telemetry.local_only": "TELEMETRY_LOCAL",
+		"ai.provider":          "AI_PROVIDER",
+	} {
+		t.Run(key, func(t *testing.T) {
+			run := buildFileOnly(t, p.KeyCaseFolded, []string{key}, env)
+
+			assert.Equal(t, []string{variable}, run.props.WithheldEnv)
+		})
+	}
 }

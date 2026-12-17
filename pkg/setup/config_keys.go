@@ -37,3 +37,12 @@ const (
 	// ConfigKeyLogFormat selects the log backend (text or json).
 	ConfigKeyLogFormat = "log.format"
 )
+
+// Variables the framework reads by name, each standing for one key. A tool
+// that lists the key as file-only ignores the variable (spec 0214 D11).
+const (
+	// EnvTelemetryEnabled stands for ConfigKeyTelemetryEnabled.
+	EnvTelemetryEnabled = "TELEMETRY_ENABLED"
+	// EnvTelemetryLocal stands for ConfigKeyTelemetryLocalOnly.
+	EnvTelemetryLocal = "TELEMETRY_LOCAL"
+)

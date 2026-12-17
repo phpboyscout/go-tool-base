@@ -29,6 +29,8 @@ Endpoints are set by the tool author at build time and are **not user-configurab
 
 These names are deliberately un-prefixed so tools building on GTB can use them without GTB-specific naming conventions.
 
+A tool that declares `telemetry.enabled` or `telemetry.local_only` file-only has the matching variable ignored, with a warning, so only a config file decides it. See [File-only keys](../config/index.md#file-only-keys).
+
 ---
 
 ## Init Integration

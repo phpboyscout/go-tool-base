@@ -55,3 +55,40 @@ func TestConfigSpec_EnvDenials_NoneDeclared(t *testing.T) {
 
 	assert.Empty(t, props.ConfigSpec{}.EnvDenials())
 }
+
+func TestProps_LookupByNameEnv_IgnoresAVariableWhoseKeyIsFileOnly(t *testing.T) {
+	t.Setenv("TELEMETRY_ENABLED", "true")
+	t.Setenv("TELEMETRY_LOCAL", "true")
+
+	p := &props.Props{Tool: props.Tool{Config: props.ConfigSpec{FileOnly: []string{"telemetry.enabled"}}}}
+
+	_, ok := p.LookupByNameEnv("TELEMETRY_ENABLED", "telemetry.enabled")
+	assert.False(t, ok)
+
+	val, ok := p.LookupByNameEnv("TELEMETRY_LOCAL", "telemetry.local_only")
+	assert.True(t, ok)
+	assert.Equal(t, "true", val)
+}
+
+func TestProps_LookupByNameEnv_ReadsEveryVariableWithNothingFileOnly(t *testing.T) {
+	t.Setenv("TELEMETRY_ENABLED", "false")
+
+	var nilProps *props.Props
+
+	for _, p := range []*props.Props{{}, nilProps} {
+		val, ok := p.LookupByNameEnv("TELEMETRY_ENABLED", "telemetry.enabled")
+		assert.True(t, ok)
+		assert.Equal(t, "false", val)
+	}
+}
+
+func TestConfigSpec_IsFileOnly(t *testing.T) {
+	t.Parallel()
+
+	spec := props.ConfigSpec{FileOnly: []string{"telemetry.**", "ai.provider"}}
+
+	assert.True(t, spec.IsFileOnly("telemetry.local_only"))
+	assert.True(t, spec.IsFileOnly("ai.provider"))
+	assert.False(t, spec.IsFileOnly("ai.model"))
+	assert.False(t, props.ConfigSpec{}.IsFileOnly("ai.provider"))
+}

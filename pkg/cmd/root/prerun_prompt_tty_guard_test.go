@@ -203,3 +203,19 @@ func TestConsentGuardReadsTheProtocolStdoutMarker(t *testing.T) {
 	assert.True(t, setup.IsProtocolStdout(start), "a descendant of it (parent walk)")
 	assert.False(t, setup.IsProtocolStdout(featureOnly), "the mcp feature stamp alone is not the exemption")
 }
+
+// TestConsentPromptDeferred_FileOnlyKeyIgnoresTelemetryEnabled proves
+// TELEMETRY_ENABLED pre-answers consent only while telemetry.enabled may come
+// from the environment (spec 0214 D11).
+func TestConsentPromptDeferred_FileOnlyKeyIgnoresTelemetryEnabled(t *testing.T) {
+	// Not parallel: sets TELEMETRY_ENABLED and neutralises CI.
+	t.Setenv("CI", "")
+	t.Setenv("TELEMETRY_ENABLED", "true")
+
+	props := consentProps(t, "", true)
+	props.IO = promptIO("y")
+	require.True(t, consentPromptDeferred(props, props.Config.View()), "the variable pre-answers consent")
+
+	props.Tool.Config.FileOnly = []string{"telemetry.enabled"}
+	assert.False(t, consentPromptDeferred(props, props.Config.View()), "a file-only key is asked, whatever the variable says")
+}

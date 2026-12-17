@@ -5,7 +5,6 @@ package telemetry
 
 import (
 	"context"
-	"os"
 	"strconv"
 
 	"charm.land/huh/v2"
@@ -58,9 +57,10 @@ func (t *TelemetryInitialiser) Name() string {
 
 // IsConfigured returns true if the telemetry.enabled key has been explicitly
 // set in config, OR if the TELEMETRY_ENABLED environment variable is set
-// (any value counts as "configured — no prompt needed").
+// (any value counts as "configured — no prompt needed"), unless the tool lists
+// telemetry.enabled as file-only.
 func (t *TelemetryInitialiser) IsConfigured(cfg config.Reader) bool {
-	if _, ok := os.LookupEnv("TELEMETRY_ENABLED"); ok {
+	if _, ok := t.props.LookupByNameEnv(setup.EnvTelemetryEnabled, setup.ConfigKeyTelemetryEnabled); ok {
 		return true
 	}
 
@@ -68,10 +68,11 @@ func (t *TelemetryInitialiser) IsConfigured(cfg config.Reader) bool {
 }
 
 // Configure prompts the user to opt into telemetry.
-// If TELEMETRY_ENABLED is set, applies it directly without prompting.
+// If TELEMETRY_ENABLED is set, applies it directly without prompting, unless
+// the tool lists telemetry.enabled as file-only.
 func (t *TelemetryInitialiser) Configure(ctx context.Context, p *props.Props, cfg setup.Editor) error {
 	// Non-interactive bypass
-	if val, ok := os.LookupEnv("TELEMETRY_ENABLED"); ok {
+	if val, ok := p.LookupByNameEnv(setup.EnvTelemetryEnabled, setup.ConfigKeyTelemetryEnabled); ok {
 		enabled, _ := strconv.ParseBool(val)
 
 		return cfg.Set(setup.ConfigKeyTelemetryEnabled, enabled)
