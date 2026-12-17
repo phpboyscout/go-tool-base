@@ -1,3 +1,5 @@
+//go:build unix || windows
+
 package pluginhost
 
 import (
@@ -5,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -434,3 +437,42 @@ func TestCheckListening_RefusesWhatTheHostDidNotAskFor(t *testing.T) {
 }
 
 var errAny = errors.New("any error")
+
+func TestReadListening_RefusesALineWithNoEnd(t *testing.T) {
+	t.Parallel()
+
+	r := &running{stderr: &cappedBuffer{limit: stderrLimit}, exited: make(chan struct{})}
+
+	_, err := r.readListening(t.Context(), strings.NewReader(strings.Repeat("x", 10*listeningLineLimit)))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "without a newline")
+}
+
+func TestReadListening_DrainsStdoutAfterTheLine(t *testing.T) {
+	t.Parallel()
+
+	r := &running{stderr: &cappedBuffer{limit: stderrLimit}, exited: make(chan struct{})}
+	stdout, plugged := io.Pipe()
+
+	t.Cleanup(func() { _ = plugged.Close() })
+
+	go func() { _, _ = fmt.Fprintf(plugged, "%d|tcp|127.0.0.1:1\n", pluginv1.Major) }()
+
+	line, err := r.readListening(t.Context(), stdout)
+	require.NoError(t, err)
+	assert.Equal(t, "127.0.0.1:1", line.Address)
+
+	wrote := make(chan error, 1)
+
+	go func() {
+		_, err := plugged.Write(make([]byte, 200<<10))
+		wrote <- err
+	}()
+
+	select {
+	case err := <-wrote:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing read what the plugin wrote after its listening line")
+	}
+}

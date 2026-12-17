@@ -4,6 +4,7 @@ package pluginhost
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -268,8 +269,13 @@ func (r *running) dial(ctx context.Context, t Transport, dir runDir, token []byt
 	return conn, nil
 }
 
+// listeningLineLimit bounds the listening line, which a plugin that writes
+// without a newline would otherwise grow for the whole start timeout.
+const listeningLineLimit = 4096
+
 // readListening waits for the plugin's listening line, or for ctx, or for the
-// plugin to exit first.
+// plugin to exit first. Whatever the plugin writes to stdout after it goes
+// with its stderr, so stray output cannot fill the pipe and stop the plugin.
 func (r *running) readListening(ctx context.Context, stdout io.Reader) (plugin.Listening, error) {
 	type result struct {
 		line plugin.Listening
@@ -279,8 +285,25 @@ func (r *running) readListening(ctx context.Context, stdout io.Reader) (plugin.L
 	got := make(chan result, 1)
 
 	go func() {
-		line, err := plugin.ReadListening(bufio.NewReader(stdout))
+		out := bufio.NewReaderSize(stdout, listeningLineLimit)
+
+		raw, err := out.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			got <- result{err: errors.Newf("the plugin wrote more than %d bytes without a newline", listeningLineLimit)}
+
+			return
+		}
+
+		if err != nil {
+			got <- result{err: err}
+
+			return
+		}
+
+		line, err := plugin.ReadListening(bufio.NewReader(bytes.NewReader(raw)))
 		got <- result{line, err}
+
+		_, _ = io.Copy(r.stderr, out)
 	}()
 
 	select {
