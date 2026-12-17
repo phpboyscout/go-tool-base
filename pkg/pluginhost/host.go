@@ -465,33 +465,76 @@ func (h *Host) Trust(ctx context.Context, name string, opts TrustOptions) (Recor
 		return Record{}, err
 	}
 
-	file.Put(name, record)
+	var stored Record
 
-	if err := writeTrustFile(path, &file, opts.Scope); err != nil {
-		return Record{}, err
-	}
+	err = h.updateTrustFile(opts.Scope, func(file *TrustFile) bool {
+		record.Transport = file.Plugins[name].Transport
+		file.Put(name, record)
+		stored = file.Plugins[name]
 
-	return file.Plugins[name], nil
+		return true
+	})
+
+	return stored, err
 }
 
 // Forget removes name's record from the trust file of scope, reporting whether
 // there was one.
 func (h *Host) Forget(name string, scope Scope) (bool, error) {
-	path := h.TrustFilePath(scope)
-	if path == "" {
+	if h.TrustFilePath(scope) == "" {
 		return false, ErrSystemTrustUnsupported
 	}
 
+	var forgot bool
+
+	err := h.updateTrustFile(scope, func(file *TrustFile) bool {
+		forgot = file.Forget(name)
+
+		return forgot
+	})
+
+	return forgot && err == nil, err
+}
+
+// updateTrustFile applies change to the trust file of scope under its lock,
+// so two trust commands at once cannot lose each other's records. change
+// reports whether it changed anything worth writing.
+func (h *Host) updateTrustFile(scope Scope, change func(*TrustFile) bool) error {
+	path := h.TrustFilePath(scope)
+	if path == "" {
+		return ErrSystemTrustUnsupported
+	}
+
+	dirPerm, filePerm := trustPerms(scope)
+
+	if err := makeTrustDir(filepath.Dir(path), dirPerm); err != nil {
+		return err
+	}
+
+	unlock, err := lockFile(path+".lock", filePerm)
+	if err != nil {
+		return errors.Wrapf(err, "locking %s", path)
+	}
+	defer unlock()
+
 	file, err := h.readTrustFile(scope)
 	if err != nil {
-		return false, err
+		return err
 	}
 
-	if !file.Forget(name) {
-		return false, nil
+	if !change(&file) {
+		return nil
 	}
 
-	return true, writeTrustFile(path, &file, scope)
+	return writeTrustFile(path, &file, scope)
+}
+
+func trustPerms(scope Scope) (dir, file os.FileMode) {
+	if scope == ScopeSystem {
+		return systemDirPerm, systemFilePerm
+	}
+
+	return userDirPerm, userFilePerm
 }
 
 // KeyEmail is the plugin key's WKD address: the tool's KeyEmail where it sets
@@ -618,23 +661,47 @@ func writeTrustFile(path string, f *TrustFile, scope Scope) error {
 		return errors.Wrap(err, "encoding the plugin trust file")
 	}
 
-	dirPerm, filePerm := os.FileMode(userDirPerm), os.FileMode(userFilePerm)
-	if scope == ScopeSystem {
-		dirPerm, filePerm = systemDirPerm, systemFilePerm
-	}
+	dirPerm, filePerm := trustPerms(scope)
 
 	if err := makeTrustDir(filepath.Dir(path), dirPerm); err != nil {
 		return err
 	}
 
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, filePerm); err != nil {
-		return errors.Wrapf(err, "writing %s", tmp)
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return errors.Wrapf(err, "writing beside %s", path)
 	}
 
-	if err := os.Chmod(tmp, filePerm); err != nil {
-		return errors.Wrapf(err, "setting the mode of %s", tmp)
+	written := false
+
+	defer func() {
+		if !written {
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
+		}
+	}()
+
+	if _, err := tmp.Write(data); err != nil {
+		return errors.Wrapf(err, "writing %s", tmp.Name())
 	}
 
-	return errors.Wrapf(os.Rename(tmp, path), "replacing %s", path)
+	if err := tmp.Chmod(filePerm); err != nil {
+		return errors.Wrapf(err, "setting the mode of %s", tmp.Name())
+	}
+
+	if err := tmp.Sync(); err != nil {
+		return errors.Wrapf(err, "writing %s", tmp.Name())
+	}
+
+	if err := tmp.Close(); err != nil {
+		return errors.Wrapf(err, "writing %s", tmp.Name())
+	}
+
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return errors.Wrapf(err, "replacing %s", path)
+	}
+
+	written = true
+
+	return nil
 }

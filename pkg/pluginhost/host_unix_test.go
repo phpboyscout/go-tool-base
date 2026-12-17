@@ -4,11 +4,15 @@ package pluginhost_test
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -271,6 +275,51 @@ func TestHost_TrustKeepsThePinnedTransport(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pluginhost.TransportStdio, record.Transport)
 	assert.Equal(t, pluginhost.Digest([]byte("plugin v2")), record.Digest)
+}
+
+func TestHost_ConcurrentTrustsKeepEveryRecord(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	path := f.host.TrustFilePath(pluginhost.ScopeUser)
+
+	const writers = 20
+
+	var wg sync.WaitGroup
+
+	errs := make(chan error, 2*writers)
+
+	for i := range writers {
+		wg.Go(func() {
+			name := fmt.Sprintf("plugin%02d", i)
+			errs <- pluginhost.PutRecord(f.host, pluginhost.ScopeUser, name, pluginhost.Record{Digest: pluginhost.Digest([]byte(name))})
+		})
+
+		wg.Go(func() {
+			data, err := os.ReadFile(path)
+			if err == nil {
+				_, err = pluginhost.ParseTrustFile(data)
+			} else if errors.Is(err, fs.ErrNotExist) {
+				err = nil
+			}
+
+			errs <- err
+		})
+	}
+
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		require.NoError(t, err, "no writer fails and no reader sees a torn file")
+	}
+
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	file, err := pluginhost.ParseTrustFile(data)
+	require.NoError(t, err)
+	assert.Len(t, file.Plugins, writers, "no writer loses another's record")
 }
 
 func TestHost_SystemTrust(t *testing.T) {
