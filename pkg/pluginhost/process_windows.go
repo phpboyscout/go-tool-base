@@ -6,6 +6,7 @@ import (
 	"math"
 	"os/exec"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -152,8 +153,45 @@ func (g processGroup) kill() {
 }
 
 // close lets go of the job, which ends whatever the plugin left running in it.
+// close ends what is left in the job and waits, up to jobDrainLimit, for it
+// to empty, so no process still runs the private copy when its directory is
+// removed. Kill-on-close alone ends them after the handle closes, too late
+// for the removal.
 func (g processGroup) close() {
-	if g.job != 0 {
-		_ = windows.CloseHandle(g.job)
+	if g.job == 0 {
+		return
 	}
+
+	_ = windows.TerminateJobObject(g.job, 1)
+
+	for deadline := time.Now().Add(jobDrainLimit); time.Now().Before(deadline) && g.active() > 0; {
+		time.Sleep(jobDrainPoll)
+	}
+
+	_ = windows.CloseHandle(g.job)
+}
+
+const (
+	jobDrainLimit = 2 * time.Second
+	jobDrainPoll  = 10 * time.Millisecond
+)
+
+// jobAccounting is JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, which x/sys does
+// not declare.
+type jobAccounting struct {
+	TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime int64
+	TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses     uint32
+}
+
+// active is how many processes the job still holds, or 0 when the job cannot
+// say.
+func (g processGroup) active() uint32 {
+	var info jobAccounting
+
+	if err := windows.QueryInformationJobObject(g.job, windows.JobObjectBasicAccountingInformation,
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil {
+		return 0
+	}
+
+	return info.ActiveProcesses
 }

@@ -294,6 +294,10 @@ func TestRun_AChildHoldingStderrDoesNotHoldTheRun(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the run waited on a child that holds the plugin's stderr")
 	}
+
+	left, err := os.ReadDir(h.RunRoot)
+	require.NoError(t, err)
+	assert.Empty(t, left, "the run directory is removed, though a child ran from the private copy")
 }
 
 // runHang runs a command that ignores cancel, cancels it once it is running,
