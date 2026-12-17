@@ -98,7 +98,11 @@ mytool plugin trust heavy --forget               stop trusting it
 it offers. It records the digest, the fingerprint of the key that signed it, the
 plugin's commands, and the config keys and secrets it asks for, in
 `plugins.yaml` in the tool's config directory, and prints what it approved
-(D35, D45).
+(D35, D45). Trusting a new build marks each config key or secret it asks for
+that the last build did not with `(new)`, and lists what it no longer asks for,
+so a new build cannot widen its reach unnoticed. When the proxy the plugin is
+sent carries a password, it says so: the plugin, and any process it starts,
+hold that password (D66).
 
 A record in `/etc/<tool>/plugins.yaml` trusts a plugin for every user.
 `plugin trust --system` does not write one yet: describing the plugin would run

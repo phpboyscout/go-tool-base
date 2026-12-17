@@ -100,25 +100,53 @@ func runTrust(cmd *cobra.Command, host *Host, flags trustFlags, args []string) e
 		return forgetTrust(cmd.OutOrStdout(), host, name, scope)
 	}
 
+	before, err := host.readTrustFile(scope)
+	if err != nil {
+		return err
+	}
+
+	previous, retrust := before.Plugins[name]
+
 	record, err := host.Trust(cmd.Context(), name, TrustOptions{Scope: scope})
 	if err != nil {
 		return err
 	}
 
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "trusted %s %s\n", name, record.Digest)
+	out := cmd.OutOrStdout()
+
+	_, _ = fmt.Fprintf(out, "trusted %s %s\n", name, record.Digest)
 	if record.Signer != "" {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  signed by %s\n", record.Signer)
+		_, _ = fmt.Fprintf(out, "  signed by %s\n", record.Signer)
 	}
 
-	for _, key := range record.ApprovedKeys {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  may read config %s\n", key)
-	}
+	showApprovals(out, "may read config", "no longer reads config", previous.ApprovedKeys, record.ApprovedKeys, retrust)
+	showApprovals(out, "may ask for secret", "no longer asks for secret", previous.ApprovedSecrets, record.ApprovedSecrets, retrust)
 
-	for _, key := range record.ApprovedSecrets {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  may ask for secret %s\n", key)
+	if host.proxyHasPassword() {
+		_, _ = fmt.Fprintln(out, "  your proxy password reaches the plugin, and any process it starts (spec 0223 D66)")
 	}
 
 	return nil
+}
+
+// showApprovals lists what the plugin may now have, marking on a re-trust
+// what it did not have before and what it has given up, so a new build
+// cannot widen its reach unnoticed.
+func showApprovals(out io.Writer, granted, dropped string, before, now []string, retrust bool) {
+	for _, key := range now {
+		mark := ""
+		if retrust && !slices.Contains(before, key) {
+			mark = " (new)"
+		}
+
+		_, _ = fmt.Fprintf(out, "  %s %s%s\n", granted, key, mark)
+	}
+
+	for _, key := range before {
+		if !slices.Contains(now, key) {
+			_, _ = fmt.Fprintf(out, "  %s %s\n", dropped, key)
+		}
+	}
 }
 
 // trustScope is the file a trust command writes, refusing --system where it

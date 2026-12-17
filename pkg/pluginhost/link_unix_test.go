@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"gitlab.com/phpboyscout/go/plugin/pluginv1"
+
 	"gitlab.com/phpboyscout/go/features"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -98,6 +100,47 @@ func TestPluginTrust_TrustsListsAndForgets(t *testing.T) {
 	out, err = f.run(t, "trust", "heavy", "--forget")
 	require.NoError(t, err)
 	assert.Contains(t, out, "was not trusted")
+}
+
+func TestPluginTrust_MarksWhatANewBuildAsksFor(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	f.host.Getenv = func(string) string { return "" }
+
+	pluginhost.DescribeAs(f.host, &pluginv1.DescribeResponse{Secrets: []string{"plugins.heavy.token"}})
+
+	out, err := f.run(t, "trust", "heavy")
+	require.NoError(t, err)
+	assert.Contains(t, out, "may ask for secret plugins.heavy.token\n", "a first trust has nothing to compare")
+	assert.NotContains(t, out, "(new)")
+	assert.NotContains(t, out, "proxy password")
+
+	pluginhost.DescribeAs(f.host, &pluginv1.DescribeResponse{Secrets: []string{"plugins.heavy.key"}})
+	f.build(t, "plugin v2", &pluginKey)
+
+	out, err = f.run(t, "trust", "heavy")
+	require.NoError(t, err)
+	assert.Contains(t, out, "may ask for secret plugins.heavy.key (new)")
+	assert.Contains(t, out, "no longer asks for secret plugins.heavy.token")
+}
+
+func TestPluginTrust_DisclosesAProxyPassword(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	f.host.Getenv = func(key string) string {
+		if key == "HTTPS_PROXY" {
+			return "http://me:s3cret@proxy.internal:3128"
+		}
+
+		return ""
+	}
+
+	out, err := f.run(t, "trust", "heavy")
+	require.NoError(t, err)
+	assert.Contains(t, out, "your proxy password reaches the plugin", "D66")
+	assert.NotContains(t, out, "s3cret")
 }
 
 func TestPluginTrust_Refuses(t *testing.T) {

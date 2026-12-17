@@ -1,6 +1,7 @@
 package pluginhost
 
 import (
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -103,6 +104,22 @@ func (h *Host) launchRequest() *pluginv1.LaunchRequest {
 	}
 
 	return req
+}
+
+// proxyHasPassword reports whether a proxy the plugin is sent carries a
+// password, which the plugin and its children then hold (spec 0223 D66).
+func (h *Host) proxyHasPassword() bool {
+	req := h.launchRequest()
+
+	for _, proxy := range []string{req.GetHttpsProxy(), req.GetHttpProxy()} {
+		if u, err := url.Parse(proxy); err == nil && u.User != nil {
+			if _, set := u.User.Password(); set {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // releaseSigner is the fingerprints of the release keys the host was built
