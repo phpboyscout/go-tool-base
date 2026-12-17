@@ -3,7 +3,6 @@ package pluginhost
 import (
 	"fmt"
 	"io"
-	"os/user"
 	"slices"
 	"text/tabwriter"
 
@@ -33,7 +32,6 @@ type trustFlags struct {
 	list   bool
 	forget bool
 	system bool
-	as     string
 }
 
 // Command is the host's `plugin` command (spec 0223 D53). It is kept off the
@@ -63,7 +61,7 @@ with, and its digest and signer are recorded. A new build of the plugin is
 refused until it is trusted again.
 
   <tool> plugin trust <name>                     trust it for you
-  <tool> plugin trust <name> --system --as <user>  trust it for every user (as root)
+  <tool> plugin trust <name> --system --forget   stop trusting it for every user (as root)
   <tool> plugin trust --list                     list trusted plugins
   <tool> plugin trust <name> --forget            stop trusting it`,
 		Args: cobra.MaximumNArgs(1),
@@ -74,8 +72,7 @@ refused until it is trusted again.
 
 	cmd.Flags().BoolVar(&flags.list, "list", false, "list trusted plugins")
 	cmd.Flags().BoolVar(&flags.forget, "forget", false, "stop trusting the named plugin")
-	cmd.Flags().BoolVar(&flags.system, "system", false, "trust it for every user, in the system trust file")
-	cmd.Flags().StringVar(&flags.as, "as", "", "with --system, the user who will run the plugin")
+	cmd.Flags().BoolVar(&flags.system, "system", false, "with --forget, remove the record from the system trust file")
 
 	return cmd
 }
@@ -125,18 +122,21 @@ func runTrust(cmd *cobra.Command, host *Host, flags trustFlags, args []string) e
 }
 
 // trustScope is the file a trust command writes, refusing --system where it
-// cannot apply (spec 0223 D54, D55).
+// cannot apply (spec 0223 D54, D55). Trusting for every user is refused
+// outright: describing the plugin would run it as root, and D55's run as the
+// named user is not built yet. Removing a system record runs nothing.
 func trustScope(host *Host, flags trustFlags) (Scope, error) {
 	if !flags.system {
-		if flags.as != "" {
-			return ScopeNone, errors.Wrap(ErrSystemTrustRefused, "--as is only for --system")
-		}
-
 		return ScopeUser, nil
 	}
 
 	if host.TrustFilePath(ScopeSystem) == "" {
 		return ScopeNone, ErrSystemTrustUnsupported
+	}
+
+	if !flags.forget {
+		return ScopeNone, errors.WithHint(errors.Wrap(ErrSystemTrustRefused, "trusting a plugin for every user is not available yet"),
+			"Trust it as each user who runs it, with `plugin trust <name>`.")
 	}
 
 	if host.Tool.Plugins.Unverified {
@@ -146,19 +146,6 @@ func trustScope(host *Host, flags trustFlags) (Scope, error) {
 	if host.euid() != 0 {
 		return ScopeNone, errors.WithHint(errors.Wrap(ErrSystemTrustRefused, "--system writes the system trust file"),
 			"Run it as root.")
-	}
-
-	if flags.forget {
-		return ScopeSystem, nil
-	}
-
-	if flags.as == "" {
-		return ScopeNone, errors.WithHint(errors.Wrap(ErrSystemTrustRefused, "--system needs --as"),
-			"Name the user who will run the plugin: --as <user>.")
-	}
-
-	if _, err := user.Lookup(flags.as); err != nil {
-		return ScopeNone, errors.Wrapf(ErrSystemTrustRefused, "--as %s: %v", flags.as, err)
 	}
 
 	return ScopeSystem, nil

@@ -411,6 +411,8 @@ func readBounded(path string, limit int64) ([]byte, error) {
 
 // TrustOptions are how a plugin is trusted.
 type TrustOptions struct {
+	// Scope is the trust file written. Describing the plugin runs it as the
+	// calling process's user, so as root for a ScopeSystem trust run by root.
 	Scope Scope
 }
 

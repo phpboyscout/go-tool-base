@@ -90,7 +90,6 @@ a warning, and doctor fails naming it. `plugin` and `plugins` are always taken.
 
 ```text
 mytool plugin trust heavy                        trust it for you
-mytool plugin trust heavy --system --as alice    trust it for every user (as root)
 mytool plugin trust --list                       list trusted plugins
 mytool plugin trust heavy --forget               stop trusting it
 ```
@@ -99,9 +98,14 @@ mytool plugin trust heavy --forget               stop trusting it
 it offers. It records the digest, the fingerprint of the key that signed it, the
 plugin's commands, and the config keys and secrets it asks for, in
 `plugins.yaml` in the tool's config directory, and prints what it approved
-(D35, D45). With `--system` the record goes in `/etc/<tool>/plugins.yaml` instead.
-`--system` needs root and `--as`, the user who will run the plugin, and is
-refused on Windows and on a build with verification off. The system file is
+(D35, D45).
+
+A record in `/etc/<tool>/plugins.yaml` trusts a plugin for every user.
+`plugin trust --system` does not write one yet: describing the plugin would run
+it as root, and running it as the user who will use it is not built. Trust the
+plugin as each user instead. `plugin trust <name> --system --forget` removes a
+system record; it needs root, and is refused on Windows and on a build with
+verification off. The system file is
 readable by everyone (mode 0644), since every user's plugins depend on it, and
 your own is readable only by you (0600). The host creates `/etc/<tool>` at
 0755 whatever root's umask; if you create it yourself, every user needs search

@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"io"
 	"os"
-	"os/user"
 	"path/filepath"
 	"testing"
 
@@ -104,9 +103,6 @@ func TestPluginTrust_TrustsListsAndForgets(t *testing.T) {
 func TestPluginTrust_Refuses(t *testing.T) {
 	t.Parallel()
 
-	me, err := user.Current()
-	require.NoError(t, err)
-
 	for name, tc := range map[string]struct {
 		arrange func(f *hostFixture)
 		args    []string
@@ -114,16 +110,10 @@ func TestPluginTrust_Refuses(t *testing.T) {
 	}{
 		"no name":                      {args: []string{"trust"}},
 		"the command's own name":       {args: []string{"trust", "plugins"}, is: pluginhost.ErrReservedPluginName},
-		"--as without --system":        {args: []string{"trust", "heavy", "--as", me.Username}, is: pluginhost.ErrSystemTrustRefused},
-		"--system with no system file": {args: []string{"trust", "heavy", "--system", "--as", me.Username}, is: pluginhost.ErrSystemTrustUnsupported},
-		"--system without --as": {
+		"--system with no system file": {args: []string{"trust", "heavy", "--system", "--forget"}, is: pluginhost.ErrSystemTrustUnsupported},
+		"--system to trust, even as root": {
 			arrange: asRootWithSystemDir(t),
 			args:    []string{"trust", "heavy", "--system"},
-			is:      pluginhost.ErrSystemTrustRefused,
-		},
-		"--system as nobody known": {
-			arrange: asRootWithSystemDir(t),
-			args:    []string{"trust", "heavy", "--system", "--as", "no-such-user-here"},
 			is:      pluginhost.ErrSystemTrustRefused,
 		},
 		"--system with verification off": {
@@ -131,7 +121,7 @@ func TestPluginTrust_Refuses(t *testing.T) {
 				asRootWithSystemDir(t)(f)
 				f.host.Tool.Plugins.Unverified = true
 			},
-			args: []string{"trust", "heavy", "--system", "--as", me.Username},
+			args: []string{"trust", "heavy", "--system", "--forget"},
 			is:   pluginhost.ErrSystemTrustRefused,
 		},
 	} {
@@ -173,37 +163,31 @@ func asRootWithSystemDir(t *testing.T) func(f *hostFixture) {
 func TestPluginTrust_SystemAsRoot(t *testing.T) {
 	t.Parallel()
 
-	me, err := user.Current()
-	require.NoError(t, err)
-
 	f := newHostFixture(t)
 	asRootWithSystemDir(t)(f)
 
-	out, err := f.run(t, "trust", "heavy", "--system", "--as", me.Username)
-	require.NoError(t, err)
-	assert.Contains(t, out, "trusted heavy")
-	assertMode(t, f.host.TrustFilePath(pluginhost.ScopeSystem), 0o644)
+	_, err := f.run(t, "trust", "heavy", "--system")
+	require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused, "D55's run as the named user is not built, so nothing runs as root")
+	assert.NoFileExists(t, f.host.TrustFilePath(pluginhost.ScopeSystem), "nothing is written")
 
-	out, err = f.run(t, "trust", "heavy", "--system", "--forget")
+	_, err = f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem})
+	require.NoError(t, err)
+
+	out, err := f.run(t, "trust", "heavy", "--system", "--forget")
 	require.NoError(t, err)
 	assert.Contains(t, out, "no longer trusting heavy")
+	assertMode(t, f.host.TrustFilePath(pluginhost.ScopeSystem), 0o644)
 }
 
 func TestPluginTrust_SystemNeedsRoot(t *testing.T) {
 	t.Parallel()
 
-	me, err := user.Current()
-	require.NoError(t, err)
-
 	f := newHostFixture(t)
 	withSystemDir(t)(f)
 
-	_, err = f.run(t, "trust", "heavy", "--system", "--as", me.Username)
-	require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused)
+	_, err := f.run(t, "trust", "heavy", "--system", "--forget")
+	require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused, "forgetting writes the system trust file")
 	assert.Contains(t, err.Error(), "system trust file")
-
-	_, err = f.run(t, "trust", "heavy", "--system", "--forget")
-	require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused, "forgetting writes the system trust file too")
 }
 
 func TestPluginCommands(t *testing.T) {
