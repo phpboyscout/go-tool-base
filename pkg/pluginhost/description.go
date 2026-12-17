@@ -27,6 +27,10 @@ func (h *Host) describeInto(ctx context.Context, record *Record, p Prepared) err
 		return err
 	}
 
+	if err := checkFlagTree(p.Plugin.Name, desc.GetRoot()); err != nil {
+		return err
+	}
+
 	tree, err := treeOf(desc.GetRoot())
 	if err != nil {
 		return errors.Wrapf(err, "recording %s's commands", p.Plugin.Name)

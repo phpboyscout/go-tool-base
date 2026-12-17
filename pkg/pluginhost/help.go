@@ -110,7 +110,7 @@ func (h *Host) describedTree(ctx context.Context, name string) (*pluginv1.Comman
 // displayTree is root as cobra commands under the tool's name, for help and
 // completion. None of them runs.
 func displayTree(tool, name string, root *pluginv1.Command) *cobra.Command {
-	mounted := displayCommand(root)
+	mounted := displayCommand(root, nil)
 	mounted.Use = name
 
 	parent := &cobra.Command{Use: tool}
@@ -119,7 +119,9 @@ func displayTree(tool, name string, root *pluginv1.Command) *cobra.Command {
 	return mounted
 }
 
-func displayCommand(c *pluginv1.Command) *cobra.Command {
+// displayCommand skips a flag cobra could not build, which a trust record
+// written by hand can hold, rather than panic.
+func displayCommand(c *pluginv1.Command, inherited map[string]string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:       c.GetName(),
 		Aliases:   c.GetAliases(),
@@ -134,7 +136,15 @@ func displayCommand(c *pluginv1.Command) *cobra.Command {
 		cmd.Run = func(*cobra.Command, []string) {}
 	}
 
+	scope := newFlagScope(inherited)
+
 	for _, f := range c.GetFlags() {
+		if scope.problem(f) != "" {
+			continue
+		}
+
+		scope.add(f)
+
 		flags := cmd.Flags()
 		if f.GetPersistent() {
 			flags = cmd.PersistentFlags()
@@ -148,8 +158,10 @@ func displayCommand(c *pluginv1.Command) *cobra.Command {
 		}
 	}
 
+	passed := persistentFor(c, inherited)
+
 	for _, sub := range c.GetCommands() {
-		cmd.AddCommand(displayCommand(sub))
+		cmd.AddCommand(displayCommand(sub, passed))
 	}
 
 	return cmd
