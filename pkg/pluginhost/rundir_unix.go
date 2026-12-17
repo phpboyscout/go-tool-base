@@ -13,6 +13,9 @@ import (
 // out.
 func restrictRunDir(string) error { return nil }
 
+// removalRefusedForNow is false on Unix, where a running file can be removed.
+func removalRefusedForNow(error) bool { return false }
+
 func processAlive(pid int) bool {
 	err := syscall.Kill(pid, 0)
 

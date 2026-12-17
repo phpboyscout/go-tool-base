@@ -8,6 +8,13 @@ import (
 	"gitlab.com/phpboyscout/go/errors"
 )
 
+// removalRefusedForNow is a refusal Windows lifts on its own: for a moment
+// after a process ends, its executable cannot be deleted, as Go's own
+// toolchain also finds.
+func removalRefusedForNow(err error) bool {
+	return errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+}
+
 // stillActive is the exit code Windows reports for a process still running.
 const stillActive = 259
 

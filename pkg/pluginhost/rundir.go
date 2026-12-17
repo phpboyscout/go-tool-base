@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"gitlab.com/phpboyscout/go/errors"
 )
@@ -55,7 +56,27 @@ func (d runDir) join(name string) string { return filepath.Join(d.path, name) }
 
 // Close removes the directory and whatever the plugin left in it.
 func (d runDir) Close() error {
-	return os.RemoveAll(d.path)
+	return retryRemoval(func() error { return os.RemoveAll(d.path) }, removalRefusedForNow, removalRetryLimit)
+}
+
+const (
+	removalRetryLimit = 2 * time.Second
+	removalRetryPoll  = 20 * time.Millisecond
+)
+
+// retryRemoval runs remove until it succeeds, fails for good, or limit
+// passes while transient still says its refusal may clear.
+func retryRemoval(remove func() error, transient func(error) bool, limit time.Duration) error {
+	deadline := time.Now().Add(limit)
+
+	for {
+		err := remove()
+		if err == nil || !transient(err) || time.Now().After(deadline) {
+			return err
+		}
+
+		time.Sleep(removalRetryPoll)
+	}
 }
 
 // sweepRunDirs removes the run directories under root that this user's dead
