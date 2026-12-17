@@ -28,6 +28,9 @@ import (
 // connection open until it is ended.
 const envChild = "NODDY_CHILD"
 
+// childLinger makes the child sleep holding the plugin's stderr.
+const childLinger = "linger"
+
 // The host versions the test plugin treats specially.
 const (
 	refusedHostVersion  = "0.0.1-refused"
@@ -37,7 +40,12 @@ const (
 // TestMain makes the test binary a plugin when a host launches it: the host
 // sets the transport and passes no arguments, which no test run does.
 func TestMain(m *testing.M) {
-	if os.Getenv(envChild) != "" {
+	switch os.Getenv(envChild) {
+	case "":
+	case childLinger:
+		time.Sleep(time.Hour)
+		os.Exit(0)
+	default:
 		holdOpen()
 	}
 
@@ -138,6 +146,11 @@ func testPlugin() *plugin.Plugin {
 				Run:    noddySpawn,
 			},
 			{
+				Name:   "detach",
+				Hidden: true,
+				Run:    noddyDetach,
+			},
+			{
 				Name:  "tools",
 				Flags: []plugin.Flag{{Name: "verbose", Shorthand: "v", Type: plugin.Bool, Persistent: true}},
 				Commands: []*plugin.Command{{
@@ -214,6 +227,28 @@ func noddySpawn(ctx context.Context, inv *plugin.Invocation) error {
 	time.Sleep(time.Hour)
 
 	return nil
+}
+
+// noddyDetach leaves a child holding the plugin's stderr, outside the
+// plugin's process group where the platform has one, names it, and returns.
+func noddyDetach(ctx context.Context, inv *plugin.Invocation) error {
+	self, err := runningBinary()
+	if err != nil {
+		return err
+	}
+
+	child := exec.CommandContext(context.WithoutCancel(ctx), self)
+	child.Env = append(os.Environ(), envChild+"="+childLinger)
+	child.Stderr = os.Stderr
+	child.SysProcAttr = detachedProcAttr()
+
+	if err := child.Start(); err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintf(inv.Stdout(), "child=%d\n", child.Process.Pid)
+
+	return err
 }
 
 // runningBinary is a path that starts this binary again. On Linux the plugin

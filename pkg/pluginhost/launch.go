@@ -186,6 +186,9 @@ func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (
 		cmd.Env = pluginEnv(h.getenv, dir.path, string(t), address)
 		cmd.Dir = dir.path
 		cmd.Stderr = r.stderr
+		// A child the plugin detached may hold stderr long after the plugin
+		// exits; wait for its last words only briefly.
+		cmd.WaitDelay = stderrSettle
 		cmd.SysProcAttr = pluginProcAttr()
 
 		stdin, err := cmd.StdinPipe()

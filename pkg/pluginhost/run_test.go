@@ -3,6 +3,7 @@ package pluginhost
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"net"
 	"os"
@@ -261,6 +262,38 @@ func isTimeout(err error) bool {
 	var ne net.Error
 
 	return errors.As(err, &ne) && ne.Timeout()
+}
+
+func TestRun_AChildHoldingStderrDoesNotHoldTheRun(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+
+	var stdout syncWriter
+
+	done := make(chan error, 1)
+
+	go func() { done <- h.Run(t.Context(), p, []string{"detach"}, &stdout, &syncWriter{}) }()
+
+	waitFor(t, &stdout, "\n")
+
+	var pid int
+
+	_, err := fmt.Sscanf(strings.TrimSpace(stdout.String()), "child=%d", &pid)
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		if child, err := os.FindProcess(pid); err == nil {
+			_ = child.Kill()
+		}
+	})
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run waited on a child that holds the plugin's stderr")
+	}
 }
 
 // runHang runs a command that ignores cancel, cancels it once it is running,
