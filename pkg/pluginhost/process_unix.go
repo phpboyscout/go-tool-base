@@ -25,4 +25,4 @@ func (g processGroup) kill() {
 	_ = syscall.Kill(-g.pid, syscall.SIGKILL)
 }
 
-func (processGroup) close() {}
+func (processGroup) close() error { return nil }

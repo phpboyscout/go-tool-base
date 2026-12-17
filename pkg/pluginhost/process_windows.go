@@ -40,22 +40,15 @@ func startGroup(cmd *exec.Cmd) (processGroup, error) {
 
 	pid, ok := windowsPID(cmd.Process.Pid)
 	if !ok {
-		g.close()
-
-		return processGroup{}, errors.Newf("the plugin's process ID %d is out of range", cmd.Process.Pid)
+		return processGroup{}, errors.Join(errors.Newf("the plugin's process ID %d is out of range", cmd.Process.Pid), g.close())
 	}
 
 	if err := assignToJob(job, pid); err != nil {
-		g.close()
-
-		return processGroup{}, err
+		return processGroup{}, errors.Join(err, g.close())
 	}
 
 	if err := resumeProcess(pid); err != nil {
-		g.kill()
-		g.close()
-
-		return processGroup{}, err
+		return processGroup{}, errors.Join(err, g.close())
 	}
 
 	return g, nil
@@ -157,18 +150,33 @@ func (g processGroup) kill() {
 // to empty, so no process still runs the private copy when its directory is
 // removed. Kill-on-close alone ends them after the handle closes, too late
 // for the removal.
-func (g processGroup) close() {
+func (g processGroup) close() error {
 	if g.job == 0 {
-		return
+		return nil
 	}
 
-	_ = windows.TerminateJobObject(g.job, 1)
+	defer func() { _ = windows.CloseHandle(g.job) }()
 
-	for deadline := time.Now().Add(jobDrainLimit); time.Now().Before(deadline) && g.active() > 0; {
+	if err := windows.TerminateJobObject(g.job, 1); err != nil {
+		return errors.Wrap(err, "ending the plugin's job")
+	}
+
+	deadline := time.Now().Add(jobDrainLimit)
+
+	for {
+		active, err := g.active()
+
+		switch {
+		case err != nil:
+			return errors.Wrap(err, "reading the plugin's job")
+		case active == 0:
+			return nil
+		case time.Now().After(deadline):
+			return errors.Newf("%d processes were still in the plugin's job after %s", active, jobDrainLimit)
+		}
+
 		time.Sleep(jobDrainPoll)
 	}
-
-	_ = windows.CloseHandle(g.job)
 }
 
 const (
@@ -183,15 +191,12 @@ type jobAccounting struct {
 	TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses     uint32
 }
 
-// active is how many processes the job still holds, or 0 when the job cannot
-// say.
-func (g processGroup) active() uint32 {
+// active is how many processes the job still holds.
+func (g processGroup) active() (uint32, error) {
 	var info jobAccounting
 
-	if err := windows.QueryInformationJobObject(g.job, windows.JobObjectBasicAccountingInformation,
-		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil); err != nil {
-		return 0
-	}
+	err := windows.QueryInformationJobObject(g.job, windows.JobObjectBasicAccountingInformation,
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)), nil)
 
-	return info.ActiveProcesses
+	return info.ActiveProcesses, err
 }

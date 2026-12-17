@@ -40,7 +40,10 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 	grace := h.settingDuration(settingGracePeriod)
 
 	defer func() {
-		_ = r.Close(grace)
+		if err := r.Close(grace); err != nil {
+			h.Logger.Warn("the plugin's run did not end cleanly", slog.String("plugin", p.Plugin.Name), slog.Any("error", err))
+		}
+
 		h.Logger.Debug("plugin stderr", slog.String("plugin", p.Plugin.Name), slog.String("stderr", r.stderr.String()))
 	}()
 

@@ -50,7 +50,7 @@ type running struct {
 	stdin   io.WriteCloser
 	stderr  *cappedBuffer
 	dir     runDir
-	release func()
+	release func() error
 
 	exited  chan struct{}
 	waitErr error
@@ -221,9 +221,12 @@ func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (
 		return nil, nil, errors.Wrap(err, "starting the plugin")
 	}
 
-	r.release = sync.OnceFunc(func() {
-		r.group.close()
+	r.release = sync.OnceValue(func() error {
+		err := r.group.close()
+
 		release()
+
+		return err
 	})
 	cmd := r.cmd
 
@@ -341,7 +344,7 @@ func (r *running) kill() {
 	}
 
 	<-r.exited
-	r.release()
+	_ = r.release()
 }
 
 // Close ends the plugin and removes its run directory: the connection and
@@ -359,12 +362,11 @@ func (r *running) Close(wait time.Duration) error {
 
 		select {
 		case <-r.exited:
-			r.release()
 		case <-time.After(wait):
 			r.kill()
 		}
 
-		err = r.dir.Close()
+		err = errors.Join(r.release(), r.dir.Close())
 	})
 
 	return err
