@@ -2,7 +2,7 @@
 Feature: File-only config keys
   A tool can declare config keys that no prefixed variable sets, so a
   variable inherited from a job's environment cannot loosen them. The e2e
-  binary declares update.** file-only (spec 0214).
+  binary declares update.** and telemetry.enabled file-only (spec 0214).
 
   Background:
     Given the gtb binary is built
@@ -44,3 +44,10 @@ Feature: File-only config keys
     And stdout contains "update.**"
     And stdout contains "GTB_UPDATE_CHANNEL"
     And stdout does not contain "do-not-print"
+
+  Scenario: A variable the framework reads by name is ignored when its key is file-only
+    Given I set environment variable "TELEMETRY_ENABLED" to "true"
+    When I run gtb with "doctor --ci"
+    Then the exit code is 0
+    And stdout contains "[!!] File-only config keys"
+    And stdout contains "TELEMETRY_ENABLED"

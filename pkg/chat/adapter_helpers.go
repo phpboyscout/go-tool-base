@@ -2,7 +2,6 @@ package chat
 
 import (
 	"log/slog"
-	"os"
 	"strings"
 	"time"
 
@@ -32,18 +31,19 @@ func resolveChatTimeout(cfg gochat.Config) time.Duration {
 // embedded defaults, and an end user does through init ai.
 var ErrProviderUnset = errors.NewSentinel("gtb.chat.provider_unset", "no AI provider is configured")
 
-// applyDefaultProvider fills an unset provider from AI_PROVIDER (the legacy
-// fallback read only when every config layer left ai.provider empty), else
+// applyDefaultProvider fills an unset provider from envProvider, the caller's
+// read of AI_PROVIDER (the legacy fallback, used only when every config layer
+// left ai.provider empty, and empty when ai.provider is file-only), else
 // from the registry when the binary links exactly one provider, so credential
 // loading (which is per provider) sees the effective provider. It never names
 // a vendor: with several linked and nothing configured it returns
 // ErrProviderUnset naming them (spec 0196 D5).
-func applyDefaultProvider(log *slog.Logger, cfg *gochat.Config, registered []gochat.Provider) error {
+func applyDefaultProvider(log *slog.Logger, cfg *gochat.Config, envProvider string, registered []gochat.Provider) error {
 	if cfg.Provider != "" {
 		return nil
 	}
 
-	if envProvider := os.Getenv(EnvAIProvider); envProvider != "" {
+	if envProvider != "" {
 		cfg.Provider = gochat.Provider(envProvider)
 		log.Debug("provider not specified in config, using environment variable",
 			"env", EnvAIProvider, "provider", cfg.Provider)

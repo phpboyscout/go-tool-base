@@ -35,8 +35,8 @@ type ConfigSpec struct {
 
 	// FileOnly are go/config filter patterns for keys no EnvPrefix variable
 	// may set: update.** for a whole section, update.require_signature for one
-	// key. Files, flags and sources still set them, and so do variables the
-	// framework reads by name, such as TELEMETRY_ENABLED (spec 0214).
+	// key. Files, flags and sources still set them. A variable the framework
+	// reads by name, such as TELEMETRY_ENABLED, is ignored too (spec 0214 D11).
 	FileOnly []string `json:"file_only,omitempty" yaml:"file_only,omitempty"`
 }
 

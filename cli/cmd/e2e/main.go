@@ -128,7 +128,7 @@ func newTestRoot() (*setup.Command, *props.Props, error) {
 
 	// Spec 0214: no GTB_ variable reaches anything under update, which
 	// features/cli/file_only_config.feature exercises.
-	tool.Config.FileOnly = []string{"update.**"}
+	tool.Config.FileOnly = []string{"update.**", "telemetry.enabled"}
 
 	p, err := props.New(tool, l, afero.NewOsFs(),
 		props.WithAssets(props.NewAssets(props.AssetMap{"root": &assets})),

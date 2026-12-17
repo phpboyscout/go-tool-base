@@ -64,6 +64,22 @@ func TestTelemetryInitialiser_IsConfigured_EnvSet(t *testing.T) {
 	}
 }
 
+// Spec 0214 D11: a file-only telemetry.enabled is not answered by the variable.
+func TestTelemetryInitialiser_IsConfigured_EnvSetButKeyFileOnly(t *testing.T) {
+	// Not parallel — modifies environment
+	t.Setenv("TELEMETRY_ENABLED", "true")
+
+	mock := mockcfg.NewMockReader(t)
+	mock.EXPECT().IsSet("telemetry.enabled").Return(false)
+
+	p := newTestProps(t)
+	p.Tool.Config.FileOnly = []string{"telemetry.**"}
+
+	if NewTelemetryInitialiser(p).IsConfigured(mock) {
+		t.Error("IsConfigured should ignore TELEMETRY_ENABLED when telemetry.enabled is file-only")
+	}
+}
+
 func TestTelemetryInitialiser_IsConfigured_Neither(t *testing.T) {
 	t.Parallel()
 
@@ -141,6 +157,22 @@ func TestTelemetryInitialiser_Configure_FormOptOut(t *testing.T) {
 	init := NewTelemetryInitialiser(p)
 
 	if err := init.Configure(t.Context(), p, mock); err != nil {
+		t.Fatalf("Configure error: %v", err)
+	}
+}
+
+func TestTelemetryInitialiser_Configure_FileOnlyKeyAsksDespiteTheVariable(t *testing.T) {
+	// Not parallel — modifies environment
+	t.Setenv("TELEMETRY_ENABLED", "true")
+
+	mock := setupmocks.NewMockEditor(t)
+	mock.EXPECT().Set("telemetry.enabled", false).Return(nil)
+
+	p := newTestProps(t)
+	p.Tool.Config.FileOnly = []string{"telemetry.enabled"}
+	p.IO = consentIO("n")
+
+	if err := NewTelemetryInitialiser(p).Configure(t.Context(), p, mock); err != nil {
 		t.Fatalf("Configure error: %v", err)
 	}
 }

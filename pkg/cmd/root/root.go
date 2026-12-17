@@ -272,7 +272,7 @@ func buildConfigStore(ctx context.Context, opts ConfigLoadOptions) (*config.Stor
 		return nil, errors.Wrap(err, "failed to load config")
 	}
 
-	reportWithheldEnv(opts.Props, env.withheld(store.Snapshot()))
+	reportWithheldEnv(opts.Props, slices.Sorted(slices.Values(append(env.withheld(store.Snapshot()), withheldByNameEnv(opts.Props)...))))
 
 	return store, nil
 }
@@ -1804,7 +1804,7 @@ const telemetryFlushTimeout = 2 * time.Second
 // The order matters: author/config decisions (disabled, force-enabled, env var,
 // already-answered) short-circuit before the unattended gate.
 func consentPromptDeferred(props *p.Props, view *config.View) bool {
-	_, telemetryEnvSet := os.LookupEnv("TELEMETRY_ENABLED")
+	_, telemetryEnvSet := props.LookupByNameEnv(setup.EnvTelemetryEnabled, setup.ConfigKeyTelemetryEnabled)
 	unattended := unattendedReason(props, view)
 
 	switch {
@@ -1891,7 +1891,7 @@ func buildTelemetryCollector(ctx context.Context, props *p.Props) *telemetry.Col
 	}
 
 	// Env var override (non-interactive bypass — tool-name-agnostic)
-	if val, ok := os.LookupEnv("TELEMETRY_ENABLED"); ok {
+	if val, ok := props.LookupByNameEnv(setup.EnvTelemetryEnabled, setup.ConfigKeyTelemetryEnabled); ok {
 		cfg.Enabled, _ = strconv.ParseBool(val)
 	}
 
@@ -1901,7 +1901,7 @@ func buildTelemetryCollector(ctx context.Context, props *p.Props) *telemetry.Col
 		cfg.Enabled = true
 	}
 
-	if val, ok := os.LookupEnv("TELEMETRY_LOCAL"); ok {
+	if val, ok := props.LookupByNameEnv(setup.EnvTelemetryLocal, setup.ConfigKeyTelemetryLocalOnly); ok {
 		cfg.LocalOnly, _ = strconv.ParseBool(val)
 	}
 

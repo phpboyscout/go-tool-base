@@ -129,17 +129,10 @@ func TestNewAIInitialiser_MountsAssets(t *testing.T) {
 // TestProviderGroup covers the provider page in both the plain path and the
 // AI_PROVIDER note path.
 func TestProviderGroup(t *testing.T) {
-	t.Run("without env override", func(t *testing.T) {
-		t.Setenv(chat.EnvAIProvider, "")
+	t.Parallel()
 
-		assert.NotNil(t, providerGroup(&AIConfig{}, allLinked))
-	})
-
-	t.Run("with env override note", func(t *testing.T) {
-		t.Setenv(chat.EnvAIProvider, "openai")
-
-		assert.NotNil(t, providerGroup(&AIConfig{}, allLinked))
-	})
+	assert.NotNil(t, providerGroup(&AIConfig{}, "", allLinked))
+	assert.NotNil(t, providerGroup(&AIConfig{}, envOverrideNote("openai"), allLinked))
 }
 
 // TestDefaultEnvVarForm exercises the env-var-name form constructor,

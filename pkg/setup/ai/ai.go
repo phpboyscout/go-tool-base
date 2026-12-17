@@ -121,11 +121,18 @@ func providerOptions(linked func(gochat.Provider) bool) []huh.Option[string] {
 	return opts
 }
 
+// providerVariableNote is envOverrideNote for AI_PROVIDER as this tool reads it,
+// which is not at all when ai.provider is file-only (spec 0214 D11).
+func providerVariableNote(p *props.Props) string {
+	envProvider, _ := p.LookupByNameEnv(chat.EnvAIProvider, chat.ConfigKeyAIProvider)
+
+	return envOverrideNote(envProvider)
+}
+
 // envOverrideNote describes what AI_PROVIDER does when it is set: it is read
 // only when ai.provider is unset, so the provider chosen here (which is
-// written to config) wins over it. Empty when the variable is unset.
-func envOverrideNote() string {
-	envProvider := os.Getenv(chat.EnvAIProvider)
+// written to config) wins over it. Empty when the variable is unset or ignored.
+func envOverrideNote(envProvider string) string {
 	if envProvider == "" {
 		return ""
 	}
@@ -147,7 +154,7 @@ func aiPages(ctx context.Context, p *props.Props, cfg *AIConfig, existing config
 	keyHidden := func() bool { return noCredential() || cfg.StorageMode == credentials.ModeEnvVar }
 
 	return []formpage.Page{
-		formpage.Of(providerGroup(cfg, linked)),
+		formpage.Of(providerGroup(cfg, providerVariableNote(p), linked)),
 		formpage.Deferred(func() *huh.Group { return setup.StorageModeGroup(ctx, p, &cfg.StorageMode, noCredential) }).
 			HiddenWhen(noCredential),
 		formpage.Deferred(func() *huh.Group { return envVarGroup(cfg) }).HiddenWhen(envVarHidden),
@@ -162,7 +169,7 @@ func aiForm(ctx context.Context, p *props.Props, cfg *AIConfig, existing config.
 
 // providerGroup offers the providers this binary links (spec 0196 D7), with
 // a note when AI_PROVIDER is set saying what it does.
-func providerGroup(cfg *AIConfig, linked func(gochat.Provider) bool) *huh.Group {
+func providerGroup(cfg *AIConfig, note string, linked func(gochat.Provider) bool) *huh.Group {
 	// huh sizes an auto-height select to its options and then subtracts the
 	// title and description lines, so the last options render off-screen
 	// until the cursor reaches them (#43); the height is set explicitly.
@@ -187,7 +194,7 @@ func providerGroup(cfg *AIConfig, linked func(gochat.Provider) bool) *huh.Group 
 			}),
 	}
 
-	if note := envOverrideNote(); note != "" {
+	if note != "" {
 		fields = append([]huh.Field{huh.NewNote().Title("AI_PROVIDER is set").Description(note)}, fields...)
 	}
 

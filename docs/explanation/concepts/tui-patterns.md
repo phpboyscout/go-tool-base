@@ -12,21 +12,22 @@ GTB leverages the `huh` library to provide a rich, interactive Command Line Inte
 
 ## Environment Precedence Disclosure
 
-The framework follows a strict configuration merging hierarchy where environment variables often take precedence over file-based settings. To avoid user confusion during interactive setup, the framework explicitly warns when an environment override is active.
+A setting the wizard writes may also be read from an environment variable, and the person at the prompt should know
+what that variable will do. The wizard says so on the page that asks.
 
 ### The "Note" Pattern
-When a user is prompted to configure a setting that is currently overridden by an environment variable, the framework injects a `huh.NewNote()` to inform the user.
+When a user is prompted to configure a setting that an environment variable also feeds, the framework injects a
+`huh.NewNote()` saying how the two interact. The `AI_PROVIDER` note on the AI provider page is the example. That
+variable is read only when `ai.provider` is unset, so the provider chosen in the wizard wins once written.
+
+The variable is read through `Props.LookupByNameEnv`, never `os.Getenv`. When the tool lists `ai.provider` as
+file-only, the variable is ignored and no note is shown (see [File-only keys](../components/config/index.md#file-only-keys)).
 
 ```go
-if envProvider := os.Getenv("AI_PROVIDER"); envProvider != "" {
-    providerFields = append([]huh.Field{
-        huh.NewNote().
-            Title("⚠ Environment Override Detected").
-            Description(fmt.Sprintf(
-                "AI_PROVIDER is set to %q. This environment variable takes precedence over the config file.",
-                envProvider,
-            )),
-    }, providerFields...)
+func providerVariableNote(p *props.Props) string {
+    envProvider, _ := p.LookupByNameEnv(chat.EnvAIProvider, chat.ConfigKeyAIProvider)
+
+    return envOverrideNote(envProvider) // empty when the variable is unset or ignored
 }
 ```
 

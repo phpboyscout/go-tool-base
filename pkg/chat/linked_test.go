@@ -18,21 +18,20 @@ import (
 // D5's registry rung: a tool that links exactly one provider needs no
 // ai.provider at all, and one that links several is told to choose.
 func TestApplyDefaultProvider_OnlyRegisteredProviderIsTheDefault(t *testing.T) {
-	t.Setenv(EnvAIProvider, "")
-
+	t.Parallel()
 	log := slog.New(slog.DiscardHandler)
 
 	cfg := gochat.Config{}
-	require.NoError(t, applyDefaultProvider(log, &cfg, []gochat.Provider{gochat.ProviderCodexLocal}))
+	require.NoError(t, applyDefaultProvider(log, &cfg, "", []gochat.Provider{gochat.ProviderCodexLocal}))
 	assert.Equal(t, gochat.ProviderCodexLocal, cfg.Provider)
 
 	cfg = gochat.Config{}
-	err := applyDefaultProvider(log, &cfg, []gochat.Provider{gochat.ProviderClaude, gochat.ProviderOpenAI})
+	err := applyDefaultProvider(log, &cfg, "", []gochat.Provider{gochat.ProviderClaude, gochat.ProviderOpenAI})
 	require.ErrorIs(t, err, ErrProviderUnset)
 	assert.Contains(t, errors.FlattenHints(err), "claude, openai", "the hint names what is linked")
 
 	cfg = gochat.Config{}
-	require.ErrorIs(t, applyDefaultProvider(log, &cfg, nil), ErrProviderUnset)
+	require.ErrorIs(t, applyDefaultProvider(log, &cfg, "", nil), ErrProviderUnset)
 }
 
 // TestHintUnsupportedProvider_MatchesTheSentinel: the registry miss is
@@ -101,7 +100,7 @@ func TestLinkedProvidersIn_DeclaredLinksNarrowTheRegistry(t *testing.T) {
 // declares, the same view doctor and init ai use, so one declared provider
 // is its own default.
 func TestDefaultCandidates_AreTheDeclaredProviders(t *testing.T) {
-	t.Setenv(EnvAIProvider, "")
+	t.Parallel()
 
 	registered := []gochat.Provider{gochat.ProviderClaude, gochat.ProviderClaudeLocal}
 
@@ -115,7 +114,7 @@ func TestDefaultCandidates_AreTheDeclaredProviders(t *testing.T) {
 	assert.Equal(t, []gochat.Provider{gochat.ProviderClaude}, candidates)
 
 	cfg := gochat.Config{}
-	require.NoError(t, applyDefaultProvider(slog.New(slog.DiscardHandler), &cfg, candidates))
+	require.NoError(t, applyDefaultProvider(slog.New(slog.DiscardHandler), &cfg, "", candidates))
 	assert.Equal(t, gochat.ProviderClaude, cfg.Provider, "one declared provider is its own default, whatever else its module registers")
 
 	none, err := features.Resolve(features.NewRegistry().Snapshot(), nil)

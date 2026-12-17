@@ -509,11 +509,17 @@ embedded defaults, flags and config sources still set a file-only key. The
 bootstrap pass that reads `config.sources.<name>` settings is filtered too, so
 `config.sources.**` stops a variable pointing a source somewhere else.
 
-The filter covers the env layer, which is every `MYTOOL_` variable. It does not
-cover a variable the framework or a library reads by name, outside the store:
-`TELEMETRY_ENABLED` and `TELEMETRY_LOCAL` still decide telemetry, and
-`AI_PROVIDER` still picks a chat provider, whatever the tool declares
-file-only. So declaring `telemetry.enabled` does not stop `TELEMETRY_ENABLED`.
+The filter covers the env layer, which is every `MYTOOL_` variable. The
+framework also reads three variables by name, outside the store, and each one
+stands for a key: `TELEMETRY_ENABLED` for `telemetry.enabled`,
+`TELEMETRY_LOCAL` for `telemetry.local_only` and `AI_PROVIDER` for
+`ai.provider`. When that key is file-only, the variable is ignored too, and
+warned about like a prefixed one: it neither switches telemetry on nor skips
+the consent prompt, `init` does not write it into the config file, and it does
+not pick a chat provider. Code that reads one of these variables goes through
+`Props.LookupByNameEnv`, which applies the rule. A variable a library reads by
+name for itself is outside it
+([spec 0214 D11](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0214-a-tool-can-keep-config-keys-out-of-the-environment)).
 
 A variable aimed at a file-only key does not stop the tool. The tool runs on
 the file's value and warns once per command, naming each variable and never

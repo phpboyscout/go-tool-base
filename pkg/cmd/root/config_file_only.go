@@ -2,11 +2,13 @@ package root
 
 import (
 	"context"
+	"os"
 	"slices"
 	"sync"
 
 	"gitlab.com/phpboyscout/go/config"
 
+	"gitlab.com/phpboyscout/go-tool-base/pkg/chat"
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
@@ -102,4 +104,26 @@ func reportWithheldEnv(props *p.Props, withheld []string) {
 		props.Logger.Warn("ignoring environment variables aimed at file-only config keys; set these keys in a config file instead",
 			"variables", withheld)
 	}
+}
+
+// byNameEnv is each variable the framework reads by name, outside the store,
+// with the key it stands for (spec 0214 D11).
+var byNameEnv = map[string]string{
+	setup.EnvTelemetryEnabled: setup.ConfigKeyTelemetryEnabled,
+	setup.EnvTelemetryLocal:   setup.ConfigKeyTelemetryLocalOnly,
+	chat.EnvAIProvider:        chat.ConfigKeyAIProvider,
+}
+
+// withheldByNameEnv names the by-name variables that are set but ignored
+// because their key is file-only.
+func withheldByNameEnv(props *p.Props) []string {
+	var out []string
+
+	for name, key := range byNameEnv {
+		if _, set := os.LookupEnv(name); set && props.Tool.Config.IsFileOnly(key) {
+			out = append(out, name)
+		}
+	}
+
+	return out
 }
