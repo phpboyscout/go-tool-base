@@ -1,11 +1,10 @@
-//go:build unix
-
 package pluginhost
 
 import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -215,6 +214,53 @@ func TestRun_ASecondSignalKillsAtOnce(t *testing.T) {
 	took, err := runHang(t, h, p, func() { signals <- syscall.SIGINT })
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Less(t, took, 5*time.Second)
+}
+
+func TestRun_AKilledPluginsChildrenEndWithIt(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+	withSettings(t, h, "plugin_host:\n  grace_period: 200ms\n")
+
+	ctx, cancel := context.WithCancel(t.Context())
+
+	var stdout syncWriter
+
+	done := make(chan error, 1)
+
+	go func() {
+		done <- h.Run(ctx, p, []string{"spawn"}, &stdout, &syncWriter{})
+	}()
+
+	waitFor(t, &stdout, "\n")
+
+	address := strings.TrimPrefix(strings.TrimSpace(stdout.String()), "child=")
+
+	conn, err := net.Dial("tcp", address)
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = conn.Close() })
+
+	cancel()
+
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the plugin was not killed")
+	}
+
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+	_, err = conn.Read(make([]byte, 1))
+	assert.False(t, isTimeout(err),
+		"D41: the kill reaches the plugin's children (its process group, or its job on Windows), so the child's connection closes")
+}
+
+func isTimeout(err error) bool {
+	var ne net.Error
+
+	return errors.As(err, &ne) && ne.Timeout()
 }
 
 // runHang runs a command that ignores cancel, cancels it once it is running,

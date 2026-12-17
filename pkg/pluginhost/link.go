@@ -18,9 +18,9 @@ import (
 const Feature = feature.ID
 
 // ErrLaunchUnavailable is a plugin that passed every check, on a host that
-// cannot launch one yet.
+// cannot launch one: a platform other than Linux, macOS and Windows.
 var ErrLaunchUnavailable = errors.NewSentinel("gtb.pluginhost.launch_unavailable",
-	"this build of the tool checks plugins but cannot launch them yet")
+	"this build of the tool checks plugins but cannot launch them on this platform")
 
 func init() {
 	props.RegisterFeature(feature.Descriptor)

@@ -1,14 +1,16 @@
-//go:build unix
-
 package pluginhost
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,10 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
+// envChild makes the test binary a child the plugin started, which holds a
+// connection open until it is ended.
+const envChild = "NODDY_CHILD"
+
 // The host versions the test plugin treats specially.
 const (
 	refusedHostVersion  = "0.0.1-refused"
@@ -31,6 +37,10 @@ const (
 // TestMain makes the test binary a plugin when a host launches it: the host
 // sets the transport and passes no arguments, which no test run does.
 func TestMain(m *testing.M) {
+	if os.Getenv(envChild) != "" {
+		holdOpen()
+	}
+
 	if os.Getenv(plugin.EnvTransport) != "" {
 		plugin.Main(testPlugin())
 	}
@@ -123,6 +133,11 @@ func testPlugin() *plugin.Plugin {
 				},
 			},
 			{
+				Name:   "spawn",
+				Hidden: true,
+				Run:    noddySpawn,
+			},
+			{
 				Name:  "tools",
 				Flags: []plugin.Flag{{Name: "verbose", Shorthand: "v", Type: plugin.Bool, Persistent: true}},
 				Commands: []*plugin.Command{{
@@ -144,6 +159,71 @@ func testPlugin() *plugin.Plugin {
 			return nil
 		},
 	}
+}
+
+// holdOpen is the child's whole life: it prints the address it listens on,
+// then holds the one connection it accepts until the child ends.
+func holdOpen() {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		os.Exit(1)
+	}
+
+	_, _ = fmt.Println(l.Addr().String())
+
+	conn, err := l.Accept()
+	if err != nil {
+		os.Exit(1)
+	}
+
+	time.Sleep(time.Hour)
+
+	_ = conn.Close()
+
+	os.Exit(0)
+}
+
+// noddySpawn starts a child that holds a connection open, relays the
+// child's address, then ignores cancel, so only the host's kill ends the
+// plugin and its child.
+func noddySpawn(ctx context.Context, inv *plugin.Invocation) error {
+	self, err := runningBinary()
+	if err != nil {
+		return err
+	}
+
+	child := exec.CommandContext(context.WithoutCancel(ctx), self)
+	child.Env = append(os.Environ(), envChild+"=1")
+
+	out, err := child.StdoutPipe()
+	if err != nil {
+		return err
+	}
+
+	if err := child.Start(); err != nil {
+		return err
+	}
+
+	address, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil {
+		return err
+	}
+
+	_, _ = fmt.Fprintf(inv.Stdout(), "child=%s", address)
+
+	time.Sleep(time.Hour)
+
+	return nil
+}
+
+// runningBinary is a path that starts this binary again. On Linux the plugin
+// may run from a memory copy, which only /proc/self/exe still names.
+func runningBinary() (string, error) {
+	if runtime.GOOS == "linux" {
+		return "/proc/self/exe", nil
+	}
+
+	return os.Executable()
 }
 
 // noddyEcho prints its arguments and the flags it was given.

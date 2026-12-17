@@ -1,4 +1,4 @@
-//go:build unix
+//go:build unix || windows
 
 package pluginhost
 
@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"sync"
-	"syscall"
 	"time"
 
 	"gitlab.com/phpboyscout/go/errors"
@@ -47,6 +46,7 @@ type running struct {
 	Transport Transport
 
 	cmd     *exec.Cmd
+	group   processGroup
 	stdin   io.WriteCloser
 	stderr  *cappedBuffer
 	dir     runDir
@@ -158,7 +158,7 @@ func (h *Host) startOn(ctx context.Context, p Prepared, dir runDir, t Transport)
 }
 
 // spawn execs the plugin's private copy with the environment the host built
-// (D64), in its own process group (D39).
+// (D64), in its own process group (D39), or on Windows its own job (D41).
 func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (*running, io.ReadCloser, error) {
 	address := ""
 
@@ -186,7 +186,7 @@ func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (
 		cmd.Env = pluginEnv(h.getenv, dir.path, string(t), address)
 		cmd.Dir = dir.path
 		cmd.Stderr = r.stderr
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.SysProcAttr = pluginProcAttr()
 
 		stdin, err := cmd.StdinPipe()
 		if err != nil {
@@ -202,7 +202,15 @@ func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (
 			return err
 		}
 
-		r.cmd, r.stdin, stdout = cmd, stdin, out
+		group, err := startGroup(cmd)
+		if err != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+
+			return err
+		}
+
+		r.cmd, r.group, r.stdin, stdout = cmd, group, stdin, out
 
 		return nil
 	})
@@ -210,7 +218,10 @@ func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (
 		return nil, nil, errors.Wrap(err, "starting the plugin")
 	}
 
-	r.release = sync.OnceFunc(release)
+	r.release = sync.OnceFunc(func() {
+		r.group.close()
+		release()
+	})
 	cmd := r.cmd
 
 	go func() {
@@ -323,7 +334,7 @@ func (r *running) kill() {
 	select {
 	case <-r.exited:
 	default:
-		_ = syscall.Kill(-r.cmd.Process.Pid, syscall.SIGKILL)
+		r.group.kill()
 	}
 
 	<-r.exited

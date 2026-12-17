@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package pluginhost
 
@@ -10,8 +10,8 @@ import (
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 )
 
-// Run reports that this platform cannot launch a plugin yet: the Windows
-// launch waits on spec 0223 OQ29.
+// Run reports that this platform cannot launch a plugin: spec 0223 covers
+// Linux, macOS and Windows.
 func (h *Host) Run(_ context.Context, p Prepared, _ []string, _, _ io.Writer) error {
 	return errors.Wrap(ErrLaunchUnavailable, p.Plugin.Name)
 }

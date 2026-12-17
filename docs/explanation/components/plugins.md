@@ -20,8 +20,6 @@ The design is [spec 0223](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/sp
     offers it.
 
 !!! note "What a plugin run does not do yet"
-    A trusted plugin runs on Linux and macOS. On Windows it is refused with
-    "this build of the tool checks plugins but cannot launch them yet".
     Progress is logged at debug level rather than drawn.
 
 ## Linking the host
@@ -164,10 +162,15 @@ their names. Everything after `--` goes to the plugin untouched.
 **What the plugin starts from.** The host runs a private copy of the bytes it
 verified, so a file swapped after the check is never run: a sealed memory file
 on Linux, and a file in a directory only the host's user can open elsewhere
-(D48). The plugin gets an environment the host builds, never its own: `PATH`,
-`LANG`, `TZ`, and `HOME` and `TMPDIR` set to that private directory, so a cloud
-SDK in the plugin finds none of the user's ambient credentials (D64). On Linux
-the host also stops the plugin reading the host's environment from `/proc`.
+(D48). On Windows the host gives that directory an access list naming the user
+alone, because a file mode does nothing there (D24), and holds the copy open
+so nothing can change, rename or delete it while the plugin runs. The plugin
+gets an environment the host builds, never its own: `PATH`, `LANG`, `TZ`, and
+`HOME` and `TMPDIR` set to that private directory, so a cloud SDK in the plugin
+finds none of the user's ambient credentials (D64). On Windows it is `PATH`,
+`SystemRoot`, `ComSpec`, and `TEMP`, `TMP` and `USERPROFILE` set to the
+directory. On Linux the host also stops the plugin reading the host's
+environment from `/proc`.
 
 **How the host reaches it.** The host tries a unix socket in that directory,
 then loopback TCP, then the plugin's stdin and stdout, and logs which it used at
@@ -177,9 +180,10 @@ in `plugins.yaml`. A pinned transport that fails is an error, never a fallback
 handshake keyed by a token the host writes to the plugin's stdin, and the
 plugin accepts no second connection (D11).
 
-A tool built with verification off checks no signature, so on macOS it refuses
-a plugin that still carries the quarantine mark a download leaves, and says how
-to clear it. The private copy would lose the mark, so nothing else would check
+A tool built with verification off checks no signature, so it refuses a plugin
+that still carries the mark a download leaves (macOS's quarantine attribute, or
+Windows' mark of the web from the internet or restricted zone), and says how to
+clear it. The private copy would lose the mark, so nothing else would check
 it (D47).
 
 **What the host tells it.** The host's first message gives the plugin the host's
@@ -253,9 +257,13 @@ plugins:
 **Stopping.** Ctrl-C or SIGTERM asks the plugin to stop, waits the grace period,
 then kills the plugin and everything in its process group. A second Ctrl-C kills
 it at once. Either way the tool exits 130 after Ctrl-C and 143 after SIGTERM, as
-a shell does (D39). A plugin that responds also ends when its host is killed;
-a plugin that has hung, and a child that left its process group, can outlive it
-(D41).
+a shell does (D39). On Windows, Ctrl-Break counts as Ctrl-C, and closing the
+console, logging off or shutting down count as SIGTERM. A plugin that responds
+also ends when its host is killed. On Linux and macOS, a plugin that has hung,
+and a child that left its process group, can outlive it (D41). On Windows the
+host starts the plugin suspended inside a job that ends with the host, so a
+hung plugin and every process it started end when the host does, however the
+host ends, and none can leave the job.
 
 **Exit codes and output.** The plugin's output goes to the tool's stdout and
 stderr, and its log lines go to the tool's logger, tagged with the plugin's
