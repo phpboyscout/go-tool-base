@@ -167,18 +167,22 @@ a command that declares none takes none. Anything else is a usage error, exit
 code 2, before the plugin is asked to run. Each value is passed on as written,
 once per time the flag is given.
 
-**Help and completion.** `<tool> <plugin> --help`, `<tool> help <plugin>`,
-and `--help` after any of its commands, print from the command tree recorded
-when the plugin was trusted. Shell completion offers the same commands and
-flags, a persistent flag included beneath the command that declares it. Neither
-launches the plugin. A plugin never trusted has no recorded tree, so its help
-names the `plugin trust` command to run and completion offers nothing beneath
-its name. A tool built with verification off launches the plugin for its help
-when nothing is recorded (D31, D50). The tree changes only when the plugin is
-trusted again, so it describes the build that was trusted. With verification
-off that can be older than the build that runs. With verification on, a
-changed plugin is refused when run, but its help and completion still show the
-trusted build's commands until it is trusted again.
+**Help and completion.** `<tool> <plugin> --help`, `<tool> help <plugin>`, and
+`--help` or `-h` after any of its commands, print from the command tree recorded
+when the plugin was trusted. Where that tree gives a command a `-h` or `--help`
+flag of its own, declared there or inherited, it is the plugin's flag and goes
+to the plugin, as cobra treats one. The other still asks for help. With
+verification off and nothing recorded, the tree the plugin describes decides it.
+Shell completion offers the same commands and flags, a persistent flag included
+beneath the command that declares it. Neither launches the plugin. A plugin
+never trusted has no recorded tree, so its help names the `plugin trust` command
+to run and completion offers nothing beneath its name. A tool built with
+verification off launches the plugin for its help when nothing is recorded (D31,
+D50). The tree changes only when the plugin is trusted again, so it describes
+the build that was trusted. With verification off that can be older than the
+build that runs. With verification on, a changed plugin is refused when run, but
+its help and completion still show the trusted build's commands until it is
+trusted again.
 
 The tool's own global flags, such as `--config` and `--debug`, stay with the
 tool wherever they appear on the line, for completion as for a run, so a plugin flag cannot share one of
