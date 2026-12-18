@@ -23,10 +23,10 @@ Allow about fifteen minutes.
 
 ## Before you start
 
-- **The `sigillum` CLI.** The commands below use the flags of **v0.6.0**. Install it
+- **The `sigillum` CLI.** The commands below use the flags of **v0.8.1**. Install it
   with `go install gitlab.com/phpboyscout/sigillum/cmd/sigillum@latest`, or take a
   binary from the [sigillum releases](https://gitlab.com/phpboyscout/sigillum/-/releases).
-  Until the `sign` and `keys` commands left gtb they were `gtb sign` and
+  Until the `sign` and `keys` commands left gtb in v0.52.0 they were `gtb sign` and
   `gtb keys`; the flags are the same.
 - **`gpg`**, for the independent check at the end. Most Linux distributions
   ship it. On macOS, `brew install gnupg`.

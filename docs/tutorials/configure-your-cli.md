@@ -20,7 +20,7 @@ Allow about twenty-five minutes.
 
 - **The `mytool` project from [Build your first CLI](build-your-first-cli.md)**,
   with its `hello` command and a config file written by `init`.
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 
 ## Read a setting
 
@@ -161,7 +161,7 @@ want. A committed `config.yaml` with the team's settings and an untracked
 There's one more layer. A file named `.mytool.yaml` in the directory you run
 from applies on top of your config files, so a repository can carry settings
 for the tool. A project file can't set security-sensitive keys until the user
-trusts it with `mytool config trust`.
+trusts it with `mytool config trust`, a command you switch on later in this page.
 
 Tidy up before moving on:
 

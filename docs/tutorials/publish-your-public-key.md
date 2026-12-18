@@ -31,7 +31,7 @@ Allow about thirty minutes, plus whatever your static host and DNS take.
   Minting reads the public half and then signs with it, as the next step
   explains. The key policy gives `kms:Sign` to the signer role alone, so run
   the mint as the signer role or from a pipeline that assumes it.
-- **The `sigillum` CLI.** The commands below use the flags of **v0.6.0**. Install it with
+- **The `sigillum` CLI.** The commands below use the flags of **v0.8.1**. Install it with
   `go install gitlab.com/phpboyscout/sigillum/cmd/sigillum@latest`, or take a binary from
   the [sigillum releases](https://gitlab.com/phpboyscout/sigillum/-/releases). The `keys`
   commands used to be `gtb keys`; the flags are the same.
@@ -84,8 +84,11 @@ you re-mint.
 
 You won't use this until the rotation part of the series, but it's far easier
 to make now than in a hurry later. The rotation authority is a break-glass
-key: an offline key whose only job is to vouch for a new signing key if the
-KMS one ever has to be replaced.
+key you keep offline. Your tool embeds it as an anchor: it sits in the trust
+set beside the release key, so the embedded and published copies must agree
+about it, but the tool refuses any release signed with it. It doesn't move
+installed copies to a new key. A separate minisign key does that, and you make
+it below.
 
 Because it's for emergencies, it doesn't live in KMS. Generate it on a trusted
 machine, ideally one that's offline:

@@ -397,7 +397,7 @@ documented on its own microsite rather than duplicated here:
 | `go/browser` | `browser.OpenURL` call sites | [browser.go.phpboyscout.uk](https://browser.go.phpboyscout.uk/reference/errors/) |
 | `go/chat` (+ providers) | `pkg/chat` | [chat.go.phpboyscout.uk](https://chat.go.phpboyscout.uk/reference/) |
 | `go/credentials` | `pkg/setup`, `pkg/cmd/config` | [credentials.go.phpboyscout.uk](https://credentials.go.phpboyscout.uk/reference/errors/) |
-| `go/signing`, `go/signing/openpgpkey`, `go/signing/local`, `go/signing-aws-kms` | `pkg/setup` (`gtb keys`/`gtb sign`) | [signing.go.phpboyscout.uk](https://signing.go.phpboyscout.uk/reference/) |
+| `go/signing`, `go/signing-openpgp`, `go/signing-trust` | `pkg/setup`, verifying self-updates (signing itself is [sigillum](https://sigillum.phpboyscout.uk)'s) | [signing.go.phpboyscout.uk](https://signing.go.phpboyscout.uk/reference/) |
 | `go/regexutil` | any bounded-compile call site | [regexutil.go.phpboyscout.uk](https://regexutil.go.phpboyscout.uk/reference/errors/) |
 | `go/observability` | `pkg/telemetry` | [observability.go.phpboyscout.uk](https://observability.go.phpboyscout.uk/reference/) |
 | `go/workspace` | the generator commands | [workspace.go.phpboyscout.uk](https://workspace.go.phpboyscout.uk/reference/) |

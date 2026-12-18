@@ -23,7 +23,7 @@ Allow about thirty minutes.
   [Serve a web page](serve-a-web-page.md): gRPC, the REST API and the page, on one
   controller.
 - **The buf setup** from [Serve gRPC over TLS](serve-grpc-over-tls.md).
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 
 ## What the gateway is
 

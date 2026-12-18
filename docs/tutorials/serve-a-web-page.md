@@ -23,7 +23,7 @@ Allow about fifteen minutes.
 
 - **The REST API** from [Add a REST API](add-a-rest-api.md), registered on the
   controller as `http`. Either version of the handler works.
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 
 ## Write the template
 

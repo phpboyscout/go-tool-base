@@ -25,7 +25,7 @@ Allow about thirty minutes, plus however long you spend in the cave.
 ## Before you start
 
 - **The `mytool` project** from [Build your first CLI](build-your-first-cli.md).
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 - **An Anthropic API key.** Every turn of the game makes paid API calls. Other
   providers work too, and the [AI integration guide](../how-to/ai-integration.md)
   lists them.
@@ -400,6 +400,7 @@ comes from your `attack` tool and lands in your `GameState`.
 Without a key, the command stops before the first turn:
 
 ```
+INFO  Initialising Claude Chat
 ERROR unable to construct client: Anthropic API key is required but not provided
 ```
 

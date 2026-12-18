@@ -23,7 +23,7 @@ Allow about twenty minutes.
 
 - **The gateway** from [Put a gateway in front of gRPC](put-a-gateway-in-front.md),
   with its HTTP routes in the proto.
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 - **A browser on the same machine,** for the last step.
 
 ## Generate the OpenAPI document
@@ -97,8 +97,13 @@ only carries its own document. Add it:
 go get gitlab.com/phpboyscout/go/transport-openapi
 ```
 
-At v0.50.0 that also moves `gitlab.com/phpboyscout/go/transport` up a patch
-release, from v0.6.3 to v0.6.4. That's expected, and the build is fine with it.
+At v0.58.0 that takes transport-openapi v0.2.12, which needs Go 1.27.5. With
+Go's default `GOTOOLCHAIN=auto`, `go get` downloads that toolchain and raises
+your `go.mod`'s `go` line to match. With `GOTOOLCHAIN=local` and an older Go, it
+stops and names the version it needs. It also moves
+`gitlab.com/phpboyscout/go/transport` from v0.6.6 to v0.6.11, with patch and
+minor bumps to its sibling modules, gRPC and OpenTelemetry. That's expected,
+and the build is fine with it.
 
 Create `internal/docs/docs.go`. It embeds the generated document and registers
 both endpoints:
@@ -174,6 +179,7 @@ curl --cacert "$CA" -sS -o /dev/null -w '%{http_code} %{content_type}\n' https:/
 
 ```
 content-type: application/yaml
+x-content-type-options: nosniff
 200 text/html; charset=utf-8
 ```
 

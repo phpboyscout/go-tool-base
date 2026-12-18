@@ -67,11 +67,11 @@ gpg --show-keys --with-colons signing-key-v1.asc | \
   `internal/trustkeys/authority/`. A minisign manifest authority in
   `internal/trustkeys/rotation/`, if your tool has one, isn't part of this
   procedure and stays in the safe.
-- **A gtb whose `enable signing` has `--overlap-key-id`**, for the
-  `gtb enable signing` steps. Run `gtb enable signing --help` to check. Earlier
-  releases need the hand-written script this page used to describe, and
+- **gtb v0.53.0 or newer**, whose `enable signing` has `--overlap-key-id`, for
+  the `gtb enable signing` steps. Everything below is verified against
+  **v0.58.0**. Earlier releases need the hand-written script this page used to describe, and
   releases before v0.50.4 don't give a generated tool its `authority/` directory.
-- **sigillum.** The `keys` and `sign` commands below use the flags of sigillum **v0.6.0**,
+- **sigillum.** The `keys` and `sign` commands below use the flags of sigillum **v0.8.1**,
   with local keys standing in for KMS. Install it with
   `go install gitlab.com/phpboyscout/sigillum/cmd/sigillum@latest`. They used to be
   `gtb keys` and `gtb sign`; the flags are the same. The `gtb enable signing` steps
@@ -198,6 +198,8 @@ sigillum keys wkd \
 
 ```text
 INFO  WKD bucket email=release-v2@acme.dev hash=yxidni38ndxos3irk9hcm9bjnnemdx8r keys=3
+INFO  wrote path=wkd-new/.well-known/openpgpkey/acme.dev/policy
+INFO  wrote path=wkd-new/.well-known/openpgpkey/acme.dev/hu/yxidni38ndxos3irk9hcm9bjnnemdx8r
 INFO  WKD tree complete output=./wkd-new method=advanced emails=1 files=2
 ```
 
@@ -259,17 +261,19 @@ gtb enable signing \
     --overlap-public-key internal/trustkeys/keys/signing-key-v2.asc
 ```
 
-The manifest records v2 beside v1:
+The manifest records v2 beside v1, under `properties:`:
 
 ```yaml
-signing:
-  enabled: true
-  backend: aws-kms
-  key_id: alias/acme-release-signing-v1
-  public_key: internal/trustkeys/keys/signing-key-v1.asc
-  overlap:
-    key_id: alias/acme-release-signing-v2
-    public_key: internal/trustkeys/keys/signing-key-v2.asc
+  signing:
+    enabled: true
+    external_key_email: release-v2@acme.dev
+    backend: aws-kms
+    key_id: alias/acme-release-signing-v1
+    kms_region: eu-west-2
+    public_key: internal/trustkeys/keys/signing-key-v1.asc
+    overlap:
+      key_id: alias/acme-release-signing-v2
+      public_key: internal/trustkeys/keys/signing-key-v2.asc
 ```
 
 The generated `signs:` entry now runs `sigillum sign` twice, through `sh`. The
@@ -325,15 +329,21 @@ gpg --verify checksums.txt.sig checksums.txt
 rm -rf "$GNUPGHOME" && unset GNUPGHOME
 ```
 
-Each check should give one good signature and one it can't check:
+Each check should give one good signature and one it can't check. The frozen
+bucket's check gives:
 
 ```text
 gpg: Good signature from "Acme Releases <release@acme.dev>" [unknown]
 gpg: Can't check signature: No public key
 ```
 
+The v2 check gives the same two lines the other way round, with the good one
+naming `<release-v2@acme.dev>`.
+
 The `No public key` line is the other generation's packet being skipped. It's
-correct, not an error.
+correct, not an error, but it does make `gpg --verify` exit 2 both times. A
+script that checks the exit code has to look for the `Good signature` line
+instead.
 
 ## Close the window
 
@@ -401,7 +411,7 @@ cost of losing a key early, and it's why the overlap matters: never retire v1
 before it has closed.
 
 Don't sign a release with the rotation authority to bridge the gap. It's
-there to vouch for a new key set, not to sign releases, and your tool refuses a
+an anchor in your tool's trust set, not a signing key, and your tool refuses a
 release signed by it.
 
 Once any key has been revoked, every later manifest repeats the revoke, whatever

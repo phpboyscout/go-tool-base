@@ -23,7 +23,7 @@ Allow about thirty-five minutes.
 
 - **The `serve` command and macguffin store** from
   [Serve gRPC over TLS](serve-grpc-over-tls.md), with its mkcert certificate.
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 
 ## Write the handlers by hand
 
@@ -108,8 +108,8 @@ The store's `Macguffin` already has JSON tags, so these handlers encode it as it
 is, with nothing to convert.
 
 `writeJSON` marshals before it writes so a failure can still become a 500. If
-you write `json.NewEncoder(w).Encode(v)` and discard its error instead, the
-scaffold's linter stops the build.
+you write `json.NewEncoder(w).Encode(v)` and discard its error instead, `just lint`
+fails on it. `just build` doesn't run the linter, so it won't stop the build.
 
 ## Run it beside the gRPC server
 
