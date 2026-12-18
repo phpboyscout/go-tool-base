@@ -47,10 +47,10 @@ var ErrSystemTrustUnsupported = errors.NewSentinel("gtb.pluginhost.system_trust_
 	"there is no system plugin trust file on this platform")
 
 // Host is the plugin host for one tool: where its plugins and trust files are,
-// and the keys it was built with.
+// and the keys it was built with. It works on the operating system's
+// filesystem, since it runs plugins, checks owners and takes locks.
 type Host struct {
 	Tool       props.Tool
-	FS         afero.Fs
 	Logger     *slog.Logger
 	HTTPClient *http.Client
 	Now        func() time.Time
@@ -86,7 +86,6 @@ type Host struct {
 func NewHost(p *props.Props) *Host {
 	return &Host{
 		Tool:       p.Tool,
-		FS:         p.FS,
 		Logger:     props.SlogLogger(p),
 		HTTPClient: httpclient.NewClient(),
 		Now:        time.Now,
@@ -347,7 +346,7 @@ func (h *Host) verify(ctx context.Context, plugin Plugin, binary []byte, carried
 func (h *Host) revocations() Revocations {
 	return Revocations{
 		AuthorityKeys: h.Tool.Signing.RotationAuthorityKeys,
-		Store:         setup.PluginRotationStore(h.FS, h.Tool),
+		Store:         setup.PluginRotationStore(afero.NewOsFs(), h.UserDir),
 		Logger:        h.Logger,
 		Now:           h.Now,
 	}
