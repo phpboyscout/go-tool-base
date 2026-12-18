@@ -29,7 +29,7 @@ graph TD
 ```
 
 - **Markers**: Status files (e.g., `last_checked`) are stored in the tool's config directory.
-- **Throttling**: By default, checks occur at most once every 24 hours.
+- **Throttling**: By default, checks occur at most once every 24 hours. Under the `enabled` policy a throttled run still blocks while the binary is older than the version the last check cached (see [the policy table](#background-update-checks-the-forcedupdate-policy)).
 - **Command exemptions**: some commands never trigger the check, decided by typed command metadata rather than command names: anything wrapped with the `UpdateCmd`/`InitCmd` feature, and anything stamped with `setup.MarkSkipUpdateCheck` (`version`, `doctor`, `mcp` stamp themselves; a stamped group covers its whole subtree). Cobra's generated `help`/`completion`/`__complete` commands never reach the check at all: they take the root pre-run's [auxiliary fast path](setup/root-command.md#the-auxiliary-fast-path).
 - **Two channels, one seam**: the updater reads releases through a `ReleaseChannel` (spec 0203 D4) with two branches. The **forge** branch is the tool's forge provider (GitHub, GitLab, Gitea, Bitbucket, or go/forge's direct source). The **static** branch reads a plain https location and imports no forge: `<base>/latest.json`, the pointer, names the current tag and its manifest; `<base>/<tag>/release.json` lists that release's archives with platform, size and SHA-256, its `checksums.txt`, its signature and the tag before it, so the manifests form a chain a reader can walk with no listing. The pointer is the one object on the channel that ever changes, moved last and by a conditional write, so a reader never sees a release the location does not fully hold; everything under a tag is immutable. Verification is the same code on both branches. On the static channel `update` is also exempt from the root pre-run's unlinked-forge check and missing-config gate, because its updater needs neither and exists to let a broken install pull its own fix (D10). gtb itself is on this channel. The layout is [the static release channel reference](../../reference/static-release-channel.md).
 - **An unreachable channel says so**: when no answer comes back from the static channel's host at all (no DNS, no route, a refused connection, a timeout), the error is `static.ErrUnreachable` and its hint tells the user to check their connection and, if it works, to try again later, because the release host may be down. A host that answered is never reported this way: a certificate failure or a server error keeps its own message, and so does a cancelled update.
@@ -237,6 +237,10 @@ check never silently hijacks an unrelated command:
 | `disabled` | Log that an update is available and **continue**. No prompt, no block. **Framework default.** |
 | `prompt` | Ask "update now?"; **decline** continues with the command, **accept** updates then asks you to re-run. The `gtb` CLI itself uses this. |
 | `enabled` | **Block** every command run at a terminal until updated. A declined required update exits **non-zero** (never a masked exit 0). A run with nobody at the terminal is not blocked (see below). |
+
+Under `enabled` the block lasts between checks too. A throttled run judges from the latest version the last check
+cached in the `last_checked` marker, with no network call. So until the binary reaches that version, every command
+at a terminal asks again and is refused if the update is declined.
 
 **Resolution precedence:** `--ci` / `ci: true` / the `CI=true` environment
 variable bypass the check entirely → then the `update.policy` config key → then

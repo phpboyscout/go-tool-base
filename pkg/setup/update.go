@@ -809,6 +809,23 @@ func requireReleaseToken(ctx context.Context, vcsProvider string, p props.Config
 	)
 }
 
+// ExemptFromUpdateCheck reports whether cmd, or a command above it, never runs
+// the update check: one marked with MarkSkipUpdateCheck, or the update and init
+// commands themselves.
+func ExemptFromUpdateCheck(cmd *cobra.Command) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		if SkipsUpdateCheck(c) {
+			return true
+		}
+
+		if f := FeatureOf(c); f == props.UpdateCmd || f == props.InitCmd {
+			return true
+		}
+	}
+
+	return false
+}
+
 // SkipUpdateCheck reports whether the update check should be skipped this
 // invocation: always for commands exempted by annotation or feature (see
 // below), and otherwise when a prior check happened within checkInterval. A
@@ -824,14 +841,8 @@ func requireReleaseToken(ctx context.Context, vcsProvider string, p props.Config
 // feature. Built-ins stamp themselves (version, doctor, mcp); a downstream
 // command opts out with setup.MarkSkipUpdateCheck(cmd).
 func SkipUpdateCheck(fs afero.Fs, tool props.Tool, cmd *cobra.Command, checkInterval time.Duration) bool {
-	for c := cmd; c != nil; c = c.Parent() {
-		if SkipsUpdateCheck(c) {
-			return true
-		}
-
-		if f := FeatureOf(c); f == props.UpdateCmd || f == props.InitCmd {
-			return true
-		}
+	if ExemptFromUpdateCheck(cmd) {
+		return true
 	}
 
 	if checkInterval <= 0 {

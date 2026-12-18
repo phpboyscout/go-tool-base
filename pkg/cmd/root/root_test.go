@@ -787,7 +787,7 @@ func TestHandleOutdatedVersion_Declined(t *testing.T) {
 	state := newRootState()
 	result := &UpdateCheckResult{}
 
-	handleOutdatedVersion(context.Background(), props, "Version 2.0.0 is available", result, state, p.UpdatePolicyPrompt)
+	handleOutdatedVersion(context.Background(), props, result, state, p.UpdatePolicyPrompt)
 
 	assert.False(t, result.HasUpdated)
 	assert.False(t, result.ShouldExit)
@@ -811,7 +811,7 @@ func TestHandleOutdatedVersion_PromptFailureMustNotAutoUpdate(t *testing.T) {
 	state := newRootState()
 	result := &UpdateCheckResult{}
 
-	handleOutdatedVersion(context.Background(), props, "Version 2.0.0 is available", result, state, p.UpdatePolicyPrompt)
+	handleOutdatedVersion(context.Background(), props, result, state, p.UpdatePolicyPrompt)
 
 	assert.False(t, state.redirectingToUpdate, "a failed prompt must not redirect to update")
 	assert.False(t, result.HasUpdated, "a failed prompt must not run the update")
@@ -835,7 +835,7 @@ func TestHandleOutdatedVersion_Policies(t *testing.T) {
 		// An answer of yes that must never be read.
 		result := &UpdateCheckResult{}
 
-		handleOutdatedVersion(context.Background(), newProps(promptIO("y")), "v2 available", result, newRootState(), p.UpdatePolicyDisabled)
+		handleOutdatedVersion(context.Background(), newProps(promptIO("y")), result, newRootState(), p.UpdatePolicyDisabled)
 
 		assert.False(t, result.HasUpdated, "disabled must not prompt")
 		assert.False(t, result.ShouldExit)
@@ -847,7 +847,7 @@ func TestHandleOutdatedVersion_Policies(t *testing.T) {
 
 		result := &UpdateCheckResult{}
 
-		handleOutdatedVersion(context.Background(), newProps(promptIO("n")), "v2 available", result, newRootState(), p.UpdatePolicyPrompt)
+		handleOutdatedVersion(context.Background(), newProps(promptIO("n")), result, newRootState(), p.UpdatePolicyPrompt)
 
 		require.NoError(t, result.Error, "prompt-decline continues with the command")
 		assert.False(t, result.ShouldExit)
@@ -859,7 +859,7 @@ func TestHandleOutdatedVersion_Policies(t *testing.T) {
 
 		result := &UpdateCheckResult{}
 
-		handleOutdatedVersion(context.Background(), newProps(promptIO("n")), "v2 available", result, newRootState(), p.UpdatePolicyEnabled)
+		handleOutdatedVersion(context.Background(), newProps(promptIO("n")), result, newRootState(), p.UpdatePolicyEnabled)
 
 		require.Error(t, result.Error, "enabled blocks when a required update is declined")
 		assert.False(t, result.HasUpdated)
@@ -871,7 +871,7 @@ func TestHandleOutdatedVersion_Policies(t *testing.T) {
 
 		result := &UpdateCheckResult{}
 
-		handleOutdatedVersion(context.Background(), newProps(nonInteractiveIO()), "v2 available", result, newRootState(), p.UpdatePolicyEnabled)
+		handleOutdatedVersion(context.Background(), newProps(nonInteractiveIO()), result, newRootState(), p.UpdatePolicyEnabled)
 
 		require.Error(t, result.Error, "enabled blocks when no prompt can be answered (cron/CI/pipe)")
 	})
@@ -985,7 +985,7 @@ func TestHandleOutdatedVersion_SetsStateFlag(t *testing.T) {
 	}
 
 	result := &UpdateCheckResult{}
-	handleOutdatedVersion(context.Background(), props, "new version", result, state, p.UpdatePolicyPrompt)
+	handleOutdatedVersion(context.Background(), props, result, state, p.UpdatePolicyPrompt)
 
 	// User declined, so redirectingToUpdate should remain false
 	assert.False(t, state.redirectingToUpdate)

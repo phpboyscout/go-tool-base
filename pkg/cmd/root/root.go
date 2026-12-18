@@ -771,11 +771,7 @@ func checkForUpdates(ctx context.Context, cmd *cobra.Command, props *p.Props, st
 		warnIfBehindCached(ctx, props, state)
 	}
 
-	if skip := updateCheckSkip(props, view, cmd, state); skip != updateCheckRuns {
-		if skip == updateSkippedNoTerminal {
-			warnPolicyNotEnforced(ctx, props, state, policy)
-		}
-
+	if !updateCheckProceeds(ctx, updateCheckSkip(props, view, cmd, state), props, result, state, policy) {
 		return result
 	}
 
@@ -828,12 +824,29 @@ func checkForUpdates(ctx context.Context, cmd *cobra.Command, props *p.Props, st
 	recordCheckedVersion(ctx, props, selfUpdater, isLatestVersion)
 
 	if !isLatestVersion {
-		handleOutdatedVersion(ctx, props, message, result, state, policy)
+		props.Logger.Warn(message)
+		handleOutdatedVersion(ctx, props, result, state, policy)
 	} else {
 		props.Logger.Info(message)
 	}
 
 	return result
+}
+
+// updateCheckProceeds reports whether the release probe runs. A run that skips
+// it may still be blocked or warned, by what the last check cached.
+func updateCheckProceeds(ctx context.Context, skip updateCheck, props *p.Props, result *UpdateCheckResult, state *rootState, policy p.UpdatePolicy) bool {
+	switch skip {
+	case updateCheckRuns:
+		return true
+	case updateThrottled:
+		blockWhileBehindCached(ctx, props, result, state, policy)
+	case updateSkippedNoTerminal:
+		warnPolicyNotEnforced(ctx, props, state, policy)
+	case updateSkipped:
+	}
+
+	return false
 }
 
 // isCIEnvironment reports whether the invocation should be treated as running
@@ -863,13 +876,14 @@ func unattendedReason(props *p.Props, view *config.View) string {
 }
 
 // updateCheck is whether the pre-run update check runs, and if not, whether the
-// missing terminal was the only reason.
+// missing terminal was the only reason, or the interval at a terminal.
 type updateCheck int
 
 const (
 	updateCheckRuns updateCheck = iota
 	updateSkipped
 	updateSkippedNoTerminal
+	updateThrottled
 )
 
 // updateCheckSkip decides the pre-run update check. The terminal comes last, so
@@ -883,12 +897,19 @@ func updateCheckSkip(props *p.Props, view *config.View, cmd *cobra.Command, stat
 		return updateSkipped
 	}
 
-	interval := setup.ResolveCheckInterval(props.Tool.UpdateCheckInterval, view.GetString(setup.ConfigKeyUpdateCheckInterval))
-	if setup.SkipUpdateCheck(props.FS, props.Tool, cmd, interval) {
+	if setup.ExemptFromUpdateCheck(cmd) {
 		return updateSkipped
 	}
 
-	if !props.GetIO().Interactive() {
+	interval := setup.ResolveCheckInterval(props.Tool.UpdateCheckInterval, view.GetString(setup.ConfigKeyUpdateCheckInterval))
+	throttled := setup.SkipUpdateCheck(props.FS, props.Tool, cmd, interval)
+
+	switch {
+	case throttled && props.GetIO().Interactive():
+		return updateThrottled
+	case throttled:
+		return updateSkipped
+	case !props.GetIO().Interactive():
 		return updateSkippedNoTerminal
 	}
 
@@ -923,9 +944,7 @@ func updatePromptForm(runUpdate *bool) *huh.Form {
 		))
 }
 
-func handleOutdatedVersion(ctx context.Context, props *p.Props, message string, result *UpdateCheckResult, state *rootState, policy p.UpdatePolicy) {
-	props.Logger.Warn(message)
-
+func handleOutdatedVersion(ctx context.Context, props *p.Props, result *UpdateCheckResult, state *rootState, policy p.UpdatePolicy) {
 	// disabled: log that an update is available and carry on — no prompt, no
 	// block. The persistent cached-version WARN keeps reminding on later runs.
 	if policy == p.UpdatePolicyDisabled {
@@ -1010,19 +1029,38 @@ func performUpdate(ctx context.Context, props *p.Props, result *UpdateCheckResul
 // tool — and costs no network call. Skipped for development builds and for an
 // install a package manager owns.
 func warnIfBehindCached(ctx context.Context, props *p.Props, state *rootState) {
-	if props.Version.IsDevelopment() {
-		return
-	}
-
-	cached := setup.GetCheckedVersion(props.FS, props.Tool)
-	if cached == "" {
-		return
-	}
-
-	if ver.CompareVersions(props.Version.GetVersion(), cached) < 0 && !state.packageManaged(ctx, props) {
+	if cached, behind := behindCached(props); behind && !state.packageManaged(ctx, props) {
 		props.Logger.Warn(fmt.Sprintf("a newer %s is available: %s — run '%s update' to upgrade",
 			props.Tool.Name, cached, props.Tool.Name))
 	}
+}
+
+// behindCached returns the latest version the last check cached, and whether
+// the running binary is older than it. A development build is never behind.
+func behindCached(props *p.Props) (string, bool) {
+	if props.Version.IsDevelopment() {
+		return "", false
+	}
+
+	cached := setup.GetCheckedVersion(props.FS, props.Tool)
+
+	return cached, cached != "" && ver.CompareVersions(props.Version.GetVersion(), cached) < 0
+}
+
+// blockWhileBehindCached keeps the enabled policy's block between checks: until
+// the binary reaches the version the last check cached, every command at a
+// terminal asks again and is refused if declined (#244). The cached version
+// stands in for the release probe, so a throttled run makes no network call.
+func blockWhileBehindCached(ctx context.Context, props *p.Props, result *UpdateCheckResult, state *rootState, policy p.UpdatePolicy) {
+	if policy != p.UpdatePolicyEnabled {
+		return
+	}
+
+	if _, behind := behindCached(props); !behind || state.packageManaged(ctx, props) {
+		return
+	}
+
+	handleOutdatedVersion(ctx, props, result, state, policy)
 }
 
 // recordCheckedVersion stamps the last-checked marker. When the binary is out

@@ -82,7 +82,7 @@ func TestHandleOutdatedVersion_NonInteractiveSkipsPrompt(t *testing.T) {
 	result := &UpdateCheckResult{}
 	state := newRootState()
 
-	handleOutdatedVersion(context.Background(), props, "v2 available", result, state, p.UpdatePolicyPrompt)
+	handleOutdatedVersion(context.Background(), props, result, state, p.UpdatePolicyPrompt)
 
 	assert.True(t, buf.Contains("update prompt skipped: non-interactive stdin"),
 		"non-interactive stdin must not attempt the update prompt")
@@ -142,7 +142,7 @@ func TestHandleOutdatedVersion_InteractiveAttemptsPrompt(t *testing.T) {
 	result := &UpdateCheckResult{}
 	state := newRootState()
 
-	handleOutdatedVersion(context.Background(), props, "v2 available", result, state, p.UpdatePolicyPrompt)
+	handleOutdatedVersion(context.Background(), props, result, state, p.UpdatePolicyPrompt)
 
 	assert.False(t, buf.Contains("update prompt skipped"), "interactive stdin must still attempt the update prompt")
 	assert.True(t, buf.Contains("Continuing with an out of date version"), "the answer was no")
