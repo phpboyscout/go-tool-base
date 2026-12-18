@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
@@ -184,6 +185,32 @@ func TestKeys_RevokedKeyIsRefusedByName(t *testing.T) {
 
 	_, err = k.Verify(binary, secondPluginKey.sign(t, binary))
 	assert.NoError(t, err, "the key that was not revoked still verifies")
+}
+
+// A key revoked again, or beside another, keeps the revoke date it was
+// revoked with (#296).
+func TestKeys_RevokingAgainKeepsTheRevokeDates(t *testing.T) {
+	t.Parallel()
+	keys(t)
+
+	k, err := pluginhost.LoadKeys(props.PluginHostConfig{Keys: [][]byte{pluginKey.pub, secondPluginKey.pub}})
+	require.NoError(t, err)
+
+	revokedOn := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
+	spelt := strings.ToLower(pluginKey.fingerprint())
+	k, err = pluginhost.RevokeSince(k, []string{spelt}, map[string]time.Time{spelt: revokedOn})
+	require.NoError(t, err)
+
+	k, err = k.Revoke([]string{secondPluginKey.fingerprint()})
+	require.NoError(t, err)
+
+	k, err = pluginhost.RevokeSince(k, []string{pluginKey.fingerprint()}, map[string]time.Time{pluginKey.fingerprint(): revokedOn.AddDate(0, 1, 0)})
+	require.NoError(t, err, "a later list naming a later date does not move the revoke date")
+
+	binary := []byte("plugin bytes")
+	_, err = k.Verify(binary, pluginKey.sign(t, binary))
+	require.ErrorIs(t, err, verify.ErrSignerRevoked)
+	assert.Contains(t, err.Error(), "revoked on 2026-03-04")
 }
 
 func TestLoadKeys_NoPluginKey(t *testing.T) {
