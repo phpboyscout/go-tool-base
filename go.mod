@@ -63,9 +63,9 @@ require (
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
 	gitlab.com/phpboyscout/go/errors v0.4.1
 	gitlab.com/phpboyscout/go/features v0.1.2
-	gitlab.com/phpboyscout/go/forge v0.40.4
+	gitlab.com/phpboyscout/go/forge v0.40.5
 	gitlab.com/phpboyscout/go/gcpclient v0.1.9
-	gitlab.com/phpboyscout/go/httpclient v0.2.10
+	gitlab.com/phpboyscout/go/httpclient v0.2.11
 	gitlab.com/phpboyscout/go/mcp v0.2.11
 	gitlab.com/phpboyscout/go/observability v0.6.4
 	gitlab.com/phpboyscout/go/output v0.3.1
@@ -73,13 +73,13 @@ require (
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/regexutil v0.2.4
 	gitlab.com/phpboyscout/go/repo v0.9.6
-	gitlab.com/phpboyscout/go/signing v0.16.4
+	gitlab.com/phpboyscout/go/signing v0.16.5
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.2
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.2
 	gitlab.com/phpboyscout/go/tls v0.2.4
 	gitlab.com/phpboyscout/go/transit v0.3.6
-	gitlab.com/phpboyscout/go/transport v0.6.10
+	gitlab.com/phpboyscout/go/transport v0.6.11
 	gitlab.com/phpboyscout/go/vaultclient v0.1.5
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
 	go.opentelemetry.io/otel v1.48.0
@@ -92,7 +92,7 @@ require (
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
-	google.golang.org/api v0.318.0
+	google.golang.org/api v0.319.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
@@ -101,7 +101,7 @@ require (
 require (
 	cel.dev/expr v0.25.3 // indirect
 	cloud.google.com/go v0.123.0 // indirect
-	cloud.google.com/go/auth v0.24.6 // indirect
+	cloud.google.com/go/auth v0.24.7 // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.3.1 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	cloud.google.com/go/iam v1.15.1 // indirect
@@ -311,7 +311,7 @@ require (
 	gitlab.com/phpboyscout/go/aferobilly v0.2.5 // indirect
 	gitlab.com/phpboyscout/go/authn v0.3.2 // indirect
 	gitlab.com/phpboyscout/go/clientlifecycle v0.3.0 // indirect
-	gitlab.com/phpboyscout/go/grpcclient v0.2.8 // indirect
+	gitlab.com/phpboyscout/go/grpcclient v0.2.9 // indirect
 	gitlab.com/phpboyscout/go/yamldoc v0.10.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/detectors/gcp v1.47.0 // indirect

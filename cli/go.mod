@@ -21,31 +21,31 @@ require (
 	github.com/stretchr/testify v1.12.1
 	gitlab.com/phpboyscout/go-tool-base v0.58.0
 	gitlab.com/phpboyscout/go/chat v0.42.2
-	gitlab.com/phpboyscout/go/chat-anthropic v0.24.3
+	gitlab.com/phpboyscout/go/chat-anthropic v0.24.4
 	gitlab.com/phpboyscout/go/chat-bedrock v0.9.4
 	gitlab.com/phpboyscout/go/chat-gemini v0.21.4
 	gitlab.com/phpboyscout/go/chat-mcptools v0.3.5
-	gitlab.com/phpboyscout/go/chat-openai v0.22.7
+	gitlab.com/phpboyscout/go/chat-openai v0.22.8
 	gitlab.com/phpboyscout/go/chat-openai-azure v0.3.9
 	gitlab.com/phpboyscout/go/config v0.22.1
 	gitlab.com/phpboyscout/go/controls v0.9.3
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
 	gitlab.com/phpboyscout/go/errors v0.4.1
 	gitlab.com/phpboyscout/go/features v0.1.2
-	gitlab.com/phpboyscout/go/forge v0.40.4
-	gitlab.com/phpboyscout/go/forge-bitbucket v0.20.4
-	gitlab.com/phpboyscout/go/forge-gitea v0.33.6
-	gitlab.com/phpboyscout/go/forge-github v0.32.5
+	gitlab.com/phpboyscout/go/forge v0.40.5
+	gitlab.com/phpboyscout/go/forge-bitbucket v0.20.5
+	gitlab.com/phpboyscout/go/forge-gitea v0.33.7
+	gitlab.com/phpboyscout/go/forge-github v0.32.6
 	gitlab.com/phpboyscout/go/forge-gitlab v0.33.8
 	gitlab.com/phpboyscout/go/plugin v0.1.0
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/repo v0.9.6
-	gitlab.com/phpboyscout/go/signing v0.16.4
+	gitlab.com/phpboyscout/go/signing v0.16.5
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.2
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.2
 	gitlab.com/phpboyscout/go/transit v0.3.6
-	gitlab.com/phpboyscout/go/transport v0.6.10
+	gitlab.com/phpboyscout/go/transport v0.6.11
 	gitlab.com/phpboyscout/go/workspace v0.2.4
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
@@ -58,7 +58,7 @@ require (
 	charm.land/glamour/v2 v2.1.0 // indirect
 	charm.land/log/v2 v2.0.1 // indirect
 	cloud.google.com/go v0.123.0 // indirect
-	cloud.google.com/go/auth v0.24.6 // indirect
+	cloud.google.com/go/auth v0.24.7 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	dario.cat/mergo v1.0.2 // indirect
 	gitea.dev/sdk v1.5.2 // indirect
@@ -195,8 +195,8 @@ require (
 	gitlab.com/phpboyscout/go/config-afero v0.1.19 // indirect
 	gitlab.com/phpboyscout/go/config-toml v0.3.15 // indirect
 	gitlab.com/phpboyscout/go/credentials v0.4.1 // indirect
-	gitlab.com/phpboyscout/go/grpcclient v0.2.8 // indirect
-	gitlab.com/phpboyscout/go/httpclient v0.2.10 // indirect
+	gitlab.com/phpboyscout/go/grpcclient v0.2.9 // indirect
+	gitlab.com/phpboyscout/go/httpclient v0.2.11 // indirect
 	gitlab.com/phpboyscout/go/mcp v0.2.11 // indirect
 	gitlab.com/phpboyscout/go/observability v0.6.4 // indirect
 	gitlab.com/phpboyscout/go/output v0.3.1 // indirect
@@ -231,7 +231,7 @@ require (
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
-	google.golang.org/api v0.318.0 // indirect
+	google.golang.org/api v0.319.0 // indirect
 	google.golang.org/genai v1.80.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
