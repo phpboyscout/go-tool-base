@@ -83,6 +83,11 @@ you or root and writable by nobody else. A root-owned sticky directory such as
 `/tmp` is allowed further up, but not as the plugin directory itself or as the
 directory holding an entry file's executable. On Windows, Administrators, SYSTEM and TrustedInstaller count as root.
 
+Links are resolved before these checks, and the host then reads the file the
+checks ran on, not the link. A link in a directory others can write therefore
+cannot be repointed to other bytes after the check. This holds with
+verification off too, where nothing else would notice.
+
 A plugin whose name is already taken by a command, or an alias, is skipped with
 a warning, and doctor fails naming it. `plugin` and `plugins` are always taken.
 

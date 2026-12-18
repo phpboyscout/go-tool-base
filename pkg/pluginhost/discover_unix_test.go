@@ -3,8 +3,10 @@
 package pluginhost
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -188,6 +190,85 @@ func TestDiscover_ChecksAnEntryTargetThroughItsSymlinks(t *testing.T) {
 	require.Len(t, found.Plugins, 1)
 	require.ErrorIs(t, found.Plugins[0].Problem, ErrPluginRefused)
 	assert.Contains(t, found.Plugins[0].Problem.Error(), open)
+}
+
+// A link in a directory others can write is not on the resolved path the
+// checks see, so it can be repointed after them. The host reads the file the
+// checks ran on, whichever way the plugin was named (#294).
+func TestDiscover_ReadsTheFileItChecked(t *testing.T) {
+	t.Parallel()
+
+	for name, entry := range map[string]bool{"a plugin linked in place": false, "an entry file's target": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := pluginDir(t)
+
+			tidy := filepath.Join(privateDir(t), "tidy")
+			require.NoError(t, os.Mkdir(tidy, 0o700))
+			writeFile(t, filepath.Join(tidy, "real"), "checked", 0o755)
+
+			shared := filepath.Join(privateDir(t), "shared")
+			require.NoError(t, os.Mkdir(shared, 0o700))
+			require.NoError(t, os.Chmod(shared, 0o777))
+
+			link := filepath.Join(shared, "link")
+			require.NoError(t, os.Symlink(filepath.Join(tidy, "real"), link))
+
+			if entry {
+				writeFile(t, filepath.Join(dir, "mytool-linked.path"), link+"\n", 0o644)
+			} else {
+				require.NoError(t, os.Symlink(link, filepath.Join(dir, "mytool-linked")))
+			}
+
+			found, err := discover(dir, "mytool", os.Getuid())
+			require.NoError(t, err)
+			require.Len(t, found.Plugins, 1)
+			require.NoError(t, found.Plugins[0].Problem)
+
+			writeFile(t, filepath.Join(shared, "swapped"), "unchecked", 0o755)
+			require.NoError(t, os.Remove(link))
+			require.NoError(t, os.Symlink(filepath.Join(shared, "swapped"), link))
+
+			binary, err := readChecked(found.Plugins[0])
+			require.NoError(t, err)
+			assert.Equal(t, "checked", string(binary))
+		})
+	}
+}
+
+// An entry file is checked as a plugin is, so the directory it resolves into
+// may not be one others can add to, even a root-owned sticky one (D52).
+func TestDiscover_RefusesAnEntryFileInASharedDirectory(t *testing.T) {
+	t.Parallel()
+
+	info, err := os.Stat("/tmp")
+	require.NoError(t, err)
+
+	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || stat.Uid != 0 || info.Mode()&fs.ModeSticky == 0 || info.Mode().Perm()&0o002 == 0 {
+		t.Skip("/tmp is not a root-owned sticky directory others can write here")
+	}
+
+	tidy := privateDir(t)
+	writeFile(t, filepath.Join(tidy, "real"), "#!/bin/sh\n", 0o755)
+
+	shared, err := os.CreateTemp("/tmp", "gtb-entry-*")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.Remove(shared.Name()) })
+
+	_, err = shared.WriteString(filepath.Join(tidy, "real") + "\n")
+	require.NoError(t, err)
+	require.NoError(t, shared.Close())
+	require.NoError(t, os.Chmod(shared.Name(), 0o644))
+
+	dir := pluginDir(t)
+	require.NoError(t, os.Symlink(shared.Name(), filepath.Join(dir, "mytool-linked.path")))
+
+	found, err := discover(dir, "mytool", os.Getuid())
+	require.NoError(t, err)
+	require.Len(t, found.Plugins, 1)
+	require.ErrorIs(t, found.Plugins[0].Problem, ErrPluginRefused)
+	assert.Contains(t, found.Plugins[0].Problem.Error(), "/tmp can be written by other users")
 }
 
 func TestCheckOwnership_RootStickyIsAllowedOnlyAbove(t *testing.T) {

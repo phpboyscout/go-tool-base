@@ -266,16 +266,16 @@ func (h *Host) refuseDownloaded(plugin Plugin) error {
 		check = hasDownloadedMark
 	}
 
-	marked, err := check(plugin.Target)
+	marked, err := check(plugin.checked)
 	if err != nil {
-		return errors.Wrapf(ErrPluginRefused, "reading the downloaded-file mark on %s: %v", plugin.Target, err)
+		return errors.Wrapf(ErrPluginRefused, "reading the downloaded-file mark on %s: %v", plugin.checked, err)
 	}
 
 	if !marked {
 		return nil
 	}
 
-	return errors.WithHint(errors.Wrapf(ErrPluginDownloaded, "%s", plugin.Target), clearMarkHint(plugin.Target))
+	return errors.WithHint(errors.Wrapf(ErrPluginDownloaded, "%s", plugin.checked), clearMarkHint(plugin.checked))
 }
 
 func (h *Host) read(name string) (Plugin, []byte, error) {
@@ -288,12 +288,19 @@ func (h *Host) read(name string) (Plugin, []byte, error) {
 		return plugin, nil, plugin.Problem
 	}
 
-	binary, err := os.ReadFile(plugin.Target)
+	binary, err := readChecked(plugin)
+
+	return plugin, binary, err
+}
+
+// readChecked reads the file discovery checked, not the path it was named by.
+func readChecked(plugin Plugin) ([]byte, error) {
+	binary, err := os.ReadFile(plugin.checked)
 	if err != nil {
-		return plugin, nil, errors.Wrapf(ErrPluginRefused, "reading %s: %v", plugin.Target, err)
+		return nil, errors.Wrapf(ErrPluginRefused, "reading %s: %v", plugin.Target, err)
 	}
 
-	return plugin, binary, nil
+	return binary, nil
 }
 
 // PreviewNotice is what a host says in doctor while plugins are a preview.

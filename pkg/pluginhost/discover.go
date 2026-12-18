@@ -43,6 +43,10 @@ type Plugin struct {
 	// Entry is the entry file that named Target, when there is one.
 	Entry   string
 	Problem error
+	// checked is Target with its links resolved, the file the checks ran on.
+	// The host reads it, and never Target, so a link repointed after the
+	// checks cannot hand it other bytes (#294).
+	checked string
 }
 
 // Found is what a scan of the plugin directory found.
@@ -134,58 +138,62 @@ func resolve(dir, name string, files []string, dirProblem error, uid int) Plugin
 		p.Problem = errors.Wrapf(ErrPluginRefused, "%s and %s both name the plugin %s; remove one", files[0], files[1], name)
 	case strings.HasSuffix(files[0], EntrySuffix):
 		p.Entry = filepath.Join(dir, files[0])
-		p.Target, p.Problem = readEntry(p.Entry, uid)
+		p.Target, p.checked, p.Problem = readEntry(p.Entry, uid)
 	default:
 		p.Target = filepath.Join(dir, files[0])
-		p.Problem = checkExecutable(p.Target, uid)
+		p.checked, p.Problem = checkExecutable(p.Target, uid)
 	}
 
 	return p
 }
 
-// readEntry returns the target an entry file names, checked as the plugin
-// itself is (spec 0223 D52).
-func readEntry(entry string, uid int) (string, error) {
-	if err := checkRegularFile(entry, uid); err != nil {
-		return "", err
+// readEntry returns the target an entry file names and the file its checks
+// ran on, checked as the plugin itself is (spec 0223 D52).
+func readEntry(entry string, uid int) (target, checked string, err error) {
+	checkedEntry, err := checkExecutable(entry, uid)
+	if err != nil {
+		return "", "", err
 	}
 
-	f, err := os.Open(entry)
+	f, err := os.Open(checkedEntry)
 	if err != nil {
-		return "", errors.Wrapf(ErrPluginRefused, "reading %s: %v", entry, err)
+		return "", "", errors.Wrapf(ErrPluginRefused, "reading %s: %v", entry, err)
 	}
 	defer func() { _ = f.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(f, maxEntrySize+1))
 	if err != nil {
-		return "", errors.Wrapf(ErrPluginRefused, "reading %s: %v", entry, err)
+		return "", "", errors.Wrapf(ErrPluginRefused, "reading %s: %v", entry, err)
 	}
 
-	target := string(bytes.TrimSpace(data))
+	target = string(bytes.TrimSpace(data))
 	if len(data) > maxEntrySize || target == "" || strings.ContainsAny(target, "\r\n") || !filepath.IsAbs(target) {
-		return "", errors.Wrapf(ErrPluginRefused, "%s must hold one absolute path", entry)
+		return "", "", errors.Wrapf(ErrPluginRefused, "%s must hold one absolute path", entry)
 	}
 
 	if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
-		return target, errors.Wrapf(ErrPluginMissing, "%s names %s, which does not exist", entry, target)
+		return target, "", errors.Wrapf(ErrPluginMissing, "%s names %s, which does not exist", entry, target)
 	}
 
-	return target, checkExecutable(target, uid)
+	checked, err = checkExecutable(target, uid)
+
+	return target, checked, err
 }
 
-// checkExecutable checks a plugin and every directory above it, after its
-// symlinks are resolved.
-func checkExecutable(path string, uid int) error {
+// checkExecutable checks a file and every directory above it after its
+// symlinks are resolved, and returns the resolved path: the only one a read
+// may use, since a link on the way to it may change after the check.
+func checkExecutable(path string, uid int) (string, error) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return errors.Wrapf(ErrPluginRefused, "resolving %s: %v", path, err)
+		return "", errors.Wrapf(ErrPluginRefused, "resolving %s: %v", path, err)
 	}
 
 	if err := checkRegularFile(resolved, uid); err != nil {
-		return err
+		return "", err
 	}
 
-	return checkOwnership(filepath.Dir(resolved), uid)
+	return resolved, checkOwnership(filepath.Dir(resolved), uid)
 }
 
 func checkRegularFile(path string, uid int) error {
