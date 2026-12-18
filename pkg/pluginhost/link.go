@@ -66,10 +66,7 @@ func pluginCommand(host *Host, name string) *setup.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, args = splitHostFlags(cmd.InheritedFlags(), args)
 
-			ctx := cmd.Context()
-			if ctx == nil {
-				ctx = context.Background()
-			}
+			ctx := commandContext(cmd)
 
 			if rest, ok := helpArgs(args); ok {
 				return host.help(ctx, name, rest, cmd.OutOrStdout())
@@ -85,7 +82,7 @@ func pluginCommand(host *Host, name string) *setup.Command {
 	}
 
 	cmd.SetHelpFunc(func(c *cobra.Command, _ []string) {
-		if err := host.help(c.Context(), name, nil, c.OutOrStdout()); err != nil {
+		if err := host.help(commandContext(c), name, nil, c.OutOrStdout()); err != nil {
 			c.PrintErrln(err)
 		}
 	})
@@ -120,4 +117,14 @@ func helpArgs(args []string) ([]string, bool) {
 	}
 
 	return rest, asked
+}
+
+// commandContext is cmd's context, or the background for a command cobra shows
+// help for without executing it, whose context is nil.
+func commandContext(cmd *cobra.Command) context.Context {
+	if ctx := cmd.Context(); ctx != nil {
+		return ctx
+	}
+
+	return context.Background()
 }
