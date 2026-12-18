@@ -21,6 +21,7 @@ import (
 	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errorhandling"
 	"gitlab.com/phpboyscout/go/errors"
+	"gitlab.com/phpboyscout/go/plugin"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 )
 
@@ -404,6 +405,22 @@ func TestExitError_TakesThePluginsCode(t *testing.T) {
 
 	uncoded := exitError("noddy", &pluginv1.Exit{Error: "it broke"})
 	assert.Equal(t, 1, errorhandling.ExitCode(uncoded), "an error is never a success")
+}
+
+// A process exit code is one byte, so a code outside 1 to 255 would wrap: 256
+// would exit 0. The host exits 70 instead, as for a plugin that broke the
+// protocol (D37, #296).
+func TestExitError_RefusesACodeOutsideOneTo255(t *testing.T) {
+	t.Parallel()
+
+	for _, code := range []int32{256, 512, -1, 1000} {
+		err := exitError("noddy", &pluginv1.Exit{Code: code, Error: "it broke"})
+		assert.Equal(t, plugin.ExitSoftware, errorhandling.ExitCode(err), code)
+		assert.Contains(t, err.Error(), fmt.Sprintf("exit code %d", code))
+		assert.Contains(t, err.Error(), "it broke")
+	}
+
+	assert.Equal(t, 255, errorhandling.ExitCode(exitError("noddy", &pluginv1.Exit{Code: 255})))
 }
 
 func TestRun_CancelledBeforeItStartsReportsTheCancel(t *testing.T) {

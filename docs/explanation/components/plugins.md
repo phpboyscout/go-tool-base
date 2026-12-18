@@ -290,7 +290,8 @@ host ends, and none can leave the job.
 **Exit codes and output.** The plugin's output goes to the tool's stdout and
 stderr, and its log lines go to the tool's logger, tagged with the plugin's
 name. A plugin that fails reports its own error, hint and exit code, and the
-tool exits with that code. A plugin that ends without reporting, because it
+tool exits with that code. A reported code outside 1 to 255, which a process
+cannot exit with, exits 70 and names the code. A plugin that ends without reporting, because it
 crashed, exits 70 with the host's own error and whatever the plugin wrote to
 its stderr. That stderr is otherwise shown only at debug level (D37, D38). A
 command or flag the plugin does not declare exits 2.

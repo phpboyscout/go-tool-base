@@ -321,9 +321,17 @@ func exitError(name string, exit *pluginv1.Exit) error {
 		err = errors.WithHint(err, exit.GetHint())
 	}
 
-	if code == 0 {
+	switch {
+	case code == 0:
 		code = 1
+	case code < 1 || code > maxExitCode:
+		// A process exit code is one byte, so 256 would exit 0.
+		err = errors.Wrapf(err, "%s reported exit code %d, outside 1 to %d", name, code, maxExitCode)
+		code = plugin.ExitSoftware
 	}
 
 	return errorhandling.WithExitCode(err, code)
 }
+
+// maxExitCode is the largest exit code a process can report.
+const maxExitCode = 255
