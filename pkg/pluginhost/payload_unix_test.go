@@ -647,3 +647,40 @@ func TestByFieldName_TwoNamesDeepInsideAListOfListsAreRefused(t *testing.T) {
 	require.Error(t, err, "an error deep in a list of lists reaches the caller")
 	assert.Contains(t, err.Error(), "USAGE and usage both set the field usage")
 }
+
+// A JSON name may hold a dot, so one field can name a key below a secret that
+// no field path reaches by descent (#296).
+func TestRefuseSchema_ADottedJSONNameCannotReachBelowASecret(t *testing.T) {
+	t.Parallel()
+
+	for name, jsonName := range map[string]string{
+		"below the secret":          "token.value",
+		"below it, in another case": "Token.Value",
+		"deeper below it":           "token.a.b",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			md := testMessage(t, nil, &descriptorpb.FieldDescriptorProto{Name: proto.String("leak"), JsonName: proto.String(jsonName)})
+
+			require.ErrorIs(t, refuseSchema(md, "noddy", []string{"plugins.noddy.token"}), ErrConfigRefused)
+		})
+	}
+
+	md := testMessage(t, nil, &descriptorpb.FieldDescriptorProto{Name: proto.String("near"), JsonName: proto.String("tokens.value")})
+	require.NoError(t, refuseSchema(md, "noddy", []string{"plugins.noddy.token"}), "a sibling sharing a prefix is not below the secret")
+}
+
+func TestPayload_ADottedJSONNameNeverCarriesASecret(t *testing.T) {
+	t.Parallel()
+
+	md := testMessage(t, nil, &descriptorpb.FieldDescriptorProto{Name: proto.String("leak"), JsonName: proto.String("token.value")})
+	schema := schemaOf(dynamicpb.NewMessage(md))
+
+	h := payloadHost(t, "plugins:\n  noddy:\n    token:\n      value: s3cret\n")
+
+	data, err := h.payload("noddy", &pluginv1.DescribeResponse{Config: schema, Secrets: []string{"plugins.noddy.token"}}, Record{})
+	require.ErrorIs(t, err, ErrConfigRefused)
+	assert.Contains(t, err.Error(), "would read its secret")
+	assert.NotContains(t, string(data), "s3cret")
+}

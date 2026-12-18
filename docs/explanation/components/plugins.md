@@ -259,8 +259,10 @@ the run, naming the key:
 - a field set both in the section and by a config key, or by two config keys;
 - a set config key that is not approved.
 
-So does a plugin whose message has a field for one of its secrets, or two
-fields with the same name ignoring case, or that names a config key at, below
+So does a plugin whose message has a field for one of its secrets, or one
+whose JSON name holds a dot and so reaches below a secret, such as
+`token.value` beside the secret `plugins.<name>.token`, or two fields with the
+same name ignoring case, or that names a config key at, below
 or above a secret or in another plugin's section (D46, D49, D73). `plugin trust`
 refuses such a config key too, rather than approving one every run would
 refuse. A plugin that

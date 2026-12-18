@@ -203,7 +203,8 @@ func readOfSecret(md protoreflect.MessageDescriptor, at string, secrets []string
 		for _, n := range []string{string(f.Name()), f.JSONName()} {
 			path := strings.ToLower(joinKey(at, n))
 
-			if i := slices.Index(secrets, path); i >= 0 {
+			// A dotted JSON name reaches below a secret in one step (#296).
+			if i := slices.IndexFunc(secrets, func(s string) bool { return covers(s, path) }); i >= 0 {
 				return path, secrets[i]
 			}
 
