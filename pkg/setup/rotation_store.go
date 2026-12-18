@@ -74,11 +74,11 @@ func newRotationStore(fs afero.Fs, dir string) trust.RotationStore {
 	return newRotationStoreFile(fs, dir, rotationStoreFilename)
 }
 
-// PluginRotationStore is tool's applied plugin revocation list. It keeps the
-// release record's guarantees: the epoch never moves back and a revoke is
-// never dropped.
-func PluginRotationStore(fs afero.Fs, tool props.Tool) trust.RotationStore {
-	return newRotationStoreFile(fs, ConfigDir(tool), PluginRotationStoreFilename)
+// PluginRotationStore is the applied plugin revocation list kept in dir, the
+// plugin host's user directory. It keeps the release record's guarantees: the
+// epoch never moves back and a revoke is never dropped.
+func PluginRotationStore(fs afero.Fs, dir string) trust.RotationStore {
+	return newRotationStoreFile(fs, dir, PluginRotationStoreFilename)
 }
 
 func newRotationStoreFile(fs afero.Fs, dir, filename string) trust.RotationStore {

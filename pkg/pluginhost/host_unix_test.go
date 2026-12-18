@@ -27,6 +27,7 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
 type hostFixture struct {
@@ -71,7 +72,6 @@ func newHostFixture(t *testing.T) *hostFixture {
 			Plugins: props.PluginHostConfig{Keys: [][]byte{pluginKey.pub}},
 			Signing: props.SigningConfig{RotationAuthorityKeys: []string{f.auth.public}},
 		},
-		FS:         afero.NewMemMapFs(),
 		Logger:     slog.New(slog.NewTextHandler(f.log, nil)),
 		HTTPClient: &http.Client{Transport: refuseNetwork{}},
 		Now:        func() time.Time { return f.now },
@@ -504,6 +504,28 @@ func TestHost_ForgetWithoutASystemFile(t *testing.T) {
 
 	_, err := newHostFixture(t).host.Forget("heavy", pluginhost.ScopeSystem)
 	require.ErrorIs(t, err, pluginhost.ErrSystemTrustUnsupported)
+}
+
+// The applied list is kept in the host's user directory, on the filesystem the
+// trust file is on, and still revokes once the carried list is gone.
+func TestHost_KeepsTheAppliedListInItsUserDirectory(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	f.trust(t)
+	f.carry(t, f.auth.list(t, "", 1, f.now, pluginKey))
+
+	_, err := f.host.Prepare(t.Context(), "heavy")
+	require.ErrorIs(t, err, verify.ErrSignerRevoked)
+	require.FileExists(t, filepath.Join(f.host.UserDir, setup.PluginRotationStoreFilename))
+
+	manifest, signature := pluginhost.RevocationFiles(f.plugin)
+	require.NoError(t, os.Remove(manifest))
+	require.NoError(t, os.Remove(signature))
+
+	again := *f.host
+	_, err = again.Prepare(t.Context(), "heavy")
+	require.ErrorIs(t, err, verify.ErrSignerRevoked)
 }
 
 func TestHost_AListBesideThePluginWithoutItsSignatureIsIgnored(t *testing.T) {
