@@ -3,6 +3,7 @@ package pluginhost
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -68,8 +69,8 @@ func pluginCommand(host *Host, name string) *setup.Command {
 
 			ctx := commandContext(cmd)
 
-			if rest, ok := helpArgs(args); ok {
-				return host.help(ctx, name, rest, cmd.OutOrStdout())
+			if asked, err := host.helpIfAsked(ctx, name, args, cmd.OutOrStdout()); asked || err != nil {
+				return err
 			}
 
 			prepared, err := host.Prepare(ctx, name)
@@ -96,20 +97,24 @@ func pluginCommand(host *Host, name string) *setup.Command {
 	return setup.ExcludeFromMCP(setup.Wrap(Feature, cmd))
 }
 
-// helpArgs reports whether args ask for help before any "--", and the
-// arguments before it without the help flag. Cobra finds the command they
-// name from the plugin's own flag definitions.
-func helpArgs(args []string) ([]string, bool) {
+// defaultHelpFlags are the arguments that ask for help under a command whose
+// plugin declares neither.
+var defaultHelpFlags = []string{"-h", "--help"}
+
+// helpArgs reports whether args ask for help with one of helpFlags before any
+// "--", and the arguments before it without the help flag. Cobra finds the
+// command they name from the plugin's own flag definitions.
+func helpArgs(args, helpFlags []string) ([]string, bool) {
 	var (
 		rest  []string
 		asked bool
 	)
 
 	for _, arg := range args {
-		switch arg {
-		case "--":
+		switch {
+		case arg == "--":
 			return rest, asked
-		case "-h", "--help":
+		case slices.Contains(helpFlags, arg):
 			asked = true
 		default:
 			rest = append(rest, arg)

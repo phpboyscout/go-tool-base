@@ -155,6 +155,12 @@ func testPlugin() *plugin.Plugin {
 				Run:    noddyDetach,
 			},
 			{
+				Name:     "size",
+				Flags:    []plugin.Flag{{Name: "human", Shorthand: "h", Type: plugin.Bool, Persistent: true}},
+				Run:      noddySize,
+				Commands: []*plugin.Command{{Name: "all", Flags: []plugin.Flag{{Name: "help", Type: plugin.Bool}}, Run: noddySize}},
+			},
+			{
 				Name:  "tools",
 				Flags: []plugin.Flag{{Name: "verbose", Shorthand: "v", Type: plugin.Bool, Persistent: true}},
 				Commands: []*plugin.Command{{
@@ -264,6 +270,18 @@ func runningBinary() (string, error) {
 	}
 
 	return os.Executable()
+}
+
+// noddySize prints whether it was given --human.
+func noddySize(_ context.Context, inv *plugin.Invocation) error {
+	human, err := inv.Bool("human")
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintf(inv.Stdout(), "human=%t\n", human)
+
+	return err
 }
 
 // noddyEcho prints its arguments and the flags it was given.

@@ -18,17 +18,47 @@ import (
 // trusted gets the command that trusts it. Only a host with verification off
 // and nothing cached launches the plugin to ask.
 func (h *Host) help(ctx context.Context, name string, args []string, out io.Writer) error {
-	root, err := h.cachedTree(name)
+	root, err := h.helpTree(ctx, name)
 	if err != nil {
 		return err
 	}
 
-	if root == nil && h.Tool.Plugins.Unverified {
-		if root, err = h.describedTree(ctx, name); err != nil {
-			return err
-		}
+	return h.printHelp(name, root, args, out)
+}
+
+// helpIfAsked prints help and reports true when args ask for it. It reads
+// the plugin's tree only then, since on a host with verification off and
+// nothing cached that launches the plugin.
+func (h *Host) helpIfAsked(ctx context.Context, name string, args []string, out io.Writer) (bool, error) {
+	if _, asked := helpArgs(args, defaultHelpFlags); !asked {
+		return false, nil
 	}
 
+	root, err := h.helpTree(ctx, name)
+	if err != nil {
+		return true, err
+	}
+
+	rest, asked := helpArgs(args, h.helpFlags(name, root, args))
+	if !asked {
+		return false, nil
+	}
+
+	return true, h.printHelp(name, root, rest, out)
+}
+
+// helpTree is the tree help reads: the cached one, or with verification off
+// and nothing cached, the one the plugin describes. Nil means neither.
+func (h *Host) helpTree(ctx context.Context, name string) (*pluginv1.Command, error) {
+	root, err := h.cachedTree(name)
+	if err != nil || root != nil || !h.Tool.Plugins.Unverified {
+		return root, err
+	}
+
+	return h.describedTree(ctx, name)
+}
+
+func (h *Host) printHelp(name string, root *pluginv1.Command, args []string, out io.Writer) error {
 	if root == nil {
 		_, err := fmt.Fprintf(out, "%s is a plugin that has not been trusted, so its commands are not known yet.\n\n"+
 			"Trust it to see them:\n  %s plugin trust %s\n", name, h.Tool.Name, name)
@@ -40,6 +70,28 @@ func (h *Host) help(ctx context.Context, name string, args []string, out io.Writ
 	target.SetOut(out)
 
 	return target.Help()
+}
+
+// helpFlags are the arguments that ask for help under the command args name.
+// A -h or --help the command declares or inherits in root is the plugin's own
+// flag, as cobra treats one.
+func (h *Host) helpFlags(name string, root *pluginv1.Command, args []string) []string {
+	if root == nil {
+		return defaultHelpFlags
+	}
+
+	target := findTarget(displayTree(h.Tool.Name, name, root), args)
+	declared := func(flag string) bool {
+		if short, ok := strings.CutPrefix(flag, "-"); ok && len(short) == 1 {
+			return target.LocalFlags().ShorthandLookup(short) != nil || target.InheritedFlags().ShorthandLookup(short) != nil
+		}
+
+		long := strings.TrimPrefix(flag, "--")
+
+		return target.LocalFlags().Lookup(long) != nil || target.InheritedFlags().Lookup(long) != nil
+	}
+
+	return slices.DeleteFunc(slices.Clone(defaultHelpFlags), declared)
 }
 
 // complete offers the subcommands, valid arguments or flags of the command

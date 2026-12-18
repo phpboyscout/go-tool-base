@@ -105,7 +105,7 @@ func TestHelpArgs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			rest, asked := helpArgs(tc.args)
+			rest, asked := helpArgs(tc.args, defaultHelpFlags)
 			assert.Equal(t, tc.asked, asked)
 
 			if tc.asked {
@@ -164,6 +164,62 @@ func TestComplete_TheToolsOwnFlagsAreNotThePlugins(t *testing.T) {
 	} {
 		assert.Contains(t, throughRoot(t, h, args...), "--shout", "as a run reads them: %q", args)
 	}
+}
+
+// A plugin's own -h is its flag, as cobra treats one, and --help still asks.
+func TestHelp_APluginsOwnShorthandHIsItsFlag(t *testing.T) {
+	t.Parallel()
+
+	h := trustedNoddy(t)
+
+	assert.Equal(t, "human=true\n", throughRoot(t, h, "noddy", "size", "-h"), "declared on size")
+	assert.Equal(t, "human=true\n", throughRoot(t, h, "noddy", "size", "all", "-h"), "inherited from size")
+	assert.Contains(t, throughRoot(t, h, "noddy", "size", "--help"), "--human")
+	assert.Equal(t, "human=false\n", throughRoot(t, h, "noddy", "size", "all", "--help"), "all declares --help")
+	assert.Contains(t, throughRoot(t, h, "noddy", "echo", "-h"), "--shout", "echo declares no -h")
+}
+
+// With no cached tree nothing says a command declares -h or --help, so both
+// ask for help, which names the command that trusts the plugin.
+func TestHelp_BothAskForHelpWithNoCachedTree(t *testing.T) {
+	t.Parallel()
+
+	untrusted, p := testLaunchHost(t, "1.2.3")
+	installNoddy(t, untrusted, p.Binary)
+	untrusted.Tool.Plugins.Unverified = false
+
+	for _, flag := range defaultHelpFlags {
+		assert.Contains(t, throughRoot(t, untrusted, "noddy", "size", flag), "plugin trust noddy", flag)
+	}
+}
+
+// With verification off and nothing cached, the tree the plugin describes says
+// which -h is its own, as it says what help prints.
+func TestHelp_AnUnverifiedPluginsOwnShorthandHIsItsFlag(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+	installNoddy(t, h, p.Binary)
+
+	assert.Equal(t, "human=true\n", throughRoot(t, h, "noddy", "size", "-h"))
+	assert.Contains(t, throughRoot(t, h, "noddy", "size", "--help"), "--human")
+	assert.Contains(t, throughRoot(t, h, "noddy", "echo", "-h"), "--shout")
+}
+
+// Reading the tree launches an unverified plugin, so a run that asks for no
+// help does not.
+func TestHelp_ARunWithoutHelpDoesNotDescribe(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+	installNoddy(t, h, p.Binary)
+	h.describer = func(context.Context, Prepared) (*pluginv1.DescribeResponse, error) {
+		t.Error("a run without help described the plugin")
+
+		return nil, nil
+	}
+
+	assert.Equal(t, "human=true\n", throughRoot(t, h, "noddy", "size", "--human"))
 }
 
 func TestHelp_TheHelpCommandShowsThePluginsTree(t *testing.T) {
