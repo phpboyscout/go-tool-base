@@ -171,3 +171,29 @@ func TestHelp_TheHelpCommandShowsThePluginsTree(t *testing.T) {
 
 	assert.Contains(t, throughRoot(t, trustedNoddy(t), "help", "noddy"), "echo")
 }
+
+// Cobra's help command shows a command it never executed, whose context is
+// nil, so help must not hand that on (#296).
+func TestHelp_TheHelpFuncRunsWithoutAContext(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+	installNoddy(t, h, p.Binary)
+
+	asked, withContext := false, false
+
+	h.describer = func(ctx context.Context, _ Prepared) (*pluginv1.DescribeResponse, error) {
+		asked, withContext = true, ctx != nil
+
+		return &pluginv1.DescribeResponse{}, nil
+	}
+
+	cmd := pluginCommand(h, "noddy").Command
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	require.Nil(t, cmd.Context())
+
+	cmd.HelpFunc()(cmd, nil)
+	require.True(t, asked)
+	assert.True(t, withContext, "the plugin is asked with a context")
+}
