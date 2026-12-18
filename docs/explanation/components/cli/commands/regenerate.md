@@ -42,6 +42,17 @@ cobra's `parent.AddCommand(child…)` and the GTB `setup.Command` wrapper's
 `parent.Register(child…)`, so **nested subcommands are preserved** in
 `commands[].commands` rather than dropped as orphans.
 
+The scan is a reading of source, not of the running tool, so it follows the
+registrations whose meaning it can be sure of: a direct call on the command,
+anywhere in its constructor, with the child's constructor called in place, through
+a dot import, or through a variable assigned once. Anything more needs the
+program's flow, which a static tree cannot record. Rather than guess, the scan
+refuses a command it left out while a file still imports its package, because
+`regenerate project` would otherwise take that command out of the tool. The
+reference page lists the forms. `regenerate project` and `remove` ask the same
+reading of the parent's `cmd.go` before they write. `remove` edits only that
+file, so it stops instead while any other file still imports the command.
+
 Each command's `Short`/`Long` are read out of its generated `cmd.go` even when
 the cobra literal is wrapped in the `setup.Wrap("name", &cobra.Command{…})`
 middleware helper, so descriptions survive the rebuild. (Without this, a

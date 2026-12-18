@@ -2,8 +2,11 @@ package generator
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
 	"go/token"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -66,37 +69,46 @@ func (g *Generator) extractCommandMetadata(path string) (*ManifestCommand, strin
 	g.detectInitializer(path, cmd)
 	g.detectConfigValidation(path, cmd)
 
-	// Find NewCmd... function
 	cmdName := filepath.Base(filepath.Dir(path))
-	funcName := "NewCmd" + PascalCase(cmdName)
 
-	// Phase 0: Collect constants/variables for value resolution
-	constants := extractConstants(f)
-
-	targetFunc := findTargetFunction(f, funcName)
-	if targetFunc == nil {
-		targetFunc = fallbackFindTargetFunction(f)
-	}
-
+	targetFunc := commandConstructor(f, path)
 	if targetFunc == nil {
 		return nil, "", nil, errors.Wrapf(errNoConstructor, "%s", path)
 	}
 
-	imports := parseImports(f)
+	scope := g.newCallScope(f, path)
 
-	moduleName, _ := g.getModuleName() // Best effort
-	relPath, _ := filepath.Rel(g.config.Path, filepath.Dir(path))
-	currentPkgPath := filepath.Join(moduleName, relPath)
+	constructorName := fmt.Sprintf("%s.%s", scope.pkgPath, targetFunc.Name.Name)
 
-	constructorName := fmt.Sprintf("%s.%s", currentPkgPath, targetFunc.Name.Name)
-
-	subcommandFuncs := g.processCommandBody(targetFunc, cmd, constants, path, imports, currentPkgPath)
+	subcommandFuncs := g.processCommandBody(targetFunc, cmd, extractConstants(f), path, scope)
 
 	if cmd.Name == "" {
 		cmd.Name = cmdName
 	}
 
 	return cmd, constructorName, subcommandFuncs, nil
+}
+
+// commandConstructor is the function the scan reads a command from: NewCmd and
+// the directory's name, or else the first function returning a command.
+func commandConstructor(f *dst.File, path string) *dst.FuncDecl {
+	if fn := findTargetFunction(f, "NewCmd"+PascalCase(filepath.Base(filepath.Dir(path)))); fn != nil {
+		return fn
+	}
+
+	return fallbackFindTargetFunction(f)
+}
+
+// commandRegistrations are the constructors the command file at path registers,
+// as regenerate manifest reads them. Adding and removing a registration ask it,
+// so they never act on a registration the manifest would not record.
+func (g *Generator) commandRegistrations(f *dst.File, path string) []string {
+	targetFunc := commandConstructor(f, path)
+	if targetFunc == nil {
+		return nil
+	}
+
+	return g.processCommandBody(targetFunc, &ManifestCommand{}, extractConstants(f), path, g.newCallScope(f, path))
 }
 
 // unquoteLiteral decodes a Go string literal into the value it denotes. It is
@@ -638,64 +650,240 @@ func isCobraCommandConstructor(fn *dst.FuncDecl) bool {
 	return ok && xid.Name == "cobra" && sel.Sel.Name == "Command"
 }
 
-func parseImports(f *dst.File) map[string]string {
-	imports := make(map[string]string)
-
-	for _, imp := range f.Imports {
-		var alias string
-
-		path := strings.Trim(imp.Path.Value, "\"")
-		if imp.Name != nil {
-			alias = imp.Name.Name
-		} else {
-			parts := strings.Split(path, "/")
-			alias = parts[len(parts)-1]
-			alias = strings.ReplaceAll(alias, "-", "_")
-			alias = strings.ReplaceAll(alias, ".", "_")
-		}
-
-		imports[alias] = path
-	}
-
-	return imports
+// callScope resolves a call in one command file to the package declaring it.
+type callScope struct {
+	byAlias map[string]string
+	// dotFuncs are the functions a dot import supplies, which an unqualified
+	// call names without saying where they come from.
+	dotFuncs map[string]string
+	pkgPath  string
 }
 
-func (g *Generator) processCommandBody(targetFunc *dst.FuncDecl, cmd *ManifestCommand, constants map[string]string, path string, imports map[string]string, currentPkgPath string) []string {
+func (g *Generator) newCallScope(f *dst.File, path string) *callScope {
+	moduleName, _ := g.getModuleName() // Best effort
+	relPath, _ := filepath.Rel(g.config.Path, filepath.Dir(path))
+
+	scope := &callScope{byAlias: make(map[string]string), pkgPath: filepath.Join(moduleName, relPath)}
+
+	var dots []string
+
+	for _, imp := range f.Imports {
+		importPath := strings.Trim(imp.Path.Value, "\"")
+
+		switch {
+		case imp.Name == nil:
+			alias := importPath[strings.LastIndex(importPath, "/")+1:]
+			scope.byAlias[strings.NewReplacer("-", "_", ".", "_").Replace(alias)] = importPath
+		case imp.Name.Name == ".":
+			dots = append(dots, importPath)
+		case imp.Name.Name != "_":
+			scope.byAlias[imp.Name.Name] = importPath
+		}
+	}
+
+	if len(dots) > 0 && moduleName != "" {
+		scope.dotFuncs = g.dotImportedFuncs(moduleName, dots)
+	}
+
+	return scope
+}
+
+// dotImportedFuncs maps each function a dot import from this module declares to
+// its package. Go refuses a name both the importing package and a dot import
+// declare, so any other unqualified call is to the package's own function.
+func (g *Generator) dotImportedFuncs(moduleName string, dots []string) map[string]string {
+	funcs := make(map[string]string)
+
+	for _, importPath := range dots {
+		rel, inModule := strings.CutPrefix(importPath, moduleName+"/")
+		if !inModule {
+			continue
+		}
+
+		for name := range g.packageFuncs(filepath.Join(g.config.Path, rel)) {
+			funcs[name] = importPath
+		}
+	}
+
+	return funcs
+}
+
+// packageFuncs are the top-level functions the Go files in dir declare, tests
+// left out.
+func (g *Generator) packageFuncs(dir string) map[string]bool {
+	funcs := make(map[string]bool)
+
+	entries, err := afero.ReadDir(g.props.FS, dir)
+	if err != nil {
+		return funcs
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+
+		for _, name := range g.fileFuncs(filepath.Join(dir, entry.Name())) {
+			funcs[name] = true
+		}
+	}
+
+	return funcs
+}
+
+// fileFuncs are the top-level functions a Go file declares. A file that cannot
+// be read or parsed declares none.
+func (g *Generator) fileFuncs(path string) []string {
+	src, err := afero.ReadFile(g.props.FS, path)
+	if err != nil {
+		return nil
+	}
+
+	f, err := parser.ParseFile(token.NewFileSet(), path, src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil
+	}
+
+	var names []string
+
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
+			names = append(names, fn.Name.Name)
+		}
+	}
+
+	return names
+}
+
+// qualify names the function a call reaches as <package path>.<func>.
+func (s *callScope) qualify(funcName, pkgAlias string) string {
+	if pkgAlias == "" {
+		if pkgPath, ok := s.dotFuncs[funcName]; ok {
+			return pkgPath + "." + funcName
+		}
+
+		return s.pkgPath + "." + funcName
+	}
+
+	if pkgPath, ok := s.byAlias[pkgAlias]; ok {
+		return pkgPath + "." + funcName
+	}
+
+	return pkgAlias + "." + funcName
+}
+
+// innerStatements are the statements a compound statement holds, its init
+// statement first. A function literal's body is not among them, since it runs
+// later, if at all.
+func innerStatements(stmt dst.Stmt) ([]dst.Stmt, bool) {
+	if init, body, ok := withInit(stmt); ok {
+		return append([]dst.Stmt{init}, body...), true
+	}
+
+	switch s := stmt.(type) {
+	case *dst.BlockStmt:
+		return s.List, true
+	case *dst.LabeledStmt:
+		return []dst.Stmt{s.Stmt}, true
+	case *dst.RangeStmt:
+		return s.Body.List, true
+	case *dst.SelectStmt:
+		return s.Body.List, true
+	case *dst.CaseClause:
+		return s.Body, true
+	}
+
+	return nil, false
+}
+
+// withInit splits a statement that can open with an init or comm statement
+// from the statements it then holds. An if's body and else are blocks of their
+// own beneath the init, so neither sees what the other declares.
+func withInit(stmt dst.Stmt) (dst.Stmt, []dst.Stmt, bool) {
+	switch s := stmt.(type) {
+	case *dst.IfStmt:
+		return s.Init, []dst.Stmt{s.Body, s.Else}, true
+	case *dst.ForStmt:
+		return s.Init, s.Body.List, true
+	case *dst.SwitchStmt:
+		return s.Init, s.Body.List, true
+	case *dst.TypeSwitchStmt:
+		return s.Init, s.Body.List, true
+	case *dst.CommClause:
+		return s.Comm, s.Body, true
+	}
+
+	return nil, nil, false
+}
+
+func (g *Generator) processCommandBody(targetFunc *dst.FuncDecl, cmd *ManifestCommand, constants map[string]string, path string, scope *callScope) []string {
 	var subcommandFuncs []string
 
-	varToConstructor := make(map[string]string)
+	vars := commandVariables(targetFunc, scope)
 	constructor := targetFunc.Name.Name
 
 	for _, stmt := range targetFunc.Body.List {
+		if inner, compound := innerStatements(stmt); compound {
+			g.followNestedRegistrations(inner, scope, vars, &subcommandFuncs)
+
+			continue
+		}
+
 		var exprs []dst.Expr
 
 		switch s := stmt.(type) {
 		case *dst.AssignStmt:
-			exprs = g.processAssignStmt(s, constructor, cmd, imports, currentPkgPath, varToConstructor)
+			exprs = g.readValues(s.Rhs, constructor, cmd)
 		case *dst.ExprStmt:
 			exprs = append(exprs, s.X)
 		case *dst.DeclStmt:
-			exprs = g.processDeclStmt(s, constructor, cmd)
-		case *dst.ReturnStmt:
-			for _, res := range s.Results {
-				g.extractFromCobraLiteral(res, constructor, cmd)
-				exprs = append(exprs, res)
+			for _, vs := range varSpecs(s) {
+				exprs = append(exprs, g.readValues(vs.Values, constructor, cmd)...)
 			}
+		case *dst.ReturnStmt:
+			exprs = g.readValues(s.Results, constructor, cmd)
 		}
 
 		for _, expr := range exprs {
-			g.classifyBodyExpr(expr, constructor, cmd, constants, path, imports, currentPkgPath, varToConstructor, &subcommandFuncs)
+			g.classifyBodyExpr(expr, constructor, cmd, constants, path, scope, vars, &subcommandFuncs)
 		}
 	}
 
 	return subcommandFuncs
 }
 
+// followNestedRegistrations follows the registrations made inside a block of
+// the constructor, so one made conditionally is not lost. It reads nothing else
+// there: a branch's return or flag does not describe the command every run
+// builds.
+func (g *Generator) followNestedRegistrations(stmts []dst.Stmt, scope *callScope, vars commandVars, subcommandFuncs *[]string) {
+	for _, stmt := range stmts {
+		if inner, compound := innerStatements(stmt); compound {
+			g.followNestedRegistrations(inner, scope, vars, subcommandFuncs)
+
+			continue
+		}
+
+		if s, ok := stmt.(*dst.ExprStmt); ok {
+			if call, ok := s.X.(*dst.CallExpr); ok && registers(call) {
+				g.extractAddCommand(call, scope, vars, subcommandFuncs)
+			}
+		}
+	}
+}
+
+// registers reports a cobra parent.AddCommand or setup.Command parent.Register call.
+func registers(call *dst.CallExpr) bool {
+	sel, ok := call.Fun.(*dst.SelectorExpr)
+
+	return ok && (sel.Sel.Name == "AddCommand" || sel.Sel.Name == "Register")
+}
+
 // classifyBodyExpr inspects a single statement expression from the command
 // constructor and routes it: an MCP-exposure marker records the decision, a
 // flag call appends a flag, and anything else is handed to subcommand/metadata
 // extraction. Non-call expressions are ignored.
-func (g *Generator) classifyBodyExpr(expr dst.Expr, constructor string, cmd *ManifestCommand, constants map[string]string, path string, imports map[string]string, currentPkgPath string, varToConstructor map[string]string, subcommandFuncs *[]string) {
+func (g *Generator) classifyBodyExpr(expr dst.Expr, constructor string, cmd *ManifestCommand, constants map[string]string, path string, scope *callScope, vars commandVars, subcommandFuncs *[]string) {
 	call, ok := expr.(*dst.CallExpr)
 	if !ok {
 		return
@@ -717,48 +905,273 @@ func (g *Generator) classifyBodyExpr(expr dst.Expr, constructor string, cmd *Man
 		return
 	}
 
-	g.extractSubcommandOrMeta(call, cmd, imports, currentPkgPath, varToConstructor, subcommandFuncs)
+	g.extractSubcommandOrMeta(call, cmd, scope, vars, subcommandFuncs)
 }
 
-func (g *Generator) processAssignStmt(s *dst.AssignStmt, constructor string, cmd *ManifestCommand, imports map[string]string, currentPkgPath string, varToConstructor map[string]string) []dst.Expr {
-	var exprs = make([]dst.Expr, 0, len(s.Rhs))
+func (g *Generator) readValues(values []dst.Expr, constructor string, cmd *ManifestCommand) []dst.Expr {
+	for _, value := range values {
+		g.extractFromCobraLiteral(value, constructor, cmd)
+	}
 
-	for _, rhs := range s.Rhs {
-		g.extractFromCobraLiteral(rhs, constructor, cmd)
-		exprs = append(exprs, rhs)
+	return values
+}
 
-		if call, ok := rhs.(*dst.CallExpr); ok {
-			funcName, pkgAlias := getCallInfo(call)
+func assignedNames(s *dst.AssignStmt) []string {
+	var names []string
 
-			if funcName != "" {
-				for _, lhs := range s.Lhs {
-					if id, ok := lhs.(*dst.Ident); ok {
-						fqName := g.getFullyQualifiedName(funcName, pkgAlias, imports, currentPkgPath)
-						varToConstructor[id.Name] = fqName
-					}
+	for _, lhs := range s.Lhs {
+		if id, ok := lhs.(*dst.Ident); ok {
+			names = append(names, id.Name)
+		}
+	}
+
+	return names
+}
+
+// varSpecs are the specs of a var declaration, and none of any other.
+func varSpecs(s *dst.DeclStmt) []*dst.ValueSpec {
+	gd, ok := s.Decl.(*dst.GenDecl)
+	if !ok || gd.Tok != token.VAR {
+		return nil
+	}
+
+	var specs []*dst.ValueSpec
+
+	for _, spec := range gd.Specs {
+		if vs, ok := spec.(*dst.ValueSpec); ok {
+			specs = append(specs, vs)
+		}
+	}
+
+	return specs
+}
+
+func identNames(ids []*dst.Ident) []string {
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		names = append(names, id.Name)
+	}
+
+	return names
+}
+
+// commandVars are the variables of a constructor a registration may name.
+type commandVars struct {
+	// held maps a variable standing for one subcommand to its constructor.
+	held map[string]string
+	// own is the variable holding the command the constructor returns, or ""
+	// when it returns no variable.
+	own string
+	// builds are the calls that make the command the constructor returns: the
+	// one bound to own, or the one returned.
+	builds map[*dst.CallExpr]bool
+}
+
+// commandVariables finds the variables a registration may name. Only a
+// variable bound once in the whole function, to a call, is one: any other
+// binding, or taking its address, would make what it holds depend on the run,
+// which a manifest cannot record. A registration of anything else is left
+// unlinked, and the scan refuses an unlinked command that is imported.
+func commandVariables(fn *dst.FuncDecl, scope *callScope) commandVars {
+	b := &bindings{count: map[string]int{}, held: map[string]string{}, scope: scope}
+
+	for _, fields := range []*dst.FieldList{fn.Recv, fn.Type.Params, fn.Type.Results} {
+		b.declare(fields)
+	}
+
+	dst.Inspect(fn.Body, b.visit)
+
+	for name := range b.held {
+		if b.count[name] != 1 {
+			delete(b.held, name)
+		}
+	}
+
+	own := returnedVariable(fn)
+	if own != "" && b.count[own] > 1 {
+		// Rebound, the name may stand for another command where it registers.
+		own = rebound
+	}
+
+	return commandVars{held: b.held, own: own, builds: ownCalls(fn.Body.List, own)}
+}
+
+// declare counts the names a receiver, parameter or result list binds.
+func (b *bindings) declare(fields *dst.FieldList) {
+	if fields == nil {
+		return
+	}
+
+	for _, field := range fields.List {
+		for _, name := range field.Names {
+			b.count[name.Name]++
+		}
+	}
+}
+
+// bindings counts how often a function binds each name, and which call each
+// name was assigned.
+type bindings struct {
+	count map[string]int
+	held  map[string]string
+	scope *callScope
+}
+
+func (b *bindings) bind(names []string, values []dst.Expr) {
+	for _, name := range names {
+		b.count[name]++
+	}
+
+	for name, call := range pairCalls(names, values) {
+		if funcName, pkgAlias := getCallInfo(call); funcName != "" {
+			b.held[name] = b.scope.qualify(funcName, pkgAlias)
+		}
+	}
+}
+
+func (b *bindings) visit(n dst.Node) bool {
+	switch s := n.(type) {
+	case *dst.AssignStmt:
+		b.bind(assignedNames(s), s.Rhs)
+	case *dst.ValueSpec:
+		b.bind(identNames(s.Names), s.Values)
+	case *dst.RangeStmt:
+		b.bind(assignedNames(&dst.AssignStmt{Lhs: []dst.Expr{s.Key, s.Value}}), nil)
+	case *dst.UnaryExpr:
+		// Through its address a variable can be given anything, anywhere.
+		if id, ok := s.X.(*dst.Ident); ok && s.Op == token.AND {
+			b.bind([]string{id.Name, id.Name}, nil)
+		}
+	}
+
+	return true
+}
+
+// rebound stands in for a returned variable bound more than once, so no
+// registration's receiver matches it.
+const rebound = "-"
+
+// ownReceiver reports whether a registration on the variable named receiver
+// adds to the command the constructor returns.
+func (v commandVars) ownReceiver(receiver string) bool {
+	return v.own != "" && receiver == v.own
+}
+
+// ownCalls are the top-level calls whose result is the constructor's own
+// command, bound to the returned variable or returned directly.
+func ownCalls(stmts []dst.Stmt, own string) map[*dst.CallExpr]bool {
+	calls := map[*dst.CallExpr]bool{}
+
+	for _, stmt := range stmts {
+		switch s := stmt.(type) {
+		case *dst.AssignStmt:
+			if call := pairCalls(assignedNames(s), s.Rhs)[own]; call != nil {
+				calls[call] = true
+			}
+		case *dst.DeclStmt:
+			for _, vs := range varSpecs(s) {
+				if call := pairCalls(specNames(vs), vs.Values)[own]; call != nil {
+					calls[call] = true
+				}
+			}
+		case *dst.ReturnStmt:
+			if len(s.Results) > 0 {
+				if call, ok := s.Results[0].(*dst.CallExpr); ok {
+					calls[call] = true
 				}
 			}
 		}
 	}
 
-	return exprs
+	return calls
 }
 
-func (g *Generator) processDeclStmt(s *dst.DeclStmt, constructor string, cmd *ManifestCommand) []dst.Expr {
-	var exprs []dst.Expr
+// specNames are the names a var spec declares.
+func specNames(vs *dst.ValueSpec) []string {
+	names := make([]string, 0, len(vs.Names))
+	for _, name := range vs.Names {
+		names = append(names, name.Name)
+	}
 
-	if gd, ok := s.Decl.(*dst.GenDecl); ok && gd.Tok == token.VAR {
-		for _, spec := range gd.Specs {
-			if vs, ok := spec.(*dst.ValueSpec); ok {
-				for _, val := range vs.Values {
-					g.extractFromCobraLiteral(val, constructor, cmd)
-					exprs = append(exprs, val)
-				}
+	return names
+}
+
+// returnedVariable is the variable holding the command the constructor
+// returns first, as return cmd, return cmd.Command, a generated root's
+// return rootCmd, p, nil, or a helper handed it, as
+// return setup.ExcludeFromMCP(cmd). It is "" when no single variable is.
+func returnedVariable(fn *dst.FuncDecl) string {
+	for _, stmt := range fn.Body.List {
+		if ret, ok := stmt.(*dst.ReturnStmt); ok && len(ret.Results) > 0 {
+			names := returnedNames(ret.Results[0])
+			if len(names) != 1 {
+				return ""
+			}
+
+			return names[0]
+		}
+	}
+
+	return ""
+}
+
+// returnedNames are the distinct variables an expression returns, itself or
+// as an argument to the calls it is wrapped in.
+func returnedNames(expr dst.Expr) []string {
+	if name := commandIdent(expr); name != "" {
+		return []string{name}
+	}
+
+	call, ok := expr.(*dst.CallExpr)
+	if !ok {
+		return nil
+	}
+
+	var names []string
+
+	for _, arg := range call.Args {
+		for _, name := range returnedNames(arg) {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
 			}
 		}
 	}
 
-	return exprs
+	return names
+}
+
+// commandIdent is the variable an expression names as a command, as cmd or
+// the cobra command it embeds, cmd.Command, or "". A field such as s.kid is
+// another value, so it names none.
+func commandIdent(expr dst.Expr) string {
+	switch e := expr.(type) {
+	case *dst.Ident:
+		return e.Name
+	case *dst.SelectorExpr:
+		if id, ok := e.X.(*dst.Ident); ok && e.Sel.Name == "Command" {
+			return id.Name
+		}
+	}
+
+	return ""
+}
+
+// pairCalls pairs names with the calls assigned them, in order. A call
+// assigned several names, as in k, err := f(), is paired with none of them.
+func pairCalls(names []string, values []dst.Expr) map[string]*dst.CallExpr {
+	paired := map[string]*dst.CallExpr{}
+
+	if len(values) != len(names) {
+		return paired
+	}
+
+	for i, name := range names {
+		if call, ok := values[i].(*dst.CallExpr); ok {
+			paired[name] = call
+		}
+	}
+
+	return paired
 }
 
 func getCallInfo(call *dst.CallExpr) (string, string) {
@@ -775,19 +1188,48 @@ func getCallInfo(call *dst.CallExpr) (string, string) {
 	return "", ""
 }
 
-func (g *Generator) getFullyQualifiedName(funcName, pkgAlias string, imports map[string]string, currentPkgPath string) string {
-	if pkgAlias != "" {
-		if pkgPath, ok := imports[pkgAlias]; ok {
-			return fmt.Sprintf("%s.%s", pkgPath, funcName)
-		}
-
-		return fmt.Sprintf("%s.%s", pkgAlias, funcName)
+// extractChildArguments follows the generated root's
+// gtbRoot.NewCmdRoot(p, child.NewCmdX(p), ...), which registers its NewCmd*
+// arguments on the command it builds. They are this constructor's only when
+// that command is.
+func extractChildArguments(call *dst.CallExpr, scope *callScope, vars commandVars, subcommandFuncs *[]string) {
+	if !vars.builds[call] {
+		return
 	}
 
-	return fmt.Sprintf("%s.%s", currentPkgPath, funcName)
+	for _, subCall := range childCalls(call.Args[1:]) {
+		subName, subPkgAlias := getCallInfo(subCall)
+		if strings.HasPrefix(subName, "NewCmd") {
+			*subcommandFuncs = append(*subcommandFuncs, scope.qualify(subName, subPkgAlias))
+		}
+	}
 }
 
-func (g *Generator) extractSubcommandOrMeta(call *dst.CallExpr, cmd *ManifestCommand, imports map[string]string, currentPkgPath string, varToConstructor map[string]string, subcommandFuncs *[]string) {
+// childCalls are the calls among a root's child arguments, including those in
+// the generated adapter form append([]*setup.Command{...}, external...)...,
+// whose spread is the adapter's and not a command of the tool.
+func childCalls(args []dst.Expr) []*dst.CallExpr {
+	var calls []*dst.CallExpr
+
+	for _, arg := range args {
+		switch e := arg.(type) {
+		case *dst.CallExpr:
+			if fn, ok := e.Fun.(*dst.Ident); ok && fn.Name == "append" {
+				calls = append(calls, childCalls(e.Args)...)
+
+				continue
+			}
+
+			calls = append(calls, e)
+		case *dst.CompositeLit:
+			calls = append(calls, childCalls(e.Elts)...)
+		}
+	}
+
+	return calls
+}
+
+func (g *Generator) extractSubcommandOrMeta(call *dst.CallExpr, cmd *ManifestCommand, scope *callScope, vars commandVars, subcommandFuncs *[]string) {
 	sel, ok := call.Fun.(*dst.SelectorExpr)
 	if !ok {
 		return
@@ -803,7 +1245,7 @@ func (g *Generator) extractSubcommandOrMeta(call *dst.CallExpr, cmd *ManifestCom
 	// are dropped from the rebuilt manifest. Mirrors the insertion side in
 	// ast.go, which already handles both verbs.
 	case "AddCommand", "Register":
-		g.extractAddCommand(call, imports, currentPkgPath, varToConstructor, subcommandFuncs)
+		g.extractAddCommand(call, scope, vars, subcommandFuncs)
 
 		return
 	case "MarkFlagsMutuallyExclusive":
@@ -816,19 +1258,8 @@ func (g *Generator) extractSubcommandOrMeta(call *dst.CallExpr, cmd *ManifestCom
 		return
 	}
 
-	// Handle the generated root pattern: gtbRoot.NewCmdRoot(p, child1.NewCmdX(p), ...)
-	// Any NewCmd* call whose arguments (after the first) are themselves NewCmd* calls
-	// is registering subcommands, not via AddCommand but as variadic args.
 	if strings.HasPrefix(target, "NewCmd") && len(call.Args) > 1 {
-		for _, arg := range call.Args[1:] {
-			if subCall, ok := arg.(*dst.CallExpr); ok {
-				subName, subPkgAlias := getCallInfo(subCall)
-				if strings.HasPrefix(subName, "NewCmd") {
-					fqName := g.getFullyQualifiedName(subName, subPkgAlias, imports, currentPkgPath)
-					*subcommandFuncs = append(*subcommandFuncs, fqName)
-				}
-			}
-		}
+		extractChildArguments(call, scope, vars, subcommandFuncs)
 
 		return
 	}
@@ -837,17 +1268,24 @@ func (g *Generator) extractSubcommandOrMeta(call *dst.CallExpr, cmd *ManifestCom
 	g.extractMarkRequiredOrHidden(call, cmd, target)
 }
 
-func (g *Generator) extractAddCommand(call *dst.CallExpr, imports map[string]string, currentPkgPath string, varToConstructor map[string]string, subcommandFuncs *[]string) {
+// extractAddCommand follows a registration to the constructors it registers.
+// One on another command than the one the constructor returns adds to that
+// command, so it is not followed. Without a single returned variable no
+// receiver is known to be the constructor's own, so none is followed.
+func (g *Generator) extractAddCommand(call *dst.CallExpr, scope *callScope, vars commandVars, subcommandFuncs *[]string) {
+	if sel, ok := call.Fun.(*dst.SelectorExpr); ok && !vars.ownReceiver(commandIdent(sel.X)) {
+		return
+	}
+
 	for _, arg := range call.Args {
 		if subCall, ok := arg.(*dst.CallExpr); ok {
 			subName, subPkgAlias := getCallInfo(subCall)
 			if subName != "" {
-				fqName := g.getFullyQualifiedName(subName, subPkgAlias, imports, currentPkgPath)
-				*subcommandFuncs = append(*subcommandFuncs, fqName)
+				*subcommandFuncs = append(*subcommandFuncs, scope.qualify(subName, subPkgAlias))
 			}
 		} else if subIdent, ok := arg.(*dst.Ident); ok {
-			if funcName, ok := varToConstructor[subIdent.Name]; ok {
-				*subcommandFuncs = append(*subcommandFuncs, funcName)
+			if constructor, ok := vars.held[subIdent.Name]; ok {
+				*subcommandFuncs = append(*subcommandFuncs, constructor)
 			}
 		}
 	}

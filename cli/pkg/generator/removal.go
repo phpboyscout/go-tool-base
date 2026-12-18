@@ -71,7 +71,7 @@ func (g *Generator) performRemoval(cmdDir string) error {
 
 	switch {
 	case err != nil:
-		g.props.Logger.Warn("failed to deregister subcommand", "error", err)
+		return err
 	case written == parentWrittenOverEdit:
 		g.props.Logger.Warn("removed the command from a parent that has been modified since it was generated; the parent's recorded hash is left as it was, so the next regenerate reports the conflict",
 			"parent", filepath.Join(g.getParentPathParts()...))

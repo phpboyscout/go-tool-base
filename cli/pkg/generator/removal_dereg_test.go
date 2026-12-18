@@ -91,6 +91,22 @@ func TestRemove_RefusesProtectedCommand(t *testing.T) {
 	require.NoError(t, fs.MkdirAll(filepath.Join(workDir, "pkg/cmd/secret"), 0o755))
 	require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "pkg/cmd/secret/cmd.go"), []byte("package secret\n"), 0o644))
 	require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "pkg/cmd/secret/main.go"), []byte("package main\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "pkg/cmd/root/cmd.go"), []byte(`package root
+
+import (
+	"github.com/acme/demo/pkg/cmd/secret"
+	gtbRoot "gitlab.com/phpboyscout/go-tool-base/pkg/cmd/root"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
+)
+
+func NewCmdRoot(p *props.Props) *setup.Command {
+	rootCmd := gtbRoot.NewCmdRoot(p,
+		secret.NewCmdSecret(p),
+	)
+	return rootCmd
+}
+`), 0o644))
 
 	m := Manifest{
 		Properties: ManifestProperties{Name: "demo"},

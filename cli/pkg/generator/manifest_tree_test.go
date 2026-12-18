@@ -271,21 +271,30 @@ func NewCmdChild(p *props.Props) *cobra.Command {
 func TestRegenerateManifest_PreservesRegisterWrappedSubcommands(t *testing.T) {
 	t.Parallel()
 
-	fs := afero.NewMemMapFs()
+	// The root binds the command it builds with := or var; either way its
+	// variadic children are the root's.
+	for name, binding := range map[string]string{
+		"short variable": "\trootCmd := gtbRoot.NewCmdRoot(p, reel.NewCmdReel(p))",
+		"var":            "\tvar rootCmd = gtbRoot.NewCmdRoot(p, reel.NewCmdReel(p))",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	var logBuf strings.Builder
+			fs := afero.NewMemMapFs()
 
-	l := logger.NewCharm(&logBuf)
-	workDir := "/work"
+			var logBuf strings.Builder
 
-	require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "go.mod"), []byte("module test-tool\n"), 0644))
-	require.NoError(t, fs.MkdirAll(filepath.Join(workDir, "pkg/cmd/root"), 0755))
-	require.NoError(t, fs.MkdirAll(filepath.Join(workDir, "pkg/cmd/reel"), 0755))
-	require.NoError(t, fs.MkdirAll(filepath.Join(workDir, "pkg/cmd/reel/build"), 0755))
+			l := logger.NewCharm(&logBuf)
+			workDir := "/work"
 
-	// root registers the top-level command via the variadic NewCmdRoot pattern
-	// (which the scanner already handles).
-	rootCode := `package root
+			require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "go.mod"), []byte("module test-tool\n"), 0644))
+			require.NoError(t, fs.MkdirAll(filepath.Join(workDir, "pkg/cmd/root"), 0755))
+			require.NoError(t, fs.MkdirAll(filepath.Join(workDir, "pkg/cmd/reel"), 0755))
+			require.NoError(t, fs.MkdirAll(filepath.Join(workDir, "pkg/cmd/reel/build"), 0755))
+
+			// root registers the top-level command via the variadic NewCmdRoot pattern
+			// (which the scanner already handles).
+			rootCode := `package root
 import (
 	gtbRoot "gitlab.com/phpboyscout/go-tool-base/pkg/cmd/root"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -293,13 +302,13 @@ import (
 	"test-tool/pkg/cmd/reel"
 )
 func NewCmdRoot(p *props.Props) *setup.Command {
-	rootCmd := gtbRoot.NewCmdRoot(p, reel.NewCmdReel(p))
+` + binding + `
 	return rootCmd
 }`
 
-	// parent wires its child via the setup.Command wrapper's Register — the
-	// pattern the scanner regressed on.
-	reelCode := `package reel
+			// parent wires its child via the setup.Command wrapper's Register — the
+			// pattern the scanner regressed on.
+			reelCode := `package reel
 import (
 	"github.com/spf13/cobra"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -312,7 +321,7 @@ func NewCmdReel(props *props.Props) *setup.Command {
 	return cmd
 }`
 
-	buildCode := `package build
+			buildCode := `package build
 import (
 	"github.com/spf13/cobra"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -322,39 +331,41 @@ func NewCmdBuild(props *props.Props) *setup.Command {
 	return setup.Wrap("build", &cobra.Command{Use: "build", Short: "build a reel"})
 }`
 
-	require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "pkg/cmd/root/cmd.go"), []byte(rootCode), 0644))
-	require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "pkg/cmd/reel/cmd.go"), []byte(reelCode), 0644))
-	require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "pkg/cmd/reel/build/cmd.go"), []byte(buildCode), 0644))
+			require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "pkg/cmd/root/cmd.go"), []byte(rootCode), 0644))
+			require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "pkg/cmd/reel/cmd.go"), []byte(reelCode), 0644))
+			require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, "pkg/cmd/reel/build/cmd.go"), []byte(buildCode), 0644))
 
-	require.NoError(t, fs.MkdirAll(filepath.Join(workDir, ".gtb"), 0755))
-	require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, ".gtb/manifest.yaml"), []byte("properties:\n  name: test-tool\n"), 0644))
+			require.NoError(t, fs.MkdirAll(filepath.Join(workDir, ".gtb"), 0755))
+			require.NoError(t, afero.WriteFile(fs, filepath.Join(workDir, ".gtb/manifest.yaml"), []byte("properties:\n  name: test-tool\n"), 0644))
 
-	p := &props.Props{
-		FS:     fs,
-		Logger: l,
-		Config: emptyTestStore(t),
-		Tool:   props.Tool{Name: "test-tool"},
+			p := &props.Props{
+				FS:     fs,
+				Logger: l,
+				Config: emptyTestStore(t),
+				Tool:   props.Tool{Name: "test-tool"},
+			}
+
+			g := New(p, &Config{Path: workDir})
+
+			require.NoError(t, g.RegenerateManifest(context.Background()))
+
+			data, err := afero.ReadFile(fs, filepath.Join(workDir, ".gtb/manifest.yaml"))
+			require.NoError(t, err)
+
+			var m Manifest
+			require.NoError(t, yaml.Unmarshal(data, &m))
+
+			require.Len(t, m.Commands, 1, "reel must be recorded as a top-level command")
+			assert.Equal(t, "reel", m.Commands[0].Name)
+
+			require.Len(t, m.Commands[0].Commands, 1,
+				"the Register-wired child must survive regenerate manifest (not be dropped as orphaned)")
+			assert.Equal(t, "build", m.Commands[0].Commands[0].Name)
+
+			assert.NotContains(t, logBuf.String(), "orphaned command build",
+				"the child must be linked to its parent, not skipped as orphaned")
+		})
 	}
-
-	g := New(p, &Config{Path: workDir})
-
-	require.NoError(t, g.RegenerateManifest(context.Background()))
-
-	data, err := afero.ReadFile(fs, filepath.Join(workDir, ".gtb/manifest.yaml"))
-	require.NoError(t, err)
-
-	var m Manifest
-	require.NoError(t, yaml.Unmarshal(data, &m))
-
-	require.Len(t, m.Commands, 1, "reel must be recorded as a top-level command")
-	assert.Equal(t, "reel", m.Commands[0].Name)
-
-	require.Len(t, m.Commands[0].Commands, 1,
-		"the Register-wired child must survive regenerate manifest (not be dropped as orphaned)")
-	assert.Equal(t, "build", m.Commands[0].Commands[0].Name)
-
-	assert.NotContains(t, logBuf.String(), "orphaned command build",
-		"the child must be linked to its parent, not skipped as orphaned")
 }
 
 // TestRegenerateManifest_PreservesFeatures is the regression guard for keryx

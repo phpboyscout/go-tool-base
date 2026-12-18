@@ -306,7 +306,7 @@ func TestRegenerateConflicts_KeptParentIsRepairedByChildRegistration(t *testing.
 
 	require.NoError(t, fs.MkdirAll("/work/pkg/cmd/alpha", 0o755))
 	require.NoError(t, afero.WriteFile(fs, "/work/pkg/cmd/alpha/cmd.go",
-		[]byte("package alpha\n\nfunc NewCmdAlpha() {}\n"), 0o644))
+		[]byte("package alpha\n\nfunc NewCmdAlpha(p *props.Props) *setup.Command {\n\tcmd := setup.Wrap(\"alpha\", nil)\n\n\treturn cmd\n}\n"), 0o644))
 
 	require.NoError(t, g.RegenerateProject(context.Background()))
 

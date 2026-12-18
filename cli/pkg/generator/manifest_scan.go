@@ -3,6 +3,8 @@ package generator
 import (
 	"context"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"slices"
@@ -43,6 +45,15 @@ var ErrCommandMisplaced = errors.NewSentinel("gtb.generator.command_misplaced", 
 // manifest would drop the command and everything beneath it, so nothing is
 // written.
 var ErrCommandNotFound = errors.NewSentinel("gtb.generator.command_not_found", "registered command not found")
+
+// ErrCommandUnfollowed is a manifest rebuild that met a command whose package
+// another file imports, but whose registration the scan cannot follow. The
+// manifest would drop the command, so nothing is written.
+var ErrCommandUnfollowed = errors.NewSentinel("gtb.generator.command_unfollowed", "command registration cannot be followed")
+
+// ErrRegistrationNotRemovable is a removal whose parent registers the command
+// in a form gtb cannot take out. Nothing is changed.
+var ErrRegistrationNotRemovable = errors.NewSentinel("gtb.generator.registration_not_removable", "command registration cannot be removed")
 
 func (g *Generator) RegenerateManifest(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
@@ -222,6 +233,10 @@ func (g *Generator) scanCommands(dir string) ([]ManifestCommand, error) {
 	}
 
 	if err := checkPlacement(roots); err != nil {
+		return nil, err
+	}
+
+	if err := g.checkUnfollowedRegistrations(roots); err != nil {
 		return nil, err
 	}
 
@@ -723,6 +738,14 @@ func notScanned(name string) bool {
 	return name == "assets" || name == "internal" || name == "external"
 }
 
+// unimportable reports whether no package in the module is imported from the
+// directory: vendor holds other modules, and an import path may not have an
+// element starting with a dot. testdata and _ directories are left out of
+// patterns, but a build still takes a package there that another imports.
+func unimportable(name string) bool {
+	return name == "vendor" || strings.HasPrefix(name, ".")
+}
+
 // outsidePatterns reports whether the go command leaves the directory out of
 // patterns. A build still takes a package there that another imports.
 func outsidePatterns(name string) bool {
@@ -834,4 +857,122 @@ func (g *Generator) buildCmdTree(entry *commandEntry) ManifestCommand {
 	}
 
 	return cmd
+}
+
+// checkUnfollowedRegistrations refuses a command the scan left out of the tree
+// while a file anywhere in the module, outside the left-out commands' own
+// packages, still imports its package. Such a
+// command is almost always registered in a form the scan does not follow, and
+// the manifest, and then regenerate project, would drop it in silence (#264).
+func (g *Generator) checkUnfollowedRegistrations(roots []*commandEntry) error {
+	orphans, orphanDirs := leftOut(roots)
+	if len(orphans) == 0 {
+		return nil
+	}
+
+	sources, err := g.goSources(g.config.Path)
+	if err != nil {
+		return unreadableSource(g.config.Path, err)
+	}
+
+	for _, path := range sources {
+		// Only a left-out command's own package; a directory below it is
+		// another package, which a live command may import.
+		if slices.Contains(orphanDirs, filepath.Dir(path)) {
+			continue
+		}
+
+		if err := g.importedOrphan(path, orphans); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// goSources are the non-test Go files beneath dir that a build can take.
+func (g *Generator) goSources(dir string) ([]string, error) {
+	var sources []string
+
+	err := afero.Walk(g.props.FS, dir, func(path string, info os.FileInfo, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case info.IsDir() && path != dir && unimportable(info.Name()):
+			return filepath.SkipDir
+		case !info.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go"):
+			sources = append(sources, path)
+		}
+
+		return nil
+	})
+
+	return sources, err
+}
+
+// leftOut is every command the scan left out of the tree, by package path, and
+// the directories holding them.
+func leftOut(roots []*commandEntry) (map[string]*commandEntry, []string) {
+	orphans := map[string]*commandEntry{}
+
+	var dirs []string
+
+	var collect func(entries []*commandEntry)
+
+	collect = func(entries []*commandEntry) {
+		for _, entry := range entries {
+			pkgPath, _ := splitConstructor(entry.constructorName)
+			orphans[pkgPath] = entry
+			dirs = append(dirs, entry.dir)
+			collect(entry.children)
+		}
+	}
+
+	for _, root := range roots {
+		if root.cmd.Name != "root" {
+			collect([]*commandEntry{root})
+		}
+	}
+
+	return orphans, dirs
+}
+
+// importedOrphan is the refusal for the first left-out command the file at
+// path imports, or nil.
+func (g *Generator) importedOrphan(path string, orphans map[string]*commandEntry) error {
+	src, err := afero.ReadFile(g.props.FS, path)
+	if err != nil {
+		return unreadableSource(path, err)
+	}
+
+	// A file that does not parse is another check's to report; it names no import.
+	f, _ := parser.ParseFile(token.NewFileSet(), path, src, parser.ImportsOnly)
+	if f == nil {
+		return nil
+	}
+
+	for _, imp := range f.Imports {
+		orphan, ok := orphans[strings.Trim(imp.Path.Value, `"`)]
+		if !ok {
+			continue
+		}
+
+		importer, _ := filepath.Rel(g.config.Path, path)
+		command, _ := filepath.Rel(g.config.Path, orphan.dir)
+
+		return errors.WithHintf(
+			errors.Newf("%w: %s imports %s, but the scan follows no registration of it", ErrCommandUnfollowed, importer, command),
+			"regenerate manifest follows cmd.Register(pkg.NewCmdX(props)) or cmd.AddCommand(...) on the command itself, "+
+				"anywhere in its constructor, when the constructor returns that command as a variable (return cmd, "+
+				"or return setup.ExcludeFromMCP(cmd)), "+
+				"with the child's constructor called in the registration or assigned once to a variable. "+
+				"It does not follow a registration in a function literal, a helper function, a go or defer statement, a loop over "+
+				"commands, on another command, or through a variable assigned more than once (cmd = setup.ExcludeFromMCP(cmd) "+
+				"included) or through a pointer, "+
+				"and the manifest would drop %s. "+
+				"Register it in one of the forms it follows, or stop importing it. The manifest has not been changed.",
+			command)
+	}
+
+	return nil
 }

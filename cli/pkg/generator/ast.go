@@ -2,9 +2,11 @@ package generator
 
 import (
 	"fmt"
+	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,9 +33,10 @@ type subcommandContext struct {
 	allAssetsInitialized bool
 	stmtIdxToRemove      []int
 	firstAllAssetsIdx    int
-	subCmdVar            string
 	funcNameToBeCalled   string
 	registered           bool
+	// initVars are the variables the parent binds to the subcommand's constructor.
+	initVars []string
 }
 
 // parentRegistration is what registering or deregistering a command did to its
@@ -81,6 +84,15 @@ func (g *Generator) registerSubcommand() (parentRegistration, error) {
 	f, err := decorator.Parse(fsrc)
 	if err != nil {
 		return parentUntouched, errors.Wrap(err, "failed to parse parent command file")
+	}
+
+	if slices.Contains(g.commandRegistrations(f, ctx.parentFile), ctx.constructor(g.config.Name)) {
+		// The scan follows registrations this writer cannot see, such as one
+		// inside an if or through a dot import. Writing another would register
+		// the command twice, or unconditionally.
+		g.props.Logger.Debug("parent already registers the subcommand, leaving the file alone", "command", g.config.Name)
+
+		return parentUntouched, nil
 	}
 
 	g.resolveImportAlias(f, ctx)
@@ -143,6 +155,12 @@ func (g *Generator) registrationOver(content []byte) parentRegistration {
 	}
 }
 
+// constructor is the child's constructor as the scan names it, by import
+// path, so a parent's own function of the same name is not mistaken for it.
+func (ctx *subcommandContext) constructor(name string) string {
+	return ctx.importPath + ".NewCmd" + PascalCase(name)
+}
+
 // parentImportAlias is the alias the parent file imports the command under. A
 // parent that already imports it keeps its alias, or the package name when it
 // has none (generators before cli/v0.41.0 wrote no alias), so its registration
@@ -197,7 +215,6 @@ func (g *Generator) resolveImportAlias(f *dst.File, ctx *subcommandContext) {
 
 func (ctx *subcommandContext) setImportAlias(alias string) {
 	ctx.pkgName = alias
-	ctx.subCmdVar = alias + "Cmd"
 }
 
 func (g *Generator) prepareSubcommandContext() (*subcommandContext, error) {
@@ -361,6 +378,7 @@ func (g *Generator) analyzeTargetFunction(f *dst.File, fn *dst.FuncDecl, ctx *su
 	g.findAssetsVariableName(f, ctx)
 
 	g.findPropsFromParams(fn, ctx)
+	g.collectInitVars(fn, ctx)
 
 	for i, stmt := range fn.Body.List {
 		if as, ok := stmt.(*dst.AssignStmt); ok {
@@ -508,12 +526,10 @@ func (g *Generator) isRegistrationArg(arg dst.Expr, ctx *subcommandContext) bool
 		}
 	}
 
-	// Variable form: cmd.Register(subCmd) / cmd.AddCommand(subCmd).
-	if id, ok := arg.(*dst.Ident); ok && id.Name == ctx.subCmdVar {
-		return true
-	}
+	// Variable form: cmd.Register(k), with k bound to the constructor.
+	id, ok := arg.(*dst.Ident)
 
-	return false
+	return ok && slices.Contains(ctx.initVars, id.Name)
 }
 
 func (g *Generator) checkRegistrationAndRootInit(as *dst.AssignStmt, expr dst.Expr, idx, i int, ctx *subcommandContext) {
@@ -905,6 +921,10 @@ func (g *Generator) deregisterSubcommand() (parentRegistration, error) {
 		return parentUntouched, err
 	}
 
+	if err := g.refuseOtherImporters(ctx); err != nil {
+		return parentUntouched, err
+	}
+
 	if g.wiringSealed(ctx.parentFile, "deregistering subcommand "+g.config.Name) {
 		return parentUntouched, nil
 	}
@@ -925,9 +945,6 @@ func (g *Generator) deregisterSubcommand() (parentRegistration, error) {
 
 	g.resolveImportAlias(f, ctx)
 
-	g.props.Logger.Debug("removing import", "import", ctx.importPath)
-	g.removeSubcommandImport(f, ctx.importPath)
-
 	targetFunc, err := g.findSubcommandTargetFunction(f, ctx.parentName, ctx.parentFile)
 	if err != nil {
 		return parentUntouched, err
@@ -936,11 +953,153 @@ func (g *Generator) deregisterSubcommand() (parentRegistration, error) {
 	g.props.Logger.Debug("Removing subcommand registration statements")
 	g.removeSubcommandRegistration(targetFunc, ctx)
 
+	// Any registration left, followed or not, names the import or a variable.
+	if namesAny(targetFunc.Body, ctx.initVars) || namesImport(f, ctx) {
+		return parentUntouched, notRemovable(ctx.parentFile+" registers "+g.config.Name, g.config.Name)
+	}
+
+	// After the check, which resolves what is left through this import.
+	g.props.Logger.Debug("removing import", "import", ctx.importPath)
+	g.removeSubcommandImport(f, ctx.importPath)
+
 	if err := g.saveAstFile(f, ctx.parentFile); err != nil {
 		return parentUntouched, err
 	}
 
 	return written, nil
+}
+
+func notRemovable(why, command string) error {
+	return errors.WithHintf(errors.Newf("%w: %s", ErrRegistrationNotRemovable, why),
+		"gtb removes a registration written as its own statement in the parent's cmd.go, cmd.Register(pkg.NewCmdX(props)), "+
+			"or through a variable, with %s imported once and nowhere else. "+
+			"Remove the rest by hand and run remove again. Nothing has been changed.", command)
+}
+
+// refuseOtherImporters refuses while a non-test file outside the command's own
+// directory imports its package or one below it, apart from the one import of
+// the command in the parent that remove takes out: deleting the directory
+// would leave the rest naming a package that is gone. It refuses too when it
+// cannot look.
+func (g *Generator) refuseOtherImporters(ctx *subcommandContext) error {
+	cmdDir, err := g.getCommandPath()
+	if err != nil {
+		return notRemovable("cannot find "+g.config.Name+"'s directory: "+err.Error(), g.config.Name)
+	}
+
+	sources, err := g.goSources(g.config.Path)
+	if err != nil {
+		return notRemovable(unreadableSource(g.config.Path, err).Error(), g.config.Name)
+	}
+
+	for _, path := range sources {
+		if strings.HasPrefix(path, cmdDir+string(filepath.Separator)) {
+			continue
+		}
+
+		imports, err := g.commandImports(path, ctx.importPath)
+		if err != nil {
+			return notRemovable(err.Error(), g.config.Name)
+		}
+
+		if path == ctx.parentFile {
+			if taken := slices.Index(imports, ctx.importPath); taken >= 0 {
+				imports = slices.Delete(imports, taken, taken+1)
+			}
+		}
+
+		if len(imports) > 0 {
+			importer, _ := filepath.Rel(g.config.Path, path)
+
+			return notRemovable(importer+" imports "+imports[0], g.config.Name)
+		}
+	}
+
+	return nil
+}
+
+// commandImports are the file's imports of importPath or a package below it.
+func (g *Generator) commandImports(path, importPath string) ([]string, error) {
+	src, err := afero.ReadFile(g.props.FS, path)
+	if err != nil {
+		return nil, unreadableSource(path, err)
+	}
+
+	// A file that does not parse is the build's to report; it names no import.
+	f, _ := parser.ParseFile(token.NewFileSet(), path, src, parser.ImportsOnly)
+	if f == nil {
+		return nil, nil
+	}
+
+	var found []string
+
+	for _, imp := range f.Imports {
+		if imported := strings.Trim(imp.Path.Value, `"`); imported == importPath || strings.HasPrefix(imported, importPath+"/") {
+			found = append(found, imported)
+		}
+	}
+
+	return found, nil
+}
+
+// namesAny reports whether the body still names any of the variables, as a
+// registration in a block or a reassignment the remover left behind would.
+func namesAny(body *dst.BlockStmt, names []string) bool {
+	return refersTo(body, func(id *dst.Ident) bool { return slices.Contains(names, id.Name) })
+}
+
+// namesImport reports whether the file still uses the subcommand's import,
+// which the remover is about to delete: through its alias, or for a dot
+// import through the constructor.
+func namesImport(f *dst.File, ctx *subcommandContext) bool {
+	found := false
+
+	for _, decl := range f.Decls {
+		if gd, ok := decl.(*dst.GenDecl); ok && gd.Tok == token.IMPORT {
+			continue
+		}
+
+		dst.Inspect(decl, func(n dst.Node) bool {
+			switch n := n.(type) {
+			case *dst.SelectorExpr:
+				x, ok := n.X.(*dst.Ident)
+				found = found || ok && x.Name == ctx.pkgName
+			case *dst.Ident:
+				found = found || ctx.pkgName == "." && n.Name == ctx.funcNameToBeCalled
+			}
+
+			return !found
+		})
+	}
+
+	return found
+}
+
+// refersTo reports whether node refers to a name match accepts. A selector's
+// field and a struct field's name are not references.
+func refersTo(node dst.Node, match func(*dst.Ident) bool) bool {
+	found := false
+
+	dst.Inspect(node, func(n dst.Node) bool {
+		switch n := n.(type) {
+		case *dst.SelectorExpr:
+			found = found || refersTo(n.X, match)
+
+			return false
+		case *dst.Field:
+			if n.Type != nil {
+				found = found || refersTo(n.Type, match)
+			}
+
+			return false
+		case *dst.Ident:
+			found = found || match(n)
+		}
+
+		return !found
+	})
+
+	return found
 }
 
 func (g *Generator) removeSubcommandImport(f *dst.File, path string) {
@@ -979,6 +1138,8 @@ func (g *Generator) removeSpecFromGenDecl(f *dst.File, importPath string) {
 
 func (g *Generator) removeSubcommandRegistration(fn *dst.FuncDecl, ctx *subcommandContext) {
 	var newList []dst.Stmt
+
+	g.collectInitVars(fn, ctx)
 
 	for _, stmt := range fn.Body.List {
 		if g.isSubcommandInit(stmt, ctx) || g.isSubcommandRegistration(stmt, ctx) || g.isSubcommandAssetAppend(stmt, ctx) {
@@ -1046,23 +1207,53 @@ func (g *Generator) isSubcommandConstructorCall(expr dst.Expr, ctx *subcommandCo
 	return ok && xid.Name == ctx.pkgName && sel.Sel.Name == ctx.funcNameToBeCalled
 }
 
-func (g *Generator) isSubcommandInit(stmt dst.Stmt, ctx *subcommandContext) bool {
-	as, ok := stmt.(*dst.AssignStmt)
-	if !ok || as.Tok != token.DEFINE {
-		return false
-	}
+// collectInitVars records the variables fn binds to the subcommand's
+// constructor, which are the only names that stand for the subcommand.
+func (g *Generator) collectInitVars(fn *dst.FuncDecl, ctx *subcommandContext) {
+	ctx.initVars = nil
 
-	for _, expr := range as.Rhs {
-		if call, ok := expr.(*dst.CallExpr); ok {
-			if sel, ok := call.Fun.(*dst.SelectorExpr); ok {
-				if xid, ok := sel.X.(*dst.Ident); ok && xid.Name == ctx.pkgName && sel.Sel.Name == ctx.funcNameToBeCalled {
-					return true
-				}
-			}
+	for _, stmt := range fn.Body.List {
+		ctx.initVars = append(ctx.initVars, g.subcommandInitNames(stmt, ctx)...)
+	}
+}
+
+func (g *Generator) isSubcommandInit(stmt dst.Stmt, ctx *subcommandContext) bool {
+	return len(g.subcommandInitNames(stmt, ctx)) > 0
+}
+
+// subcommandInitNames are the variables stmt binds to the subcommand's
+// constructor, as k := pkg.NewCmdX(props) or var k = pkg.NewCmdX(props). A
+// statement or var group binding other names too is left whole, so removing it cannot take
+// another command with it; the import check then refuses it.
+func (g *Generator) subcommandInitNames(stmt dst.Stmt, ctx *subcommandContext) []string {
+	var names []string
+
+	bind := func(lhs []*dst.Ident, values []dst.Expr) {
+		if len(lhs) == 1 && len(values) == 1 && g.isSubcommandConstructorCall(values[0], ctx) {
+			names = append(names, lhs[0].Name)
 		}
 	}
 
-	return false
+	switch s := stmt.(type) {
+	case *dst.AssignStmt:
+		if s.Tok == token.DEFINE {
+			var lhs []*dst.Ident
+
+			for _, expr := range s.Lhs {
+				if id, ok := expr.(*dst.Ident); ok {
+					lhs = append(lhs, id)
+				}
+			}
+
+			bind(lhs, s.Rhs)
+		}
+	case *dst.DeclStmt:
+		if specs := varSpecs(s); len(specs) == 1 {
+			bind(specs[0].Names, specs[0].Values)
+		}
+	}
+
+	return names
 }
 
 func (g *Generator) isSubcommandRegistration(stmt dst.Stmt, ctx *subcommandContext) bool {
@@ -1084,20 +1275,16 @@ func (g *Generator) isSubcommandRegistration(stmt dst.Stmt, ctx *subcommandConte
 		return false
 	}
 
-	for _, arg := range call.Args {
-		if g.argRegistersSubcommand(arg, ctx) {
-			return true
-		}
-	}
-
-	return false
+	// A call registering others too is left whole, so removing it cannot take
+	// them with it; the remover's checks then refuse it.
+	return len(call.Args) == 1 && g.argRegistersSubcommand(call.Args[0], ctx)
 }
 
 // argRegistersSubcommand reports whether a registration-call argument refers to
 // the subcommand in ctx — either the `<pkg>Cmd` variable (the AddCommand(var)
 // form) or the `<pkg>.NewCmd<Name>(props)` constructor call (the Register form).
 func (g *Generator) argRegistersSubcommand(arg dst.Expr, ctx *subcommandContext) bool {
-	if id, ok := arg.(*dst.Ident); ok && (id.Name == ctx.subCmdVar || id.Name == ctx.pkgName+"Cmd") {
+	if id, ok := arg.(*dst.Ident); ok && slices.Contains(ctx.initVars, id.Name) {
 		return true
 	}
 

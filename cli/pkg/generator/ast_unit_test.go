@@ -146,7 +146,7 @@ func TestIsRegistrationArg(t *testing.T) {
 	ctx := &subcommandContext{
 		pkgName:            "child",
 		funcNameToBeCalled: "NewCmdChild",
-		subCmdVar:          "childCmd",
+		initVars:           []string{"childCmd"},
 	}
 
 	tests := []struct {

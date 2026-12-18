@@ -139,6 +139,24 @@ func TestRemoveCommandRecursive(t *testing.T) {
 	l := logger.NewNoop()
 	p := &props.Props{FS: fs, Logger: l}
 	require.NoError(t, fs.MkdirAll(".gtb", 0755))
+	require.NoError(t, afero.WriteFile(fs, "go.mod", []byte("module github.com/acme/demo\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, "pkg/cmd/p/cmd.go", []byte(`package p
+
+import (
+	"github.com/acme/demo/pkg/cmd/p/c"
+	"github.com/acme/demo/pkg/cmd/p/d"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
+)
+
+func NewCmdP(props *props.Props) *setup.Command {
+	cmd := setup.Wrap("p", nil)
+	cmd.Register(c.NewCmdC(props))
+	cmd.Register(d.NewCmdD(props))
+
+	return cmd
+}
+`), 0o644))
 
 	m := Manifest{
 		Commands: []ManifestCommand{

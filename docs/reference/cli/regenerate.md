@@ -219,6 +219,8 @@ before the manifest is written, and the error names the directories involved:
   another command out of place, it says which to move first, or to swap the
   two. When two commands beneath one parent share a name, and so want the same
   directory, it asks for one to be renamed instead.
+- a command package under `pkg/cmd` that another file in the module imports but whose
+  registration the scan does not follow. The manifest would drop the command.
 - a registration of a `NewCmd…` constructor from another package under
   `pkg/cmd` that the scan did not read as a command. That covers a package
   moved without renaming its constructor, a second constructor in a package
@@ -236,18 +238,49 @@ command whose `Use` names it apart from its directory can instead have its
 `Use` set back to the directory's name. A constructor one command registers
 twice is recorded once.
 
-The scan follows a registration written as `cmd.AddCommand(pkg.NewCmdX(props))`,
-or through a short variable (`k := pkg.NewCmdX(props)`), at the top level of the
-constructor. It does not yet follow one made through a `var` declaration,
-inside an `if` block, or through a dot import, and such a command is left out
-of the manifest without a warning
-([#264](https://gitlab.com/phpboyscout/go-tool-base/-/work_items/264)).
+The scan follows a registration written as `cmd.AddCommand(pkg.NewCmdX(props))`
+or `cmd.Register(...)` on the command the constructor returns, anywhere in the
+constructor, including inside an `if`, a loop, a `switch` or a `select`. The
+constructor has to return that command as a variable, as `return cmd`, a
+generated root's `return rootCmd, p, nil`, or through a helper handed that one
+variable, as `return setup.ExcludeFromMCP(cmd)`. The registration's receiver
+has to be that variable or the cobra command it embeds (`cmd.Command`), never a
+field such as `s.kid`. A constructor whose return names no variable, or
+several, has none of its registrations followed. A parameter counts as one
+binding of its name, so a constructor may return the command it is handed, but
+not one it shadows in a block. Children passed
+as arguments, as in the generated root's `gtbRoot.NewCmdRoot(p, children...)`,
+are recorded only when that call builds the command the constructor returns.
+The
+constructor may be called in the registration, through a dot import of its
+package, or assigned to a variable (`k := pkg.NewCmdX(props)` or
+`var k = pkg.NewCmdX(props)`) that the constructor assigns nowhere else. Inside a
+block it reads only registrations, so a flag or a `return` in a branch is not
+recorded as part of the command. A registration inside a branch is recorded
+like any other, because the manifest has no way to say a command is registered
+only sometimes.
+
+It does not follow a registration in a function literal, a helper function, a
+`go` or `defer` statement, a loop over a list of commands, on another command,
+or through a variable assigned more than once or through a pointer. When a
+command left out of the tree that way is still imported by a non-test file
+anywhere in the module (outside `vendor` and directories starting with a dot),
+the scan stops rather than drop it, and names the file and the command. A
+command nothing imports, or only tests or other left-out commands import, is
+dead code and is left out with an orphan warning.
+
+`regenerate project` and `remove` act only on registrations the scan reads the
+same way, so a registration the scan follows is never written twice. `remove`
+takes out a registration written as its own statement, directly or through a
+variable, and stops without changing anything when the parent registers the
+command in another form, such as inside an `if`.
 
 The scan reads one command from each file. The manifest records only
 commands with a package of their own. A command built in its parent's own
 package, such as `cmd.AddCommand(newExtraCmd())` in `pkg/cmd/hook/cmd.go`, or
 by a call wrapped around a constructor, such as `shared.Hidden(...)`, is left
-out of the manifest without stopping the run, as it always has been. To have
+out of the manifest without stopping the run, unless the wrapped command has a
+package nothing else registers. To have
 it recorded, give it its own package at the directory its name gives, with a
 `NewCmd<Directory>` constructor.
 

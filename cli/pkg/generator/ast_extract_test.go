@@ -433,7 +433,9 @@ func TestProcessDeclStmt(t *testing.T) {
 
 		declStmt := fn.Body.List[0].(*dst.DeclStmt)
 		cmd := &ManifestCommand{}
-		exprs := g.processDeclStmt(declStmt, "NewCmdSetup", cmd)
+		specs := varSpecs(declStmt)
+		require.Len(t, specs, 1)
+		exprs := g.readValues(specs[0].Values, "NewCmdSetup", cmd)
 
 		assert.Equal(t, "foo", cmd.Name)
 		assert.Len(t, exprs, 1)
@@ -444,8 +446,7 @@ func TestProcessDeclStmt(t *testing.T) {
 
 		fn := parseFunc(t, "package p\nfunc f() {\n\tconst x = 1\n\t_ = x\n}\n", "f")
 		declStmt := fn.Body.List[0].(*dst.DeclStmt)
-		cmd := &ManifestCommand{}
-		assert.Empty(t, g.processDeclStmt(declStmt, "NewCmdSetup", cmd))
+		assert.Empty(t, varSpecs(declStmt))
 	})
 }
 
@@ -688,13 +689,16 @@ func TestApplyFeatureMutation(t *testing.T) {
 	})
 }
 
-// --- getFullyQualifiedName ---------------------------------------------------
+// --- callScope.qualify --------------------------------------------------------
 
-func TestGetFullyQualifiedName(t *testing.T) {
+func TestCallScopeQualify(t *testing.T) {
 	t.Parallel()
 
-	g := &Generator{}
-	imports := map[string]string{"child": "example.com/tool/pkg/cmd/child"}
+	scope := &callScope{
+		byAlias:  map[string]string{"child": "example.com/tool/pkg/cmd/child"},
+		dotFuncs: map[string]string{"NewCmdDotted": "example.com/tool/pkg/cmd/dotted"},
+		pkgPath:  "example.com/tool/pkg/cmd/root",
+	}
 
 	tests := []struct {
 		name     string
@@ -715,6 +719,11 @@ func TestGetFullyQualifiedName(t *testing.T) {
 			want:     "mystery.NewCmdX",
 		},
 		{
+			name:     "no alias, from a dot import",
+			funcName: "NewCmdDotted",
+			want:     "example.com/tool/pkg/cmd/dotted.NewCmdDotted",
+		},
+		{
 			name:     "no alias uses current package path",
 			funcName: "NewCmdLocal",
 			pkgAlias: "",
@@ -726,7 +735,7 @@ func TestGetFullyQualifiedName(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := g.getFullyQualifiedName(tt.funcName, tt.pkgAlias, imports, "example.com/tool/pkg/cmd/root")
+			got := scope.qualify(tt.funcName, tt.pkgAlias)
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -1312,14 +1321,13 @@ func TestExtractAddCommand_VariableArg(t *testing.T) {
 	t.Parallel()
 
 	g, _ := newCoverageGenerator(t)
-	imports := map[string]string{}
-	varToConstructor := map[string]string{"childCmd": "example.com/tool/pkg/cmd/child.NewCmdChild"}
+	varToConstructor := commandVars{held: map[string]string{"childCmd": "example.com/tool/pkg/cmd/child.NewCmdChild"}, own: "cmd"}
 
 	var subFuncs []string
 
 	// parent.AddCommand(childCmd) where childCmd is a previously-defined var.
 	call := parseExpr(t, "cmd.AddCommand(childCmd)").(*dst.CallExpr)
-	g.extractAddCommand(call, imports, "example.com/tool/pkg/cmd/parent", varToConstructor, &subFuncs)
+	g.extractAddCommand(call, &callScope{pkgPath: "example.com/tool/pkg/cmd/parent"}, varToConstructor, &subFuncs)
 
 	require.Len(t, subFuncs, 1)
 	assert.Equal(t, "example.com/tool/pkg/cmd/child.NewCmdChild", subFuncs[0])
@@ -1333,7 +1341,7 @@ func TestExtractAddCommand_UnknownVariableIgnored(t *testing.T) {
 	var subFuncs []string
 
 	call := parseExpr(t, "cmd.AddCommand(unknownVar)").(*dst.CallExpr)
-	g.extractAddCommand(call, map[string]string{}, "pkg", map[string]string{}, &subFuncs)
+	g.extractAddCommand(call, &callScope{pkgPath: "pkg"}, commandVars{}, &subFuncs)
 	assert.Empty(t, subFuncs)
 }
 
@@ -1343,14 +1351,14 @@ func TestExtractSubcommandOrMeta_VariadicNewCmdRoot(t *testing.T) {
 	t.Parallel()
 
 	g, _ := newCoverageGenerator(t)
-	imports := map[string]string{"child": "example.com/tool/pkg/cmd/child"}
+	scope := &callScope{byAlias: map[string]string{"child": "example.com/tool/pkg/cmd/child"}, pkgPath: "example.com/tool/pkg/cmd/root"}
 
 	var subFuncs []string
 
 	cmd := &ManifestCommand{}
 	// gtbRoot.NewCmdRoot(p, child.NewCmdChild(p), notACmd, plainArg())
 	call := parseExpr(t, "gtbRoot.NewCmdRoot(p, child.NewCmdChild(x), other.Thing(x))").(*dst.CallExpr)
-	g.extractSubcommandOrMeta(call, cmd, imports, "example.com/tool/pkg/cmd/root", map[string]string{}, &subFuncs)
+	g.extractSubcommandOrMeta(call, cmd, scope, commandVars{builds: map[*dst.CallExpr]bool{call: true}}, &subFuncs)
 
 	require.Len(t, subFuncs, 1)
 	assert.Equal(t, "example.com/tool/pkg/cmd/child.NewCmdChild", subFuncs[0])
@@ -1365,7 +1373,7 @@ func TestExtractSubcommandOrMeta_NonSelectorFun(t *testing.T) {
 
 	cmd := &ManifestCommand{}
 	call := parseExpr(t, "plainFunc()").(*dst.CallExpr)
-	g.extractSubcommandOrMeta(call, cmd, map[string]string{}, "pkg", map[string]string{}, &subFuncs)
+	g.extractSubcommandOrMeta(call, cmd, &callScope{pkgPath: "pkg"}, commandVars{}, &subFuncs)
 	assert.Empty(t, subFuncs)
 }
 
