@@ -186,7 +186,7 @@ func (h *Host) readTrustFile(scope Scope) (TrustFile, error) {
 		return TrustFile{}, nil
 	}
 
-	if err := checkOwnership(path, os.Getuid()); err != nil {
+	if err := checkOwnership(path, os.Geteuid()); err != nil {
 		return TrustFile{}, errors.WithHint(errors.Wrapf(ErrTrustFileInvalid, "%v", err),
 			"A trust file, and every directory above it, must be owned by you or root and writable by nobody else.")
 	}
