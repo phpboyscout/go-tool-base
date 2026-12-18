@@ -1,6 +1,8 @@
 package pluginhost
 
 import (
+	"time"
+
 	"context"
 
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
@@ -24,4 +26,10 @@ func PutRecord(h *Host, scope Scope, name string, record Record) error {
 
 		return true
 	})
+}
+
+// RevokeSince revokes fingerprints with their revoke dates, as an applied
+// revocation list does.
+func RevokeSince(k *Keys, fingerprints []string, since map[string]time.Time) (*Keys, error) {
+	return k.revoke(fingerprints, since)
 }

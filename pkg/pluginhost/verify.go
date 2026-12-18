@@ -109,7 +109,18 @@ func (k *Keys) revoke(fingerprints []string, since map[string]time.Time) (*Keys,
 		revoked[fingerprintKey(fp)] = true
 	}
 
-	return &Keys{set: k.set, partners: k.partners, refused: k.refused, revoked: revoked, revokedSince: since}, nil
+	dates := maps.Clone(k.revokedSince)
+	if dates == nil {
+		dates = map[string]time.Time{}
+	}
+
+	for fp, on := range since {
+		if held, ok := dates[fingerprintKey(fp)]; !ok || on.Before(held) {
+			dates[fingerprintKey(fp)] = on
+		}
+	}
+
+	return &Keys{set: k.set, partners: k.partners, refused: k.refused, revoked: revoked, revokedSince: dates}, nil
 }
 
 // fingerprintKey compares fingerprints however a list wrote them.
