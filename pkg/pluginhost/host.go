@@ -293,9 +293,13 @@ func (h *Host) read(name string) (Plugin, []byte, error) {
 	return plugin, binary, err
 }
 
+// maxPluginSize caps a plugin binary, which the host holds whole to run the
+// bytes it verified (spec 0223 D48).
+const maxPluginSize = 1 << 30
+
 // readChecked reads the file discovery checked, not the path it was named by.
 func readChecked(plugin Plugin) ([]byte, error) {
-	binary, err := os.ReadFile(plugin.checked)
+	binary, err := readBounded(plugin.checked, maxPluginSize)
 	if err != nil {
 		return nil, errors.Wrapf(ErrPluginRefused, "reading %s: %v", plugin.Target, err)
 	}
@@ -404,13 +408,17 @@ func readBounded(path string, limit int64) ([]byte, error) {
 	}
 	defer func() { _ = f.Close() }()
 
+	if info, err := f.Stat(); err == nil && info.Size() > limit {
+		return nil, errors.Newf("%s is %d bytes, larger than %d", path, info.Size(), limit)
+	}
+
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, err
 	}
 
 	if int64(len(data)) > limit {
-		return nil, errors.Newf("%s is larger than %d bytes", path, limit)
+		return nil, errors.Newf("%s gave more than %d bytes when read", path, limit)
 	}
 
 	return data, nil

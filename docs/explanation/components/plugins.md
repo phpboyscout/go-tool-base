@@ -189,7 +189,8 @@ verified, so a file swapped after the check is never run: a sealed memory file
 on Linux, and a file in a directory only the host's user can open elsewhere
 (D48). On Windows the host gives that directory an access list naming the user
 alone, because a file mode does nothing there (D24), and holds the copy open
-so nothing can change, rename or delete it while the plugin runs. The plugin
+so nothing can change, rename or delete it while the plugin runs. The host
+reads the whole binary to do this, so it refuses one larger than 1 GiB. The plugin
 gets an environment the host builds, never its own: `PATH`, `LANG`, `TZ`, and
 `HOME` and `TMPDIR` set to that private directory, so a cloud SDK in the plugin
 finds none of the user's ambient credentials (D64). On Windows it is `PATH`,
