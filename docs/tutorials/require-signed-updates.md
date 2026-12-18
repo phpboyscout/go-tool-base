@@ -28,9 +28,9 @@ last step, which explains why.
 - **`signing-key-v1.asc` and `rotation-authority.asc`** from
   [Publish your public key](publish-your-public-key.md), and the WKD tree
   served for your domain.
-- **gtb v0.50.4 or later.** Everything below is verified against **v0.50.0**,
-  except the separate `authority/` directory for the rotation authority, which
-  a generated tool gets from v0.50.4.
+- **gtb v0.50.4 or later**, which gives a generated tool the separate
+  `authority/` directory for the rotation authority. Everything below is
+  verified against **v0.58.0**.
 
 ## Turn on signing
 
@@ -42,25 +42,38 @@ gtb enable signing --email release@acme.dev
 ```
 
 ```text
+INFO  Regenerating root command...
+INFO  Running go mod tidy...
+INFO  Running golangci-lint run --fix...
+0 issues.
 INFO  Signing enabled.
 INFO  Drop your minted public key(s) into internal/trustkeys/keys/*.asc, then commit.
+INFO  A minisign key-rotation authority, when you have one, goes in internal/trustkeys/rotation/*.pub.
 INFO  require_signature stays off until a signed release has shipped — re-run with --require-signature to flip it.
 ```
 
-It changes only generated files:
+It changes only generated files, plus `go.mod`, where `go/errors` becomes a
+direct requirement:
 
 - **`internal/trustkeys/`**, a small package that embeds every `.asc` file in
-  its `keys/` directory and returns them from `trustkeys.Keys()`.
+  its `keys/` directory and returns them from `trustkeys.Keys()`. It also has
+  `authority/` and `rotation/` directories, which come up below, and a test
+  that checks the keys.
 - **`pkg/cmd/root/cmd.go`** gains a `Signing: props.SigningConfig{...}`
   block. It hands the keys to the self-updater with
-  `EmbeddedKeys: trustkeys.Keys()`, and carries the enforcement baseline,
-  generated from a new `signing` block in `.gtb/manifest.yaml`:
+  `EmbeddedKeys: trustkeys.Keys()`, beside the `authority/` and `rotation/`
+  keys, and carries the enforcement baseline, generated from a new `signing`
+  block under `properties:` in `.gtb/manifest.yaml`:
 
 ```yaml
-signing:
-  enabled: true
-  external_key_email: release@acme.dev
+properties:
+  signing:
+    enabled: true
+    external_key_email: release@acme.dev
 ```
+
+- **`pkg/cmd/root/provenance.go`** records the signing settings, so
+  `gtb regenerate manifest` can rebuild the manifest from the code.
 
 Change the posture by re-running `gtb enable signing` with different flags,
 never by editing the root. The next regeneration would overwrite it.
@@ -204,9 +217,10 @@ mistake the order exists to prevent.
 
 Signature checks sit on top of the checksum check, which is already on; they
 don't replace it. And a user genuinely stuck on an old release can still get
-out: setting `update.require_signature: false` in their config, or
-`MYTOOL_UPDATE_REQUIRE_SIGNATURE=false` with your tool's prefix, turns the
-requirement off for them. It's an escape hatch, not the front door, but it
+out: setting `update.require_signature: false` in their config turns the
+requirement off for them. `MYTOOL_UPDATE_REQUIRE_SIGNATURE=false`, with your
+tool's prefix, is meant to do the same, but on v0.58.0 it only takes effect
+when their config file already sets the key. It's an escape hatch, not the front door, but it
 means turning enforcement on can't strand anyone for good.
 
 ## Where this leaves you

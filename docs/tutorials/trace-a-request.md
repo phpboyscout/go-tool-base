@@ -23,7 +23,7 @@ Allow about thirty minutes.
 
 - **The gateway** from [Put a gateway in front of gRPC](put-a-gateway-in-front.md).
   [Serve live API docs](serve-api-docs.md) is optional here.
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 - **Docker,** to run Jaeger locally. Any OpenTelemetry collector that accepts
   OTLP over HTTP works instead.
 

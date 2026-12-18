@@ -17,8 +17,13 @@ first time; the scaffolding itself takes seconds.
 
 ## Before you start
 
-- **Go 1.26.5 or newer.** That is what `go.mod` requires; an older toolchain
-  will refuse to build.
+- **Go 1.27.4 or newer.** That is what the framework's `go.mod` requires; an
+  older toolchain will refuse to build. The generated project's `go.mod` names
+  the Go version your `gtb` was built with.
+- **[golangci-lint](https://golangci-lint.run/welcome/install/).** The generator
+  lints what it writes. Without it on your `$PATH`, `gtb generate project` still
+  writes every file, but reports the project as not verified and exits 3. Pass
+  `--no-verify` to skip that step on a machine that can't run it.
 - **A terminal you can install to.** The install script drops a binary in
   `~/.local/bin`.
 - Nothing else. You do not need a GitHub or GitLab account for this tutorial.
@@ -40,12 +45,12 @@ gtb version
 ```
 
 ```
-Version: v0.50.0
-Build:   9ec6a11ec3329991a55cf963c2eebf1d4aa1a728
-Date:    2026-11-01T02:09:04Z
+Version: v0.58.0
+Build:   937ce3d55dbf7f8b96aca243198abd67bb54c3d7
+Date:    2026-12-06T11:05:16Z
 ```
 
-Everything below is verified against **v0.50.0**. GTB is pre-1.0 and moving, and
+Everything below is verified against **v0.58.0**. GTB is pre-1.0 and moving, and
 the install script always pulls the latest release, so if something does not line
 up, a newer version is the likeliest reason. Check the
 [migration notes](../reference/migration/index.md).
@@ -103,6 +108,7 @@ mytool/
 │   └── forge.go, keychain.go, mcp.go  # one file per linked feature (generated)
 ├── pkg/cmd/root/
 │   ├── cmd.go                      # builds Props, wires the root command (generated)
+│   ├── generate.go                 # go:generate directives for docs and changelog (generated)
 │   └── assets/init/config.yaml     # the config template `init` writes
 ├── internal/version/version.go     # version info, stamped at release
 ├── .gtb/manifest.yaml              # the generator's record of your command tree
@@ -185,12 +191,14 @@ Available Commands:
   version     Print version, commit, and build date
 
 Flags:
-      --accessible           run wizards as line prompts rather than a full-screen form (also GTB_ACCESSIBLE=true)
-      --ci                   the tool is running in a CI environment: no prompts, no update check, no telemetry consent
-      --config stringArray   config files to use (default [/etc/mytool/config.yaml,/home/you/.mytool/config.yaml])
-      --debug                forces debug log output
-  -h, --help                 help for mytool
-      --output string        output format (text, json) (default "text")
+      --accessible[=true|false]   run wizards as line prompts rather than a full-screen form (also GTB_ACCESSIBLE=true)
+      --ci[=true|false]           the tool is running in a CI environment: no prompts, no update check, no telemetry consent
+      --config stringArray        config files to use (default [/etc/mytool/config.yaml,/home/you/.mytool/config.yaml])
+      --debug[=true|false]        forces debug log output
+  -h, --help[=true|false]         help for mytool
+      --output string             output format (text, json) (default "text")
+
+Use "mytool [command] --help" for more information about a command.
 ```
 
 Those are the features you picked, plus the global flags every GTB tool carries.
@@ -205,17 +213,24 @@ Ask the tool how it's doing:
 ```
 
 ```
-mytool vdev
+mytool v0.0.0-20261218061950-078923a74f6b
 
-  [OK] Go version: go1.27.3
+  [OK] Go version: go1.27.4
   [SKIP] Configuration: no config file yet
        Running on embedded defaults; `mytool init` creates one.
   [OK] Environment variables: every MYTOOL_* variable sets a known key
+  [SKIP] File-only config keys: none declared
   [OK] Config stack: 5 layers, no config sources
+       1. defaults: embedded defaults
+       2. files: none yet
+       3. project: a discovered .mytool.* in the working tree, trust-filtered
+       4. env: variables under MYTOOL_
+       5. flags: changed flags
   ...
 ```
 
-Your Go version will differ, and the list runs on past what's shown here. The
+Your Go version will differ, and so will the version on the first line, which
+comes from the commit the generator made. The list runs on past what's shown here. The
 line to look at is `Configuration`. The tool runs on the defaults compiled into
 it, and there's no file of yours yet. Write one:
 
@@ -227,6 +242,9 @@ it, and there's no file of yours yet. Write one:
 INFO  Initialising configuration
 INFO  configuration initialised path=/home/you/.mytool/config.yaml
 ```
+
+Each log line also starts with the date and time, which these tutorials leave
+out.
 
 Without those two flags, `init` also walks you through logging in to GitHub
 and setting up an SSH key, because the scaffold links the GitHub integration.

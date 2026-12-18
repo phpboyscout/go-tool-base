@@ -20,7 +20,7 @@ Allow about fifteen minutes.
 - **The `mytool` project** from [Build your first CLI](build-your-first-cli.md),
   with its `hello` command. [Configure your CLI](configure-your-cli.md) also adds
   `greet`, which this page uses in the last step. Any second command will do.
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 - **An MCP-capable assistant** (Claude Desktop, Cursor or VS Code) if you want to
   try the last step for real. The rest runs without one.
 
@@ -96,7 +96,7 @@ By default the server publishes a compact surface: three tools, `search_tools`,
 `get_tool_details` and `call_tool`, that let an agent find and call your
 commands without loading every schema up front. That scales to a tool with a
 hundred commands. If you'd rather publish one tool per command, run
-`gtb set features.mcp.mode direct` and rebuild. The
+`gtb set features.mcp.mode direct` and rebuild (on v0.58.0 and earlier, `gtb set mcp.mode direct`). The
 [mcp reference](../reference/cli/mcp.md) covers both.
 
 ## Point an assistant at it

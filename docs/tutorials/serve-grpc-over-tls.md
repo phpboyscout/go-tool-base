@@ -23,7 +23,7 @@ the first time, so they take a minute or two.
 
 - **The `serve` command** from [Run a long-lived service](run-a-long-lived-service.md),
   in the `mytool` project.
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 - **[mkcert](https://github.com/FiloSottile/mkcert)**, for the TLS step.
 
 ## Install the protobuf tools

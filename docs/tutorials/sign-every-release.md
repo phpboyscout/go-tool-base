@@ -27,7 +27,7 @@ Allow about twenty minutes, plus one release to try it.
   [Put the signing key in AWS KMS](put-the-signing-key-in-kms.md).
 - **The OIDC trust** from [Sign from CI without stored keys](sign-from-ci-without-stored-keys.md).
 - **A gtb newer than v0.50.3.** Earlier releases added the `signs:` block but left
-  the CI side for you to wire by hand.
+  the CI side for you to wire by hand. Everything below is verified against **v0.58.0**.
 
 ## Wire signing into the release config
 
@@ -40,22 +40,35 @@ gtb enable signing --key-id alias/acme-release-signing-v1
 ```
 
 ```text
+INFO  Regenerating root command...
 INFO  Injected the release-signing signs: block into the release config. path=.goreleaser.yaml
 INFO  Set the SIGNER_ROLE_ARN CI variable to the KMS signer role, or the release job can't sign. path=.gitlab-ci.yml
+INFO  Running go mod tidy...
+INFO  Running golangci-lint run --fix...
+0 issues.
 INFO  Signing enabled.
+INFO  Drop your minted public key(s) into internal/trustkeys/keys/*.asc, then commit.
+INFO  A minisign key-rotation authority, when you have one, goes in internal/trustkeys/rotation/*.pub.
+INFO  require_signature stays off until a signed release has shipped — re-run with --require-signature to flip it.
 ```
 
-That records the key in `.gtb/manifest.yaml`, beside the email and enforcement
-settings you already had:
+That's a GitLab project. On GitHub the variable line names
+`.github/workflows/goreleaser.yaml`, and one more line says the release config
+gained the rotation manifest's hook and attachment, which
+[Rotate your signing key](rotate-your-signing-key.md) uses.
+
+That records the key under `properties:` in `.gtb/manifest.yaml`, beside the
+email and enforcement settings you already had:
 
 ```yaml
-signing:
-  enabled: true
-  external_key_email: release@acme.dev
-  backend: aws-kms
-  key_id: alias/acme-release-signing-v1
-  kms_region: eu-west-2
-  public_key: internal/trustkeys/keys/signing-key-v1.asc
+properties:
+  signing:
+    enabled: true
+    external_key_email: release@acme.dev
+    backend: aws-kms
+    key_id: alias/acme-release-signing-v1
+    kms_region: eu-west-2
+    public_key: internal/trustkeys/keys/signing-key-v1.asc
 ```
 
 And it adds a `signs:` block to `.goreleaser.yaml` that calls `sigillum sign`:
@@ -64,6 +77,11 @@ And it adds a `signs:` block to `.goreleaser.yaml` that calls `sigillum sign`:
 signs:
   - id: checksums
     cmd: sigillum
+    # The goreleaser component's release store keys outrank the job's OIDC
+    # identity in the AWS SDK's chain, so the signer doesn't get them.
+    env:
+      - "AWS_ACCESS_KEY_ID="
+      - "AWS_SECRET_ACCESS_KEY="
     args:
       - "--ci"
       - "sign"
@@ -83,8 +101,11 @@ signs:
     output: true
 ```
 
-The region defaults to `eu-west-2` and the public key to the one you embedded.
-Pass `--kms-region` or `--public-key` if yours differ. Change any of it later
+The `env:` entry is on GitLab only, for the reason under
+[Let the pipeline reach KMS](#what-it-does-to-your-ci). The region defaults to
+`eu-west-2` and the public key to `internal/trustkeys/keys/signing-key-v1.asc`,
+whatever you named the file you embedded. Pass `--kms-region` or `--public-key`
+if yours differ. Change any of it later
 by re-running the command, not by editing the YAML.
 
 ## Why only the checksums are signed
@@ -146,10 +167,12 @@ goreleaser:
     AWS_REGION: "eu-west-2"
     AWS_ROLE_ARN: ${SIGNER_ROLE_ARN}
     AWS_WEB_IDENTITY_TOKEN_FILE: /tmp/oidc-token
+  before_script:
+    - echo "$AWS_WEB_IDENTITY_TOKEN" > "$AWS_WEB_IDENTITY_TOKEN_FILE"
 ```
 
 The AWS SDK inside `sigillum` exchanges the token for the signer role the first
-time it touches KMS, so there's no `aws` CLI step. The `signs:` block also
+time it touches KMS, so there's no `aws` CLI step. On GitLab the `signs:` block also
 blanks `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for the sign command,
 because the goreleaser component hands the job the release store's keys, and
 static keys outrank a web-identity token.
@@ -198,15 +221,16 @@ Without it, a build with no credentials stops at the signing step:
 
 ## Cut a release
 
-With that in place, a release is a tag:
+With that in place, a release is a tag. A generated project releases through
+colophon, which proposes a release merge request as commits land on `main`.
+Merging it tags the commit, and the tag starts the release pipeline.
+
+If your project doesn't use colophon, push the tag yourself:
 
 ```bash
 git tag v1.4.0
 git push origin v1.4.0
 ```
-
-If your project releases through colophon, as generated projects do, merging
-the release merge request pushes the tag for you.
 
 The tag pipeline builds the binaries, writes `checksums.txt`, and calls
 `sigillum sign`, which signs through KMS over the job's OIDC credentials.

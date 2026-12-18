@@ -18,7 +18,7 @@ Allow about fifteen minutes.
 ## Before you start
 
 - **The `mytool` project** from [Build your first CLI](build-your-first-cli.md).
-- **The same gtb release.** Everything below is verified against **v0.50.0**.
+- **The same gtb release.** Everything below is verified against **v0.58.0**.
 - **Linux or macOS.** The archive steps use `tar` and `sha256sum`. On macOS,
   use `shasum -a 256` in place of `sha256sum`.
 
@@ -89,7 +89,7 @@ WARN  no checksum sidecar found, skipping verification expected=/tmp/mytool-demo
 INFO  writing updated binary name=mytool path=/tmp/mytool-demo/old/mytool
 INFO  Initialising configuration
 INFO  Configuration file already exists; adding any keys it lacks
-INFO  already configured component=greet
+INFO  already configured component="GitHub integration"
 INFO  configuration initialised path=/home/you/.mytool/config.yaml
 INFO  successfully installed from=/tmp/mytool-demo/mytool_Linux_x86_64.tar.gz to=/tmp/mytool-demo/old/mytool
 ...
