@@ -425,6 +425,37 @@ func TestHost_TrustFetchesTheKeysSiteList(t *testing.T) {
 	require.ErrorIs(t, err, verify.ErrSignerRevoked, "the fetched list was stored and applies offline")
 }
 
+func TestHost_RefreshRevocationsStoresTheKeysSiteList(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	list := f.auth.list(t, "", 1, f.now, pluginKey)
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	f.host.HTTPClient = &http.Client{Transport: serve{
+		"/mytool/plugin-" + trust.RotationManifestFile:  list.Manifest,
+		"/mytool/plugin-" + trust.RotationSignatureFile: list.Signature,
+	}}
+
+	f.host.RefreshRevocations(t.Context())
+
+	f.host.HTTPClient = &http.Client{Transport: refuseNetwork{}}
+	_, err := f.host.Prepare(t.Context(), "heavy")
+	require.ErrorIs(t, err, verify.ErrSignerRevoked, "the refreshed list was stored and applies offline")
+}
+
+func TestHost_RefreshRevocationsWithoutAKeysSiteFetchesNothing(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+
+	var requests atomic.Int32
+	f.host.HTTPClient = &http.Client{Transport: countRequests{&requests}}
+
+	f.host.RefreshRevocations(t.Context())
+	assert.Zero(t, requests.Load())
+	assert.Empty(t, f.log.String())
+}
+
 func TestHost_TrustGoesAheadWhenTheKeysSiteIsDown(t *testing.T) {
 	t.Parallel()
 

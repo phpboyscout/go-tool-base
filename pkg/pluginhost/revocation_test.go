@@ -263,3 +263,56 @@ func TestRevocations_AnUnreadableStoredListRefuses(t *testing.T) {
 	_, err := r.Apply(t.Context(), f.keys)
 	require.ErrorIs(t, err, assert.AnError, "forgetting a revoke is never the fallback")
 }
+
+func TestRevocations_RefreshStoresANewerListWithoutThePluginKeys(t *testing.T) {
+	t.Parallel()
+
+	f := newRevocationFixture(t)
+
+	epoch, err := f.revocations(f.auth.public).Refresh(t.Context(), f.auth.list(t, "the keys site", 2, f.now, partnerKey))
+	require.NoError(t, err)
+	assert.Equal(t, uint64(2), epoch)
+
+	stored, err := f.store.Load(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, uint64(2), stored.Epoch)
+
+	require.ErrorIs(t, refusesPartner(t, f.apply(t)), verify.ErrSignerRevoked, "the next launch applies the stored list")
+}
+
+func TestRevocations_RefreshReportsNothingNewForAnOlderList(t *testing.T) {
+	t.Parallel()
+
+	f := newRevocationFixture(t)
+	r := f.revocations(f.auth.public)
+
+	_, err := r.Refresh(t.Context(), f.auth.list(t, "the keys site", 3, f.now, partnerKey))
+	require.NoError(t, err)
+
+	epoch, err := r.Refresh(t.Context(), f.auth.list(t, "the keys site", 2, f.now, partnerKey))
+	require.NoError(t, err)
+	assert.Zero(t, epoch, "nothing newer was applied")
+	assert.Contains(t, f.log.String(), "ignoring a plugin revocation list")
+}
+
+// replayingStore loses every save to another process.
+type replayingStore struct{ *trust.MemoryRotationStore }
+
+func (replayingStore) Save(context.Context, trust.RotationRecord) error {
+	return trust.ErrRotationReplayed
+}
+
+func TestRevocations_RefreshTreatsALostRaceAsNothingToReport(t *testing.T) {
+	t.Parallel()
+
+	f := newRevocationFixture(t)
+	r := f.revocations(f.auth.public)
+	r.Store = replayingStore{trust.NewMemoryRotationStore()}
+	r.Logger = slog.New(slog.NewTextHandler(f.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	epoch, err := r.Refresh(t.Context(), f.auth.list(t, "the keys site", 2, f.now, partnerKey))
+	require.NoError(t, err)
+	assert.Zero(t, epoch)
+	assert.Contains(t, f.log.String(), "level=DEBUG")
+	assert.NotContains(t, f.log.String(), "level=WARN")
+}

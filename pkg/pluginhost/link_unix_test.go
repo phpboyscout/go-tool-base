@@ -46,6 +46,7 @@ func TestImportDeclaresTheLinkFeature(t *testing.T) {
 	require.Len(t, roots, 1)
 	assert.Equal(t, "plugin", roots[0](p).Name())
 	require.Len(t, setup.ChecksIn(snapshot)[props.PluginsCmd], 1)
+	require.Len(t, setup.UpdateCheckStepsIn(snapshot)[props.PluginsCmd], 1, "the update check fetches the revocation list (spec 0223 D76)")
 }
 
 func (f *hostFixture) run(t *testing.T, args ...string) (string, error) {

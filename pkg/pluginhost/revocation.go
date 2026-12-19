@@ -67,6 +67,35 @@ func (r Revocations) Apply(ctx context.Context, keys *Keys, carried ...Revocatio
 	return keys.revoke(stored.Revoked, stored.RevokedSince)
 }
 
+// Refresh applies carried lists to the stored record and stores it, without
+// reading any plugin key, as the update check does (spec 0223 D76). It returns
+// the epoch it stored, or zero when nothing newer was stored. Losing the save
+// to another process of the tool is not a failure: that process stored a list
+// at least as new.
+func (r Revocations) Refresh(ctx context.Context, carried ...RevocationList) (uint64, error) {
+	stored, err := r.Store.Load(ctx)
+	if err != nil {
+		return 0, errors.Wrap(err, "reading the stored plugin revocation list")
+	}
+
+	next, changed := r.applyCarried(&Keys{}, stored, carried)
+	if !changed {
+		return 0, nil
+	}
+
+	if err := r.Store.Save(ctx, next); err != nil {
+		if errors.Is(err, trust.ErrRotationReplayed) {
+			r.Logger.Debug("another run stored a newer plugin revocation list first", slog.Uint64("epoch", next.Epoch))
+
+			return 0, nil
+		}
+
+		return 0, errors.Wrap(err, "storing the plugin revocation list")
+	}
+
+	return next.Epoch, nil
+}
+
 func (r Revocations) applyCarried(keys *Keys, stored trust.RotationRecord, carried []RevocationList) (trust.RotationRecord, bool) {
 	if len(carried) == 0 {
 		return stored, false
@@ -157,6 +186,10 @@ func withPlaceholderKey(set *verify.TrustSet) (*verify.TrustSet, error) {
 	placeholder, err := placeholderKey()
 	if err != nil {
 		return nil, errors.Wrap(err, "preparing to apply a plugin revocation list")
+	}
+
+	if set == nil {
+		return placeholder, nil
 	}
 
 	return set.Rotate([]*verify.TrustSet{placeholder}, nil)

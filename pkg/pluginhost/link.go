@@ -28,6 +28,7 @@ func init() {
 
 	setup.RegisterRootCommands(Feature, func(p *props.Props) *setup.Command { return NewHost(p).Command() })
 	setup.RegisterDiscoveredCommands(Feature, func(p *props.Props) []*setup.Command { return NewHost(p).PluginCommands() })
+	setup.RegisterUpdateCheckSteps(Feature, func(ctx context.Context, p *props.Props) { NewHost(p).RefreshRevocations(ctx) })
 	setup.RegisterChecks(Feature, []setup.CheckProvider{func(p *props.Props) []setup.CheckFunc { return NewHost(p).Checks() }})
 }
 

@@ -602,6 +602,20 @@ func (h *Host) checkKeySource(ctx context.Context, signer Signer) error {
 	return nil
 }
 
+// RefreshRevocations fetches the keys site's plugin revocation list and
+// stores it, so a later launch has it offline. The update check runs it beside
+// its version probe (spec 0223 D76). It only logs.
+func (h *Host) RefreshRevocations(ctx context.Context) {
+	lists := h.fetchRevocationList(ctx)
+	if len(lists) == 0 {
+		return
+	}
+
+	if _, err := h.revocations().Refresh(ctx, lists...); err != nil {
+		h.Logger.Warn("the keys site's plugin revocation list was not stored", slog.String("reason", err.Error()))
+	}
+}
+
 // fetchRevocationList is the keys site's list, or nothing when the tool names
 // no keys site, could verify no list, names one it refuses, or it cannot be
 // fetched. Each is logged: a launch still has the lists it carries.
