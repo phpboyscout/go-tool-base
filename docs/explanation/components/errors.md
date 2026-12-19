@@ -264,6 +264,16 @@ generator's `gtb generate --plugin-key` and `gtb enable plugins` all use them.
 
 ---
 
+## `pkg/pluginhost/feature`
+
+The plugin host as the generator sees it, without linking the host.
+
+| Error | Message | Typical Handling |
+|-------|---------|-----------------|
+| `ErrRevocationURL` | the plugin revocation list URL is not one the host will fetch | The keys-site URL is empty, not `https`, carries a user name or password, names a placeholder host such as `example.com`, holds a control character, or is longer than 2,048 bytes. The host logs it at warn and fetches nothing. Fix `internal/trustkeys/plugin-revocation/url`. |
+
+---
+
 ## `pkg/release/static`
 
 The static release channel's reader. The update command surfaces these with the

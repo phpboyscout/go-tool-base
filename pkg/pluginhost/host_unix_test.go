@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -432,6 +433,44 @@ func TestHost_TrustGoesAheadWhenTheKeysSiteIsDown(t *testing.T) {
 
 	f.trust(t)
 	assert.Contains(t, f.log.String(), "could not be fetched")
+}
+
+// countRequests counts the requests it is sent and answers none.
+type countRequests struct{ n *atomic.Int32 }
+
+func (c countRequests) RoundTrip(*http.Request) (*http.Response, error) {
+	c.n.Add(1)
+
+	return nil, assert.AnError
+}
+
+func TestHost_TrustFetchesNothingFromAURLItRefuses(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	f.host.Tool.Plugins.RevocationListURL = "http://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+
+	var requests atomic.Int32
+	f.host.HTTPClient = &http.Client{Transport: countRequests{&requests}}
+
+	f.trust(t)
+	assert.Zero(t, requests.Load())
+	assert.Contains(t, f.log.String(), "must use https")
+}
+
+func TestHost_TrustFetchesNothingWithoutARotationAuthority(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	f.host.Tool.Signing.RotationAuthorityKeys = nil
+
+	var requests atomic.Int32
+	f.host.HTTPClient = &http.Client{Transport: countRequests{&requests}}
+
+	f.trust(t)
+	assert.Zero(t, requests.Load())
+	assert.Contains(t, f.log.String(), "no rotation authority")
 }
 
 func wkdKey(t *testing.T, k testKey) []byte {

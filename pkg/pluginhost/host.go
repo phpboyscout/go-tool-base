@@ -603,11 +603,23 @@ func (h *Host) checkKeySource(ctx context.Context, signer Signer) error {
 }
 
 // fetchRevocationList is the keys site's list, or nothing when the tool names
-// no keys site or it cannot be fetched, which is logged: a launch still has
-// the lists it carries.
+// no keys site, could verify no list, names one it refuses, or it cannot be
+// fetched. Each is logged: a launch still has the lists it carries.
 func (h *Host) fetchRevocationList(ctx context.Context) []RevocationList {
 	url := h.Tool.Plugins.RevocationListURL
 	if url == "" {
+		return nil
+	}
+
+	if len(h.Tool.Signing.RotationAuthorityKeys) == 0 {
+		h.Logger.Warn("the keys site's plugin revocation list is not fetched: this tool has no rotation authority to verify it")
+
+		return nil
+	}
+
+	if err := feature.CheckRevocationURL(url); err != nil {
+		h.Logger.Warn("the keys site's plugin revocation list is not fetched", slog.String("reason", err.Error()))
+
 		return nil
 	}
 
