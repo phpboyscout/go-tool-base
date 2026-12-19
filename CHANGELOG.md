@@ -1,5 +1,107 @@
 # Changelog
 
+## [v0.59.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.0)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.58.0...v0.59.0)
+
+### Notes
+
+- `gtb enable plugins --revocation-list` builds a signed plugin revocation list into a plugin host, and `--revocation-url` names the keys site the host fetches newer lists from; both need release signing.
+
+- `gtb regenerate manifest` follows a registration through a `var`, inside a block of its parent's constructor, or through a dot import, and stops rather than silently drop a command it cannot follow; `gtb remove` takes a variable's registration out with the variable, and stops without changing anything when it cannot take a registration out or another file still imports the command (a sealed parent is still never written).
+
+- A file-only `telemetry.enabled`, `telemetry.local_only` or `ai.provider` now also ignores `TELEMETRY_ENABLED`, `TELEMETRY_LOCAL` or `AI_PROVIDER`, with a warning.
+
+- A tool that hosts plugins now runs them on Linux and macOS: `<tool> <plugin> <command>` starts the trusted plugin, relays its output and exits with its code. New settings `plugin_host.grace_period`, `plugin_host.proxy` and `plugin_host.ca_file` are described in the plugins docs.
+
+- **Breaking (generator):** the MCP publication mode is now the `mcp`
+  feature's `mode` option. `gtb generate project --mcp-mode`,
+  `gtb set mcp.mode` and `properties.mcp.mode` in the manifest are removed.
+  A manifest that still sets `properties.mcp.mode` is refused until it is
+  moved: delete the line, and for `direct` run
+  `gtb set features.mcp.mode direct`. Generated code is unchanged. See
+  docs/reference/migration/v0.x-feature-options.md.
+
+- gtb can now be installed and upgraded with apt or dnf; see "Install gtb from the apt or yum repository".
+
+### Features
+
+- **generator**: gtb enable plugins embeds a plugin revocation list and names the keys site ([bd60135](https://gitlab.com/phpboyscout/go-tool-base/-/commit/bd60135819096a1d29d85cc858953a5f08ea2bc9))
+- **pluginhost**: doctor and plugin trust report the plugin revocation list ([8fb1217](https://gitlab.com/phpboyscout/go-tool-base/-/commit/8fb12175cdb3598bf5725a91236b4d6c37adcc44))
+- **pluginhost**: the update check fetches and stores the plugin revocation list ([a362ae9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/a362ae9fdcb4fb0675673afd169ee238df6d2b91))
+- **root**: run features' update-check steps beside the version probe ([5aa33e1](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5aa33e120835e3516179deba165207a230392d5a))
+- **pluginhost**: check the keys-site URL before fetching a revocation list ([65ef791](https://gitlab.com/phpboyscout/go-tool-base/-/commit/65ef791f76db08ac5b8e61568f3cc9493676140b))
+- **pluginhost**: a second Ctrl-C kills the plugin before the tool exits ([04e5e91](https://gitlab.com/phpboyscout/go-tool-base/-/commit/04e5e9105139e1878e56385b735455ac6b328f42))
+- **root**: a second signal runs the force-quit hooks before the exit ([ad06799](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ad067996c5a3c2a3531591a217e38f26684d49b1))
+- **pluginhost**: a plugin's own -h or --help is its flag ([0807908](https://gitlab.com/phpboyscout/go-tool-base/-/commit/0807908682b436a294b5363a36a7e2ca5ef56238))
+- **pluginhost**: keep the plugin revocation record in the host's user directory ([7ff451d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7ff451d6b4f8fe22714f1dc0fdd58bb9bc911c33))
+- **pluginhost**: refuse a plugin binary larger than 1 GiB ([e939b30](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e939b301be447b297f01ca579f20ab721f7713cb))
+- **pluginhost**: give a plugin's help a context when cobra has none ([83ecb43](https://gitlab.com/phpboyscout/go-tool-base/-/commit/83ecb43c38d7dca42f542a2181600fe2597e9ed8))
+- **pluginhost**: keep a revoked key's revoke date when keys are revoked again ([1f0a6e8](https://gitlab.com/phpboyscout/go-tool-base/-/commit/1f0a6e89a59579e1a26995159d616792e1f31a15))
+- **pluginhost**: read the plugin file the checks ran on, not its link ([2c94ba5](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2c94ba5884dbc6974fac3216d6bd51c14ee73958))
+- **pluginhost**: exit 70 when a plugin reports a code outside 1 to 255 ([e165512](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e165512f6e5c91cd31230139a2f167e3f0c6fe8a))
+- **pluginhost**: refuse a dotted JSON name below a plugin's secret ([0f373b4](https://gitlab.com/phpboyscout/go-tool-base/-/commit/0f373b4dd569f38c6f3c0625361ee5ba71af6d9e))
+- **config**: file-only keys also block the variables gtb reads by name ([ab7748a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ab7748a87c0067e6d2fd4655ebe79b9bee4f1b65))
+- **pluginhost**: read a plugin's arguments with cobra, against its declared types and bounds ([e05a0fd](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e05a0fdbc3bd281096ffaf39e335d48a67ba2173))
+- **pluginhost**: read a plugin's well-known types as the host defines them ([917661b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/917661b77066edfe3f863a18f9c28724c787cb1c))
+- **pluginhost**: lock the trust file while a trust or forget updates it ([9fa97e1](https://gitlab.com/phpboyscout/go-tool-base/-/commit/9fa97e1a301cd3ae6914138d3211946cf76a2278))
+- **pluginhost**: drain a plugin's stdout, and bound its listening line ([de1e083](https://gitlab.com/phpboyscout/go-tool-base/-/commit/de1e08358fa1881f067acafa054f92de1dfc4065))
+- **pluginhost**: refuse a plugin whose flags would panic help and completion ([872e00f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/872e00f8023d93d9724c250ae22f4cc451351fbd))
+- **pluginhost**: mark what a re-trusted build newly asks for, and disclose a proxy password ([bbbcbb7](https://gitlab.com/phpboyscout/go-tool-base/-/commit/bbbcbb746ea6183fb5ea89aacbef637e07f7f450))
+- **pluginhost**: refuse plugin trust --system until it can run as the named user ([b8b6658](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b8b6658f2c9ae4299c44f383a46f6d15b047d7a8))
+- **pluginhost**: retry removing a run directory Windows refuses for a moment ([5863548](https://gitlab.com/phpboyscout/go-tool-base/-/commit/58635486a6d91a53587b5ccbd2e8de39c8569f3c))
+- **pluginhost**: warn when a plugin's run does not end cleanly ([2bda162](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2bda162e4fb082d0b9bd22e830fbb440c69dbc34))
+- **pluginhost**: end a plugin's job before removing its run directory on Windows ([5a4ee0c](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5a4ee0c277679bc43acde92695a41d8c14313686))
+- **pluginhost**: a child that holds a plugin's stderr no longer holds the run ([03fdfa5](https://gitlab.com/phpboyscout/go-tool-base/-/commit/03fdfa5e816947f6059a7bfd83ec0cd392c3cc12))
+- **pluginhost**: launch plugins on Windows ([960b9b6](https://gitlab.com/phpboyscout/go-tool-base/-/commit/960b9b6aea5ac0827cccacec8a39e0735466fea5))
+- **pluginhost**: complete a plugin's persistent flags, and keep the tool's flags out of completion ([2bab854](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2bab854b303dbbfe53d7d08fe5487f9d0e03739d))
+- **pluginhost**: send a plugin its config as its typed payload ([953d4a0](https://gitlab.com/phpboyscout/go-tool-base/-/commit/953d4a085aa63d5df6dbbc0c896529e433aa9ff8))
+- **pluginhost**: help and completion for a plugin's commands ([46038d3](https://gitlab.com/phpboyscout/go-tool-base/-/commit/46038d3a6903208431660dc6224dc5ab87c74209))
+- **pluginhost**: record a plugin's commands and asks when it is trusted ([d1fb04e](https://gitlab.com/phpboyscout/go-tool-base/-/commit/d1fb04e63bcbce56b6b0e731b1d28ed428d9fed9))
+- **pluginhost**: answer only the secrets a plugin's trust record approves ([93495a2](https://gitlab.com/phpboyscout/go-tool-base/-/commit/93495a2a5d34710fe49fa65c0a2c3bea3f4a9df8))
+- **pluginhost**: keep the tool's own flags out of a plugin's arguments ([e59619a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e59619aec3588a7c42e3a87aa5020b7f89c03ead))
+- **pluginhost**: bound Describe, and refuse a downloaded plugin while unverified ([e216c1e](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e216c1e5ec288063fdcfe241490f882b0ecffb34))
+- **pluginhost**: run a plugin's command and relay it ([472baed](https://gitlab.com/phpboyscout/go-tool-base/-/commit/472baed758424468915861634806c551d408bb1c))
+- **pluginhost**: start a plugin and connect to it over its transport ([69aa015](https://gitlab.com/phpboyscout/go-tool-base/-/commit/69aa01565537b5ec7690eefe3c256968b2ebf512))
+- **generator**: offer to make the plugin key when generating a host ([5a408ff](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5a408ff90484afa12d63cc626ccc3d1e854ee9ef))
+- **generator**: add gtb enable plugins to embed plugin keys ([604ff4a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/604ff4a0a0c47d809c4bb5cf22a83e3c7597b058))
+- **generator**: offer the plugin host as a preview feature ([ac43f04](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ac43f0404b79bc8efdcee68a4f91e3eefd5710c1))
+- **pluginhost**: describe the plugin host to the generator ([680546e](https://gitlab.com/phpboyscout/go-tool-base/-/commit/680546e5ef6b463eb5ae210b637bb3f8f8359f12))
+- **generator**: make the MCP publication mode the mcp feature's option ([10179aa](https://gitlab.com/phpboyscout/go-tool-base/-/commit/10179aa08722d3c16b5145a52e6bcf88e18458cc))
+- **generator**: let a described feature take options ([316c5e9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/316c5e95788a44f203ec62fac2c01cc1525afcd1))
+- **generator**: scaffold a described feature's files, constants and tool fields ([a87a7aa](https://gitlab.com/phpboyscout/go-tool-base/-/commit/a87a7aac1eaf7fe10c7593e75d40d3d9de3972ee))
+- **scaffold**: offer mcp and the keychain to the generator without linking them ([9efa8e7](https://gitlab.com/phpboyscout/go-tool-base/-/commit/9efa8e7afcaee68d6b58530eebbec29831e65805))
+- **props**: let a link feature be opt-in for generated projects ([f3ce8b2](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f3ce8b23881db531449bb4e21299086d9c5e4a15))
+- **release**: publish gtb's apt and yum repositories ([7c8636b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7c8636bf5c1722875936eeda559c1542e4334821))
+- **config**: keep plugin host keys out of untrusted project files ([2764d05](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2764d05f837a82cbe4ae0aa607bc21c45f5e94c5))
+- **pluginhost**: link the plugin host and its trust command ([0b0d806](https://gitlab.com/phpboyscout/go-tool-base/-/commit/0b0d8064cd0346bbfb7670829b7d534ea1f71e75))
+- **pluginhost**: check a plugin before it runs, and trust one ([2191de3](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2191de354b0f476347526bfbdbc792c3320ded51))
+- **setup**: attach commands found at run time after every other ([ae6d6ba](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ae6d6ba56de6da00fb0e7c284d20f91bbfa5f032))
+- **pluginhost**: revoke plugin keys through a signed list ([6eccb26](https://gitlab.com/phpboyscout/go-tool-base/-/commit/6eccb26d65ccf54d31821ee45645c851bd43eea7))
+- **pluginhost**: verify a plugin against the keys the tool was built with ([142a883](https://gitlab.com/phpboyscout/go-tool-base/-/commit/142a883dc872a1bd44cfa0de7fbc9d4c7390bc25))
+- **pluginhost**: find plugins in the plugin directory ([584894a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/584894a0bd214c5beb44f89aef4e169e9325eebd))
+- **pluginhost**: read and select plugin trust records ([ebb3c57](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ebb3c5741493064508344ff608bcfba5b5438b3c))
+
+### Bug Fixes
+
+- **deps**: update go modules ([38fe43d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/38fe43dc15054d2d26e983791b7b56c8a9c195e9))
+- **deps**: update module github.com/azure/azure-sdk-for-go/sdk/data/azappconfig/v2 to v2.3.2 ([f29d2da](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f29d2da952aaaf2e0a98a308c45d671bdf75cb6c))
+- **generator**: regenerate manifest refuses a registration it cannot follow ([f178298](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f178298a603b9e394499ba2db70615a6b54756fb))
+- **update**: the enabled policy blocks every command until the tool is updated ([b060c9d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b060c9d24068314253f7aa9e51ea202741e88dd4))
+- **deps**: update aws-sdk-go-v2 monorepo ([2337edb](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2337edb2009a0b3bb99ec647ba9787f69cf90f60))
+- **deps**: update go modules ([20f5e93](https://gitlab.com/phpboyscout/go-tool-base/-/commit/20f5e938007c315a2e4a02365167a0a5925e1fb4))
+- **deps**: update go modules ([5b373b8](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5b373b884ef74305f861fe17bca6d1a0b797d195))
+- **deps**: update go modules ([447e3fd](https://gitlab.com/phpboyscout/go-tool-base/-/commit/447e3fd99ca9ecd4333bead65cf64d040a54aedb))
+- **deps**: update go modules ([f4650aa](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f4650aa945a1bb1860e7cd549d2d776821463377))
+- **deps**: update go modules ([232caf0](https://gitlab.com/phpboyscout/go-tool-base/-/commit/232caf0d163000be47ebd91b0619978ab11a2f9d))
+- **deps**: update go modules ([ca4e908](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ca4e908f4bbe0910bb7135e3249908fe8aabcbd8))
+- **deps**: update module go.opentelemetry.io/contrib/bridges/otelslog to v0.21.1 ([5768661](https://gitlab.com/phpboyscout/go-tool-base/-/commit/576866129de75ba340215f57650c588cbd576f63))
+- **deps**: update go modules ([650c800](https://gitlab.com/phpboyscout/go-tool-base/-/commit/650c800d7b067e826cd8d2064330b92c25b4670b))
+- **deps**: update go modules ([930d5c3](https://gitlab.com/phpboyscout/go-tool-base/-/commit/930d5c32562577be72412efc96af5f2e8034ae21))
+- **deps**: update opentelemetry-go monorepo ([368f507](https://gitlab.com/phpboyscout/go-tool-base/-/commit/368f507e21c214643d1b4fc9d2d973b3eb545814))
+- **deps**: update aws-sdk-go-v2 monorepo ([2e635cb](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2e635cb262ab739677e3665aa874e148e478a283))
+- **deps**: update go modules ([184bc61](https://gitlab.com/phpboyscout/go-tool-base/-/commit/184bc6197fae2f12f1ad2a4477f483797cbc7cf9))
+
 ## [v0.58.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.58.0)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.57.0...v0.58.0)
