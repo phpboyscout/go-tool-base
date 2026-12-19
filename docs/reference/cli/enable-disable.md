@@ -188,6 +188,10 @@ how a rotated plugin key or a new partner reaches the next release. A file
 already embedded with other content is refused. Removing a key is a deliberate
 edit of `internal/trustkeys/plugins/`.
 
+It embeds no plugin revocation list and records no keys-site URL yet, so the
+generated host reads a revocation only from beside the plugin (see
+[Revoking a plugin key](../../explanation/components/plugins.md#revoking-a-plugin-key)).
+
 The key source and verification are the `plugins` feature's options, so `gtb set
 features.plugins.key-source` changes them too. Both are fixed when the tool is
 built.
