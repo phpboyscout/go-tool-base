@@ -65,6 +65,9 @@ type Props struct {
 	// built the store, because each aimed at a file-only key (spec 0214 D8).
 	// Names only, sorted; never a value.
 	WithheldEnv []string
+	// ForceQuit runs before a second signal ends the process at once. The
+	// root runs it; ApplyDefaults fills it.
+	ForceQuit *ForceQuit
 
 	// Construction-only: the snapshot and resolver New resolves Features from.
 	featureSnapshot features.Snapshot

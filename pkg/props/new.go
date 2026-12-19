@@ -139,6 +139,10 @@ func (p *Props) ApplyDefaults() {
 		p.Collector = NoopCollector{}
 	}
 
+	if p.ForceQuit == nil {
+		p.ForceQuit = &ForceQuit{}
+	}
+
 	// A literal Props (tests, a downstream main that skipped New) resolves its
 	// set here; the one failure, enabling an undeclared feature, cannot be
 	// returned from this path, so the undeclared state is dropped and the

@@ -95,7 +95,7 @@ Dependencies are injected from the entry point (`main.go`) through the `Props` s
 `root.Execute` is the single execution entry point for every GTB tool, and it owns the process lifecycle from launch to exit:
 
 1.  **Context derivation**: A cancellable context watching SIGINT, SIGTERM and SIGHUP is derived and passed to Cobra via `ExecuteContext`, so every command's `cmd.Context()` observes interruption.
-2.  **Graceful cancellation**: The first signal cancels the context; commands unwind by honouring `ctx.Done()`. A second signal force-exits immediately (the `kubectl`/`docker` UX).
+2.  **Graceful cancellation**: The first signal cancels the context; commands unwind by honouring `ctx.Done()`. A second signal force-exits immediately (the `kubectl`/`docker` UX), after running the hooks commands registered on `Props.ForceQuit`. A command registers there what the exit would leave behind, as the plugin host registers its plugin's kill; a hook must return quickly.
 3.  **Cleanup**: The buffered telemetry flush runs on every path (success, error, and cancellation) using a bounded background context so cancellation cannot abort the flush itself.
 4.  **Exit codes**: Errors exit `1`, reported through the `ErrorHandler` (`errorhandling.WithExitCode`). A signal-ended run dies by its signal once drained, so a shell sees `128 + signum` (130/143) and a process manager a clean stop; a drain that fails exits with its error's code. Process termination lives in `root.Execute` alone.
 
