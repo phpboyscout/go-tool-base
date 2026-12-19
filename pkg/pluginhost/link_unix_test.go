@@ -5,9 +5,11 @@ package pluginhost_test
 import (
 	"bytes"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
@@ -17,6 +19,7 @@ import (
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 
 	"gitlab.com/phpboyscout/go/features"
+	trust "gitlab.com/phpboyscout/go/signing-trust"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
@@ -306,6 +309,7 @@ const (
 	verificationCheck
 	trustFilesCheck
 	pluginsCheck
+	revocationCheck
 )
 
 func TestChecks_Preview(t *testing.T) {
@@ -379,4 +383,70 @@ func TestChecks_Plugins(t *testing.T) {
 	require.NoError(t, os.Remove(f.plugin))
 	require.NoError(t, os.Remove(f.plugin+".sig"))
 	assert.Contains(t, f.check(t, pluginsCheck).Message, "none installed")
+}
+
+func TestChecks_Revocation(t *testing.T) {
+	t.Parallel()
+
+	const url = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+
+	t.Run("nothing applied yet", func(t *testing.T) {
+		t.Parallel()
+
+		got := newHostFixture(t).check(t, revocationCheck)
+		assert.Equal(t, "pass", got.Status)
+		assert.Contains(t, got.Message, "no plugin revocation list has been applied")
+	})
+
+	t.Run("no authority and nothing configured", func(t *testing.T) {
+		t.Parallel()
+
+		f := newHostFixture(t)
+		f.host.Tool.Signing.RotationAuthorityKeys = nil
+		assert.Equal(t, "pass", f.check(t, revocationCheck).Status, "a host that never asked for revocation is not warned")
+	})
+
+	for name, configure := range map[string]func(*pluginhost.Host){
+		"a keys site":     func(h *pluginhost.Host) { h.Tool.Plugins.RevocationListURL = url },
+		"a built-in list": func(h *pluginhost.Host) { h.Tool.Plugins.RevocationList = []byte("{}") },
+	} {
+		t.Run("no authority with "+name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newHostFixture(t)
+			f.host.Tool.Signing.RotationAuthorityKeys = nil
+			configure(f.host)
+
+			got := f.check(t, revocationCheck)
+			assert.Equal(t, "warn", got.Status)
+			assert.Contains(t, got.Message, "no rotation authority")
+		})
+	}
+
+	t.Run("a stored list", func(t *testing.T) {
+		t.Parallel()
+
+		f := newHostFixture(t)
+		list := f.auth.list(t, "", 2, f.now, partnerKey)
+		f.host.Tool.Plugins.RevocationListURL = url
+		f.host.HTTPClient = &http.Client{Transport: serve{
+			"/mytool/plugin-" + trust.RotationManifestFile:  list.Manifest,
+			"/mytool/plugin-" + trust.RotationSignatureFile: list.Signature,
+		}}
+		f.host.RefreshRevocations(t.Context())
+
+		got := f.check(t, revocationCheck)
+		assert.Equal(t, "pass", got.Status)
+		assert.Contains(t, got.Message, "epoch 2")
+		assert.Contains(t, got.Message, time.Now().UTC().Format(time.DateOnly))
+	})
+
+	t.Run("an unreadable stored list", func(t *testing.T) {
+		t.Parallel()
+
+		f := newHostFixture(t)
+		require.NoError(t, os.WriteFile(filepath.Join(f.host.UserDir, setup.PluginRotationStoreFilename), []byte("not json"), 0o600))
+
+		assert.Equal(t, "fail", f.check(t, revocationCheck).Status)
+	})
 }

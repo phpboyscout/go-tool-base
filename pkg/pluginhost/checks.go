@@ -3,7 +3,10 @@ package pluginhost
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
@@ -17,14 +20,15 @@ const (
 
 // Checks are doctor's plugin checks: the preview, verification off or no
 // plugin key, partner keys left out, a key source with no WKD address, the
-// trust files, and every plugin that would be refused (spec 0223 D26, D30,
-// D53, D56, D62, D67, D68, D69, D71).
+// trust files, every plugin that would be refused, and the stored revocation
+// list (spec 0223 D26, D30, D53, D56, D62, D67, D68, D69, D71, D76).
 func (h *Host) Checks() []setup.CheckFunc {
 	return []setup.CheckFunc{
 		func(context.Context, *props.Props) setup.CheckResult { return checkPreview() },
 		func(context.Context, *props.Props) setup.CheckResult { return h.checkVerification() },
 		func(context.Context, *props.Props) setup.CheckResult { return h.checkTrustFiles() },
 		func(ctx context.Context, _ *props.Props) setup.CheckResult { return h.checkPlugins(ctx) },
+		func(ctx context.Context, _ *props.Props) setup.CheckResult { return h.checkRevocation(ctx) },
 	}
 }
 
@@ -118,4 +122,35 @@ func joinErrors(errs []error) string {
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+// checkRevocation reports the stored plugin revocation list. A tool that
+// embeds a list or names a keys site but has no rotation authority is warned,
+// since it can verify neither (spec 0223 D76).
+func (h *Host) checkRevocation(ctx context.Context) setup.CheckResult {
+	const name = "Plugin revocation"
+
+	configured := len(h.Tool.Plugins.RevocationList) > 0 || h.Tool.Plugins.RevocationListURL != ""
+	if configured && len(h.Tool.Signing.RotationAuthorityKeys) == 0 {
+		return setup.CheckResult{
+			Name: name, Status: checkWarn,
+			Message: "this tool has no rotation authority, so it cannot verify a plugin revocation list",
+		}
+	}
+
+	record, err := h.revocations().Store.Load(ctx)
+	if err != nil {
+		return setup.CheckResult{Name: name, Status: checkFail, Message: err.Error()}
+	}
+
+	if record.Epoch == 0 {
+		return setup.CheckResult{Name: name, Status: checkPass, Message: "no plugin revocation list has been applied yet"}
+	}
+
+	message := fmt.Sprintf("epoch %d applied", record.Epoch)
+	if info, err := os.Stat(filepath.Join(h.UserDir, setup.PluginRotationStoreFilename)); err == nil {
+		message += ", stored " + info.ModTime().UTC().Format(time.DateOnly)
+	}
+
+	return setup.CheckResult{Name: name, Status: checkPass, Message: message}
 }

@@ -106,17 +106,33 @@ func runTrust(cmd *cobra.Command, host *Host, flags trustFlags, args []string) e
 	}
 
 	previous, retrust := before.Plugins[name]
+	epochBefore := host.storedRevocationEpoch(cmd.Context())
 
 	record, err := host.Trust(cmd.Context(), name, TrustOptions{Scope: scope})
 	if err != nil {
 		return err
 	}
 
-	out := cmd.OutOrStdout()
+	revocationEpoch := host.storedRevocationEpoch(cmd.Context())
+	if revocationEpoch <= epochBefore {
+		revocationEpoch = 0
+	}
 
+	showTrusted(cmd.OutOrStdout(), host, name, record, previous, retrust, revocationEpoch)
+
+	return nil
+}
+
+// showTrusted reports a trust, with the revocation epoch it applied, or zero
+// when it applied none.
+func showTrusted(out io.Writer, host *Host, name string, record, previous Record, retrust bool, revocationEpoch uint64) {
 	_, _ = fmt.Fprintf(out, "trusted %s %s\n", name, record.Digest)
 	if record.Signer != "" {
 		_, _ = fmt.Fprintf(out, "  signed by %s\n", record.Signer)
+	}
+
+	if revocationEpoch > 0 {
+		_, _ = fmt.Fprintf(out, "  plugin revocation list: epoch %d\n", revocationEpoch)
 	}
 
 	showApprovals(out, "may read config", "no longer reads config", previous.ApprovedKeys, record.ApprovedKeys, retrust)
@@ -125,8 +141,6 @@ func runTrust(cmd *cobra.Command, host *Host, flags trustFlags, args []string) e
 	if host.proxyHasPassword() {
 		_, _ = fmt.Fprintln(out, "  your proxy password reaches the plugin, and any process it starts (spec 0223 D66)")
 	}
-
-	return nil
 }
 
 // showApprovals lists what the plugin may now have, marking on a re-trust

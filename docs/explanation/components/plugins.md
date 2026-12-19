@@ -167,6 +167,9 @@ signed list is logged and ignored. Revoking the only plugin key is allowed: ever
 plugin is then refused until a new build of the tool ships a new key. A refusal
 names the revoked key and its revoke date.
 
+`plugin trust` prints `plugin revocation list: epoch N` when the list it fetched
+was newer than the stored one, and `doctor` reports the epoch in force.
+
 ## Running a plugin
 
 `<tool> <plugin> <command> [args]` checks the plugin as above, starts it, runs the
@@ -344,5 +347,6 @@ An untrusted project-local `.<tool>.yaml` can set no `plugin_host.*` key, and no
 | Plugin trust files | A trust file cannot be read. It warns when a plugin has a record in both files. |
 | Plugins | Any plugin would be refused, with each reason. |
 | Command names | A plugin was skipped because its name is taken. |
+| Plugin revocation | The stored revocation list cannot be read. It reports the stored list's epoch and the date it was saved, and warns when the tool embeds a list or names a keys site but has no rotation authority to verify either. |
 
 The errors are listed under [`pkg/pluginhost`](errors.md#pkgpluginhost).

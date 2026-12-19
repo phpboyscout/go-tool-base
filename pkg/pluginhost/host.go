@@ -602,6 +602,17 @@ func (h *Host) checkKeySource(ctx context.Context, signer Signer) error {
 	return nil
 }
 
+// storedRevocationEpoch is the stored plugin revocation list's epoch, zero
+// when none is stored or it cannot be read.
+func (h *Host) storedRevocationEpoch(ctx context.Context) uint64 {
+	record, err := h.revocations().Store.Load(ctx)
+	if err != nil {
+		return 0
+	}
+
+	return record.Epoch
+}
+
 // RefreshRevocations fetches the keys site's plugin revocation list and
 // stores it, so a later launch has it offline. The update check runs it beside
 // its version probe (spec 0223 D76). It only logs.

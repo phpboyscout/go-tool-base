@@ -456,6 +456,26 @@ func TestHost_RefreshRevocationsWithoutAKeysSiteFetchesNothing(t *testing.T) {
 	assert.Empty(t, f.log.String())
 }
 
+func TestPluginTrust_NamesTheRevocationEpochItApplied(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	list := f.auth.list(t, "", 3, f.now, partnerKey)
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	f.host.HTTPClient = &http.Client{Transport: serve{
+		"/mytool/plugin-" + trust.RotationManifestFile:  list.Manifest,
+		"/mytool/plugin-" + trust.RotationSignatureFile: list.Signature,
+	}}
+
+	out, err := f.run(t, "trust", "heavy")
+	require.NoError(t, err)
+	assert.Contains(t, out, "plugin revocation list: epoch 3")
+
+	out, err = f.run(t, "trust", "heavy")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "plugin revocation list", "nothing newer was applied the second time")
+}
+
 func TestHost_TrustGoesAheadWhenTheKeysSiteIsDown(t *testing.T) {
 	t.Parallel()
 
