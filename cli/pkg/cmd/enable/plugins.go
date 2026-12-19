@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
@@ -38,6 +39,8 @@ type pluginsOptions struct {
 	Email           string
 	Backend         string
 	KeyID           string
+	RevocationList  string
+	RevocationURL   string
 }
 
 // NewCmdEnablePlugins returns `gtb enable plugins`: it makes the project a
@@ -67,11 +70,20 @@ any plugin, and says so on every run. --no-key confirms a host with no plugin
 key, which needs --allow-unverified.
 
 gtb mints nothing. With no plugin key it prints the sigillum commands that
-make one; --backend, --key-id and --email fill them in.`,
+make one; --backend, --key-id and --email fill them in.
+
+--revocation-list embeds a plugin revocation list, with its signature beside
+it as <file>.minisig. It must be signed by the tool's rotation authority,
+unexpired, revoke only, and newer than the list already embedded.
+--revocation-url records where the keys site publishes the current list. Both
+need release signing (gtb enable signing), whose rotation key verifies the
+list. Delete the files under internal/trustkeys/plugin-revocation/ to
+withdraw either.`,
 		Example: `  gtb enable plugins --public-key plugin-key.asc
   gtb enable plugins --public-key plugin-key.asc --key-source both
   gtb enable plugins --partner acme.asc --endorsement acme.asc.endorsement
-  gtb enable plugins --allow-unverified --no-key`,
+  gtb enable plugins --allow-unverified --no-key
+  gtb enable plugins --revocation-list rotate-keys.json --revocation-url https://keys.acme.test/tool/plugin-rotate-keys.json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runEnablePlugins(cmd, p, &opts)
@@ -89,6 +101,8 @@ make one; --backend, --key-id and --email fill them in.`,
 	f.StringVar(&opts.Email, "email", "", "The plugin key's email, checked against the keys and printed into the sigillum commands")
 	f.StringVar(&opts.Backend, "backend", "", "sigillum backend for the printed mint command: "+strings.Join(generator.SigningBackends(), " or "))
 	f.StringVar(&opts.KeyID, "key-id", "", "Key id, ARN or PEM path for the printed mint command")
+	f.StringVar(&opts.RevocationList, "revocation-list", "", "A plugin revocation list to embed, signed by the rotation authority, with its signature at <file>.minisig")
+	f.StringVar(&opts.RevocationURL, "revocation-url", "", "Where the keys site publishes the plugin revocation list, fetched by plugin trust and the update check")
 
 	return setup.Wrap("", cmd)
 }
@@ -110,24 +124,12 @@ func runEnablePlugins(cmd *cobra.Command, p *props.Props, opts *pluginsOptions) 
 	merged := maps.Clone(current)
 	maps.Copy(merged, setOptions)
 
-	change, err := readPluginKeyChange(p.FS, opts)
+	plans, err := planPlugins(cmd, p.FS, gen, opts, merged)
 	if err != nil {
 		return err
 	}
 
-	change.KeySource = merged[pluginfeature.OptionKeySource]
-
-	plan, err := gen.PlanPluginKeys(change)
-	if err != nil {
-		return err
-	}
-
-	email, err := checkPluginKeys(opts, merged, plan)
-	if err != nil {
-		return err
-	}
-
-	if err := plan.Write(); err != nil {
+	if err := plans.write(); err != nil {
 		return err
 	}
 
@@ -141,10 +143,11 @@ func runEnablePlugins(cmd *cobra.Command, p *props.Props, opts *pluginsOptions) 
 	}
 
 	reportEnablePlugins(cmd.OutOrStdout(), p, opts, pluginReport{
-		tool: m.Properties.Name, options: merged, added: plan.Added, keys: len(plan.Keys), email: email,
+		tool: m.Properties.Name, options: merged, added: slices.Concat(plans.keys.Added, plans.revocation.Added),
+		keys: len(plans.keys.Keys), email: plans.email,
 	})
 
-	return nil
+	return reportRevocationURL(cmd, p, gen)
 }
 
 // pluginOptionFlags are the feature options the flags given set.
@@ -250,6 +253,93 @@ func checkNoKey(opts *pluginsOptions, options map[string]string, keys int) error
 	case options[pluginfeature.OptionVerification] != pluginfeature.VerificationOff:
 		return errors.WithHint(errors.Wrap(ErrPluginFlags, "--no-key builds a host that checks plugins against no key"),
 			"Add --allow-unverified to build a host that runs plugins unchecked, or embed a key with --public-key.")
+	}
+
+	return nil
+}
+
+// pluginPlans are the checked key and revocation changes, written only once
+// both have passed.
+type pluginPlans struct {
+	keys       *generator.PluginKeyPlan
+	revocation *generator.PluginRevocationPlan
+	email      string
+}
+
+func planPlugins(cmd *cobra.Command, fs afero.Fs, gen *generator.Generator, opts *pluginsOptions, options map[string]string) (pluginPlans, error) {
+	change, err := readPluginKeyChange(fs, opts)
+	if err != nil {
+		return pluginPlans{}, err
+	}
+
+	change.KeySource = options[pluginfeature.OptionKeySource]
+
+	keys, err := gen.PlanPluginKeys(change)
+	if err != nil {
+		return pluginPlans{}, err
+	}
+
+	email, err := checkPluginKeys(opts, options, keys)
+	if err != nil {
+		return pluginPlans{}, err
+	}
+
+	revocation, err := planPluginRevocation(cmd, fs, gen, opts)
+	if err != nil {
+		return pluginPlans{}, err
+	}
+
+	return pluginPlans{keys: keys, revocation: revocation, email: email}, nil
+}
+
+func (p pluginPlans) write() error {
+	if err := p.keys.Write(); err != nil {
+		return err
+	}
+
+	return p.revocation.Write()
+}
+
+// planPluginRevocation checks --revocation-list and --revocation-url
+// (spec 0223 D74, D75) before anything is written.
+func planPluginRevocation(cmd *cobra.Command, fs afero.Fs, gen *generator.Generator, opts *pluginsOptions) (*generator.PluginRevocationPlan, error) {
+	change := generator.PluginRevocationChange{ListName: opts.RevocationList, Now: time.Now()}
+
+	if opts.RevocationList != "" {
+		list, signature, err := generator.ReadPluginRevocationList(fs, opts.RevocationList)
+		if err != nil {
+			return nil, err
+		}
+
+		change.List, change.Signature = list, signature
+	}
+
+	if cmd.Flags().Changed("revocation-url") {
+		if strings.TrimSpace(opts.RevocationURL) == "" {
+			return nil, errors.WithHintf(errors.Wrap(ErrPluginFlags, "--revocation-url is empty"),
+				"To remove the keys site, delete %s/%s.", pluginfeature.RevocationDir, pluginfeature.RevocationURLFile)
+		}
+
+		change.URL = &opts.RevocationURL
+	}
+
+	return gen.PlanPluginRevocation(change)
+}
+
+// reportRevocationURL says where the list is fetched when the tool has no
+// update check to fetch it.
+func reportRevocationURL(cmd *cobra.Command, p *props.Props, gen *generator.Generator) error {
+	if !cmd.Flags().Changed("revocation-url") {
+		return nil
+	}
+
+	update, err := gen.FeatureEnabled(string(props.UpdateCmd))
+	if err != nil {
+		return err
+	}
+
+	if !update {
+		p.Logger.Info("The tool has no update check, so the keys site's plugin revocation list is fetched only by plugin trust.")
 	}
 
 	return nil

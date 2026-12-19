@@ -370,7 +370,8 @@ gtb-embedded-assets:
 # only test that sees a fail-open key reader there. The duplicate trust key
 # test runs a signing scaffold's own go test, the only proof its check fails.
 # The overlap line signs with a generated rotation-overlap entry and verifies
-# under each key (spec 0222).
+# under each key (spec 0222). The plugin revocation accessors run against the
+# files gtb wrote, the only proof the host reads the keys-site URL it can fetch.
 # go-tools: the scaffold targets the toolchain that
 # generated it (go 1.27 today), and only go-tools carries a golangci-lint
 # built against a Go new enough to lint that target; the repo's own lint
@@ -385,7 +386,7 @@ generated-project-builds:
     GOTOOLCHAIN: auto
     INT_TEST_GENERATOR_BUILD: "1"
   script:
-    - go test ./cli/pkg/generator/ -run 'TestGenerated.*Compiles$|^TestGeneratedTrustKeysTest_RefusesAKeyInBothDirectories$' -count=1 -v
+    - go test ./cli/pkg/generator/ -run 'TestGenerated.*Compiles$|^TestGeneratedTrustKeysTest_RefusesAKeyInBothDirectories$|^TestPluginRevocationAccessorsAsBuilt$' -count=1 -v
     - go test ./cli/pkg/generator/templates/ -run 'AsBuilt$' -count=1 -v
     - go test ./cli/pkg/generator/ -run '^TestGeneratedOverlapSignatureVerifiesWithEitherKey$' -count=1 -v
 

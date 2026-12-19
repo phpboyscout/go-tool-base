@@ -18,6 +18,7 @@ import (
 	trust "gitlab.com/phpboyscout/go/signing-trust"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
@@ -315,4 +316,11 @@ func TestRevocations_RefreshTreatsALostRaceAsNothingToReport(t *testing.T) {
 	assert.Zero(t, epoch)
 	assert.Contains(t, f.log.String(), "level=DEBUG")
 	assert.NotContains(t, f.log.String(), "level=WARN")
+}
+
+func TestRevocationFileNamesMatchTheRotationFiles(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, trust.RotationManifestFile, feature.RevocationListFile)
+	assert.Equal(t, trust.RotationSignatureFile, feature.RevocationSignatureFile)
 }

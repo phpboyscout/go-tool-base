@@ -172,6 +172,8 @@ the host's link and keeps its keys and options for the next `enable`.
 | `--email` | — | The plugin key's email. Checked against the keys, and printed into the `sigillum` commands. |
 | `--backend` | `aws-kms` | `aws-kms` or `local`, printed into the `sigillum keys mint` command. |
 | `--key-id` | — | The key id, ARN or PEM path printed into the `sigillum keys mint` command. |
+| `--revocation-list` | — | A plugin revocation list to embed, with its signature beside it as `<file>.minisig`. Copied to `internal/trustkeys/plugin-revocation/`. |
+| `--revocation-url` | — | Where the keys site publishes the current plugin revocation list. Written to `internal/trustkeys/plugin-revocation/url`. |
 
 What it checks, all before writing anything:
 
@@ -182,15 +184,41 @@ What it checks, all before writing anything:
 - With `external` or `both`, every plugin key carries the same one email, which
   is where the host looks the key up over WKD. `--email` must match it.
 - `--no-key` with verification on, or with a key, is refused.
+- `--revocation-list` and `--revocation-url` need a rotation authority: release
+  signing on and a minisign key in `internal/trustkeys/rotation/`. Without one,
+  both are refused and the error points at `gtb enable signing`.
+- The list is signed by a rotation authority key, has not expired, and adds no
+  key. The host itself would drop an add and apply the rest; gtb refuses it,
+  because a list that adds a key is a mistake a release should not carry.
+- The list's epoch is higher than the one already embedded:
+
+  ```text
+  the embedded plugin revocation list is at epoch 4; refusing a list at epoch 3,
+  because a release must not carry an older list than the one before it
+  ```
+
+- The URL is `https`, with no user name or password, no placeholder host such
+  as `example.com`, no control character, and at most 2,048 bytes. The host
+  checks it again before every fetch.
 
 A re-run adds keys and partners and keeps the ones already embedded, so this is
 how a rotated plugin key or a new partner reaches the next release. A file
 already embedded with other content is refused. Removing a key is a deliberate
 edit of `internal/trustkeys/plugins/`.
 
-It embeds no plugin revocation list and records no keys-site URL yet, so the
-generated host reads a revocation only from beside the plugin (see
-[Revoking a plugin key](../../explanation/components/plugins.md#revoking-a-plugin-key)).
+A newer `--revocation-list` is the one exception to that rule: it replaces the
+embedded list. gtb writes the signature first and the list last, and puts the
+old signature back if the list cannot be written. If the two files ever stop
+matching, for example after a crash between them, the next run refuses them and
+names the file; delete both and run it again. A re-run without the flag keeps
+the list. A different `--revocation-url` is refused like any other changed file.
+
+To withdraw the embedded list or the keys site, delete its files under
+`internal/trustkeys/plugin-revocation/`. `disable plugins` keeps them, and they
+do nothing until the next `enable`. If the tool has no update feature, the
+command says that the keys site is then fetched only by `plugin trust`. See
+[Revoking a plugin key](../../explanation/components/plugins.md#revoking-a-plugin-key).
+`gtb generate` takes neither flag: a new tool has no plugin key to revoke yet.
 
 The key source and verification are the `plugins` feature's options, so `gtb set
 features.plugins.key-source` changes them too. Both are fixed when the tool is
