@@ -20,7 +20,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.34.0
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.0
 	github.com/charmbracelet/keygen v0.5.4
-	github.com/charmbracelet/x/ansi v0.12.0
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/creack/pty v1.1.24
 	github.com/go-git/go-git/v5 v5.19.4
 	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
@@ -32,7 +32,7 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
-	gitlab.com/phpboyscout/go/awsclient v0.1.8
+	gitlab.com/phpboyscout/go/awsclient v0.1.9
 	gitlab.com/phpboyscout/go/azureclient v0.1.7
 	gitlab.com/phpboyscout/go/browser v0.2.4
 	gitlab.com/phpboyscout/go/changelog v0.6.5
@@ -42,14 +42,14 @@ require (
 	gitlab.com/phpboyscout/go/config-aws-s3 v0.3.16
 	gitlab.com/phpboyscout/go/config-aws-secrets v0.3.12
 	gitlab.com/phpboyscout/go/config-aws-ssm v0.3.14
-	gitlab.com/phpboyscout/go/config-azure-appconfig v0.3.12
-	gitlab.com/phpboyscout/go/config-azure-blob v0.3.10
-	gitlab.com/phpboyscout/go/config-azure-keyvault v0.3.12
+	gitlab.com/phpboyscout/go/config-azure-appconfig v0.3.13
+	gitlab.com/phpboyscout/go/config-azure-blob v0.3.11
+	gitlab.com/phpboyscout/go/config-azure-keyvault v0.3.13
 	gitlab.com/phpboyscout/go/config-consul v0.3.10
 	gitlab.com/phpboyscout/go/config-dotenv v0.2.18
 	gitlab.com/phpboyscout/go/config-gcp-gcs v0.3.13
 	gitlab.com/phpboyscout/go/config-gcp-parameter v0.3.13
-	gitlab.com/phpboyscout/go/config-gcp-secret v0.3.14
+	gitlab.com/phpboyscout/go/config-gcp-secret v0.3.15
 	gitlab.com/phpboyscout/go/config-hcl v0.2.16
 	gitlab.com/phpboyscout/go/config-ini v0.2.18
 	gitlab.com/phpboyscout/go/config-json v0.2.18
@@ -59,14 +59,14 @@ require (
 	gitlab.com/phpboyscout/go/config-vault v0.4.11
 	gitlab.com/phpboyscout/go/config-xml v0.2.15
 	gitlab.com/phpboyscout/go/controls v0.9.3
-	gitlab.com/phpboyscout/go/credentials v0.4.1
+	gitlab.com/phpboyscout/go/credentials v0.4.2
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
 	gitlab.com/phpboyscout/go/errors v0.4.1
 	gitlab.com/phpboyscout/go/features v0.1.2
-	gitlab.com/phpboyscout/go/forge v0.40.5
-	gitlab.com/phpboyscout/go/gcpclient v0.1.9
+	gitlab.com/phpboyscout/go/forge v0.40.6
+	gitlab.com/phpboyscout/go/gcpclient v0.1.10
 	gitlab.com/phpboyscout/go/httpclient v0.2.11
-	gitlab.com/phpboyscout/go/mcp v0.2.11
+	gitlab.com/phpboyscout/go/mcp v0.2.12
 	gitlab.com/phpboyscout/go/observability v0.6.4
 	gitlab.com/phpboyscout/go/output v0.3.1
 	gitlab.com/phpboyscout/go/plugin v0.1.0
@@ -87,7 +87,7 @@ require (
 	go.opentelemetry.io/otel/log v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/log v1.48.0
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
@@ -305,7 +305,7 @@ require (
 	github.com/yuin/goldmark v1.8.6 // indirect
 	github.com/yuin/goldmark-emoji v1.0.6 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
-	github.com/zalando/go-keyring v0.2.8 // indirect
+	github.com/zalando/go-keyring v0.2.9 // indirect
 	github.com/zclconf/go-cty v1.20.0 // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	gitlab.com/phpboyscout/go/aferobilly v0.2.5 // indirect
