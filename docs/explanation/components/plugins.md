@@ -288,14 +288,15 @@ plugins:
 
 **Stopping.** Ctrl-C or SIGTERM asks the plugin to stop, waits the grace period,
 then kills the plugin and everything in its process group. A second Ctrl-C kills
-it at once. Either way the tool exits 130 after Ctrl-C and 143 after SIGTERM, as
-a shell does (D39). On Windows, Ctrl-Break counts as Ctrl-C, and closing the
-console, logging off or shutting down count as SIGTERM. A plugin that responds
-also ends when its host is killed. On Linux and macOS, a plugin that has hung,
-and a child that left its process group, can outlive it (D41). On Windows the
-host starts the plugin suspended inside a job that ends with the host, so a
-hung plugin and every process it started end when the host does, however the
-host ends, and none can leave the job.
+it at once, before the tool itself exits, so even a plugin that has hung does
+not outlive it. Either way the tool exits 130 after Ctrl-C and 143 after
+SIGTERM, as a shell does (D39). On Windows, Ctrl-Break counts as Ctrl-C, and
+closing the console, logging off or shutting down count as SIGTERM. A plugin
+that responds also ends when its host is killed outright. On Linux and macOS, a
+plugin that has hung, and a child that left its process group, can outlive it
+(D41). On Windows the host starts the plugin suspended inside a job that ends
+with the host, so a hung plugin and every process it started end when the host
+does, however the host ends, and none can leave the job.
 
 **Exit codes and output.** The plugin's output goes to the tool's stdout and
 stderr, and its log lines go to the tool's logger, tagged with the plugin's

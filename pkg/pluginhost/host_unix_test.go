@@ -490,6 +490,14 @@ func (w wkdAnyPath) RoundTrip(r *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Body: io.NopCloser(bytes.NewReader(w.key)), Request: r}, nil
 }
 
+func TestNewHost_SharesTheRootsForceQuit(t *testing.T) {
+	t.Parallel()
+
+	p := &props.Props{Tool: props.Tool{Name: "mytool"}, Logger: logger.NewNoop(), ForceQuit: &props.ForceQuit{}}
+
+	assert.Same(t, p.ForceQuit, pluginhost.NewHost(p).ForceQuit)
+}
+
 func TestNewHost(t *testing.T) {
 	t.Parallel()
 
