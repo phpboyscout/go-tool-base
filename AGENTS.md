@@ -119,6 +119,7 @@ The central pattern is the `Props` struct in `pkg/props/`. Every command receive
 - `Tool` — tool metadata (name, release source for updates)
 - `Version` — runtime/ldflags version info
 - `Collector` — the telemetry collector, never nil once the root is built (a no-op until resolved)
+- `ForceQuit` — what a command registers to run before a second signal ends the process at once, such as the plugin host's kill of its plugin
 - `IO` — this invocation's streams and whether a person is at them; read through `GetIO()`
 - `Features` — the resolved `features.Set`; `Flags` answers per-request through a `features.Evaluator` (spec 0199)
 

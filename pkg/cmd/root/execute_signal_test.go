@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -249,6 +250,59 @@ func TestExecute_SecondSignalForcesExit(t *testing.T) {
 	require.NotEmpty(t, calls, "second signal did not end the run")
 	assert.Equal(t, terminateCall{sig: syscall.SIGTERM, code: 143}, calls[0], "the second signal ends the run")
 	assert.Empty(t, spy.codes)
+}
+
+// A second signal runs what the command registered to stop before the process
+// ends, so a child in its own process group does not outlive it (spec 0223
+// D39).
+func TestExecute_SecondSignalRunsTheForceQuitHooks(t *testing.T) {
+	t.Parallel()
+
+	props, spy := newSignalTestProps()
+	props.ForceQuit = &p.ForceQuit{}
+
+	started := make(chan struct{})
+	unblock := make(chan struct{})
+
+	var stopped atomic.Bool
+
+	cmd := &cobra.Command{
+		Use: "stubborn",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			props.ForceQuit.Add(func() { stopped.Store(true) })
+			close(started)
+			<-unblock
+
+			return nil
+		},
+	}
+	cmd.SetArgs([]string{})
+	rootCmd := setup.Wrap("", cmd)
+
+	sigCh := make(chan os.Signal, 2)
+
+	go func() {
+		<-started
+		sigCh <- syscall.SIGINT
+		sigCh <- syscall.SIGINT
+	}()
+
+	var stoppedFirst atomic.Bool
+
+	var release sync.Once
+
+	opts := executeOptions{
+		signals:     sigCh,
+		exitProcess: spy.exit,
+		terminate: func(os.Signal, int) {
+			stoppedFirst.Store(stopped.Load())
+			release.Do(func() { close(unblock) })
+		},
+	}
+
+	runExecute(t, rootCmd, props, opts)
+
+	assert.True(t, stoppedFirst.Load(), "the hook ran before the process was ended")
 }
 
 // TestExecute_FlushRunsOnCancellationPath proves spec D4: the deferred

@@ -250,6 +250,7 @@ func signalAwareContext(props *p.Props, opts executeOptions) (context.Context, f
 		select {
 		case sig := <-sigCh:
 			// Second signal: end the run immediately, mirroring kubectl/docker.
+			props.ForceQuit.Run()
 			opts.terminate(sig, signalExitCode(sig))
 		case <-done:
 		}
