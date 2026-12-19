@@ -69,6 +69,9 @@ type Host struct {
 	Config func() config.Reader
 	// Getenv reads the host's environment. Nil means os.Getenv.
 	Getenv func(string) string
+	// ForceQuit is where a run registers the plugin's kill, which the root
+	// runs before a second signal ends the process (spec 0223 D39).
+	ForceQuit *props.ForceQuit
 	// RunRoot holds each launch's private directory. Empty means the system's
 	// temporary directory.
 	RunRoot string
@@ -95,6 +98,7 @@ func NewHost(p *props.Props) *Host {
 		Version:    p.Version.Version,
 		Config:     func() config.Reader { return props.ViewOrNil(p) },
 		Getenv:     os.Getenv,
+		ForceQuit:  p.ForceQuit,
 	}
 }
 

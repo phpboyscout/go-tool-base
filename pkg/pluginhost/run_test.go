@@ -23,6 +23,8 @@ import (
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/plugin"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 type runResult struct {
@@ -204,6 +206,33 @@ func TestRun_APluginThatIgnoresCancelIsKilledAfterTheGracePeriod(t *testing.T) {
 	took, err := runHang(t, h, p, nil)
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Less(t, took, 5*time.Second)
+}
+
+// The root runs the force-quit hooks before a second signal ends the process,
+// and a run's hook kills its plugin, even one that ignores every cancel.
+func TestRun_TheForceQuitHookKillsThePlugin(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+	h.ForceQuit = &props.ForceQuit{}
+
+	var stdout syncWriter
+
+	done := make(chan error, 1)
+
+	go func() { done <- h.Run(t.Context(), p, []string{"hang"}, &stdout, &syncWriter{}) }()
+
+	waitFor(t, &stdout, "waiting")
+	h.ForceQuit.Run()
+
+	select {
+	case err := <-done:
+		require.Error(t, err, "a killed plugin ends without its exit event")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the force-quit hook did not end the plugin")
+	}
+
+	h.ForceQuit.Run()
 }
 
 func TestRun_ASecondSignalKillsAtOnce(t *testing.T) {

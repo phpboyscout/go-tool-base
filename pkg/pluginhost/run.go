@@ -47,6 +47,10 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 		h.Logger.Debug("plugin stderr", slog.String("plugin", p.Plugin.Name), slog.String("stderr", r.stderr.String()))
 	}()
 
+	// Deferred after Close, so it is removed before Close reaps the plugin
+	// and frees its process group for reuse.
+	defer h.ForceQuit.Add(r.forceKill)()
+
 	desc, err := h.describeRunning(ctx, r, p.Plugin.Name)
 	if err != nil {
 		return err
@@ -277,9 +281,9 @@ func logLevel(l pluginv1.Log_Level) slog.Level {
 }
 
 // secondSignal reports the next interrupt or terminate signal, so a second
-// Ctrl-C kills the plugin at once (D39). It races the root's own handling of
-// that signal, which ends the host; a plugin that responds then ends because
-// its host has gone (D41).
+// Ctrl-C kills the plugin at once (D39) in a tool that handles signals itself.
+// Under the root, its force-quit hook kills the plugin first, whichever sees
+// the signal first.
 func (h *Host) secondSignal() (<-chan os.Signal, func()) {
 	if h.signals != nil {
 		return h.signals, func() {}

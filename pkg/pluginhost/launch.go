@@ -360,14 +360,19 @@ func (r *running) withStderr(err error) error {
 // kill ends the plugin's process group at once, and waits for it. A plugin
 // that has exited is not signalled, since its group ID may be reused.
 func (r *running) kill() {
+	r.forceKill()
+	<-r.exited
+	_ = r.release()
+}
+
+// forceKill kills the plugin's process group without waiting for it, for a
+// process that is about to end.
+func (r *running) forceKill() {
 	select {
 	case <-r.exited:
 	default:
 		r.group.kill()
 	}
-
-	<-r.exited
-	_ = r.release()
 }
 
 // Close ends the plugin and removes its run directory: the connection and
