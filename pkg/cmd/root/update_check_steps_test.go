@@ -1,0 +1,104 @@
+package root
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	forgetest "gitlab.com/phpboyscout/go/forge/test"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"gitlab.com/phpboyscout/go/features"
+
+	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
+)
+
+const stepFeature = p.FeatureID("update-step-probe")
+
+// stepProps are update props whose feature set holds a probe feature
+// contributing step, enabled unless off is true.
+func stepProps(t *testing.T, running string, provider *forgetest.Source, step setup.UpdateCheckStep, off bool) *p.Props {
+	t.Helper()
+
+	reg := features.NewRegistry()
+	for _, d := range p.DescriptorsIn(features.Default().Snapshot()) {
+		require.NoError(t, reg.Declare(d))
+	}
+
+	require.NoError(t, reg.Declare(p.FeatureDescriptor{ID: stepFeature, ConstName: "Probe", ConstPackage: "example.test/probe", Kind: p.KindLink}))
+	setup.RegisterUpdateCheckStepsOn(reg, stepFeature, step)
+
+	state := p.Enable(stepFeature)
+	if off {
+		state = p.Disable(stepFeature)
+	}
+
+	set, err := features.Resolve(reg.Snapshot(), p.StatesOf(p.SetFeatures(state)))
+	require.NoError(t, err)
+
+	props := newUpdateProps(t, running, provider)
+	props.IO = promptIO("")
+	props.Features = set
+
+	return props
+}
+
+func TestCheckForUpdates_RunsTheStepsBesideTheProbe(t *testing.T) {
+	t.Setenv("CI", "")
+
+	for name, provider := range map[string]*forgetest.Source{
+		"the probe succeeds": forgetest.New(forgetest.WithRelease("v1.0.0")),
+		"the probe fails":    forgetest.New(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var (
+				ran      atomic.Bool
+				bounded  atomic.Bool
+				gotProps atomic.Pointer[p.Props]
+			)
+
+			props := stepProps(t, "v1.0.0", provider, func(ctx context.Context, sp *p.Props) {
+				deadline, ok := ctx.Deadline()
+				bounded.Store(ok && time.Until(deadline) <= setup.VersionCheckTimeout)
+				gotProps.Store(sp)
+				time.Sleep(20 * time.Millisecond)
+				ran.Store(true)
+			}, false)
+
+			checkForUpdates(context.Background(), mkUpdateCmd(t), props, newRootState())
+
+			assert.True(t, ran.Load(), "the step finished before the check returned")
+			assert.True(t, bounded.Load(), "the step's context is bounded by VersionCheckTimeout")
+			assert.Same(t, props, gotProps.Load())
+		})
+	}
+}
+
+func TestCheckForUpdates_RunsNoStepWhenTheProbeDoesNotRun(t *testing.T) {
+	t.Setenv("CI", "")
+
+	tests := map[string]struct {
+		running string
+		off     bool
+	}{
+		"a development build":  {running: "v0.0.0-dev"},
+		"the feature disabled": {running: "v1.0.0", off: true},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			var ran atomic.Bool
+
+			props := stepProps(t, tt.running, forgetest.New(forgetest.WithRelease("v1.0.0")),
+				func(context.Context, *p.Props) { ran.Store(true) }, tt.off)
+
+			checkForUpdates(context.Background(), mkUpdateCmd(t), props, newRootState())
+
+			assert.False(t, ran.Load())
+		})
+	}
+}

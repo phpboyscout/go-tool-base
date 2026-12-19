@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/spf13/afero"
@@ -799,6 +800,8 @@ func checkForUpdates(ctx context.Context, cmd *cobra.Command, props *p.Props, st
 	// for the download-sized updateTimeout (5m). Bound this probe by the short
 	// VersionCheckTimeout; the full budget is reserved for an explicit `update`
 	// run (performUpdate below, which uses update.Update's own timeout).
+	stepsDone := startUpdateCheckSteps(ctx, props)
+
 	checkCtx, cancel := context.WithTimeout(ctx, setup.VersionCheckTimeout)
 	defer cancel()
 
@@ -809,6 +812,9 @@ func checkForUpdates(ctx context.Context, cmd *cobra.Command, props *p.Props, st
 
 		return versionErr
 	})
+
+	stepsDone()
+
 	if spinErr != nil {
 		props.Logger.Error("failed to check for latest version", "error", spinErr)
 		stampFailedCheck(props)
@@ -835,6 +841,27 @@ func checkForUpdates(ctx context.Context, cmd *cobra.Command, props *p.Props, st
 
 // updateCheckProceeds reports whether the release probe runs. A run that skips
 // it may still be blocked or warned, by what the last check cached.
+// startUpdateCheckSteps starts every enabled feature's update-check step at
+// once, each bounded by VersionCheckTimeout, and returns a wait for them, so
+// neither the probe nor a step can starve the other (spec 0223 D76).
+func startUpdateCheckSteps(ctx context.Context, props *p.Props) (wait func()) {
+	var wg sync.WaitGroup
+
+	for _, d := range props.GetFeatures().EnabledDescriptors() {
+		steps, _ := features.ContributionsOf[setup.UpdateCheckStep](props.GetFeatures(), d.FeatureID(), setup.SlotUpdateCheck)
+		for _, step := range steps {
+			wg.Go(func() {
+				stepCtx, cancel := context.WithTimeout(ctx, setup.VersionCheckTimeout)
+				defer cancel()
+
+				step(stepCtx, props)
+			})
+		}
+	}
+
+	return wg.Wait
+}
+
 func updateCheckProceeds(ctx context.Context, skip updateCheck, props *p.Props, result *UpdateCheckResult, state *rootState, policy p.UpdatePolicy) bool {
 	switch skip {
 	case updateCheckRuns:

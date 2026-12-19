@@ -65,8 +65,12 @@ kind and ID.
 A contribution is a value registered under a feature ID and a `Slot` name. The
 core knows a slot is a name and a value; `setup` defines GTB's slots
 (`SlotInitialiser`, `SlotSubcommand`, `SlotInitFlag`, `SlotCheck`,
-`SlotAssets`, `SlotMiddleware`, `SlotRootCommand`) and asserts the types on
-the way out.
+`SlotAssets`, `SlotMiddleware`, `SlotRootCommand`, `SlotDiscoveredCommands`,
+`SlotUpdateCheck`) and asserts the types on the way out. An update-check step,
+contributed through `setup.RegisterUpdateCheckSteps`, runs beside the update
+check's version probe whenever the probe runs, with its own
+`VersionCheckTimeout`. The root waits for it and it reports only to the log;
+the plugin host fetches its revocation list this way.
 `features.Global` is the ID for a contribution that applies to every feature,
 which is how global middleware is registered. A `Set` hands out only the
 contributions of enabled features; `ContributionsOf[T]` does the typed read,

@@ -84,7 +84,15 @@ const (
 	SlotRootCommand features.Slot = "root-command"
 
 	SlotDiscoveredCommands features.Slot = "discovered-commands"
+	SlotUpdateCheck        features.Slot = "update-check"
 )
+
+// UpdateCheckStep is work a feature does whenever the update check probes for
+// a new version, such as fetching a revocation list. The root runs it beside
+// the probe, with its own context bounded by [VersionCheckTimeout], and waits
+// for it. It reports only through the logger: the probe owns the terminal
+// (go-tool-base spec 0223 D76).
+type UpdateCheckStep func(ctx context.Context, p *props.Props)
 
 // Register contributes initialisers, subcommands and init flags for a feature
 // to the default registry. Nil slices contribute nothing.
@@ -140,6 +148,22 @@ func RegisterDiscoveredCommandsOn(r features.Registry, feature props.FeatureID, 
 	}
 }
 
+// RegisterUpdateCheckSteps contributes update-check steps for a feature to
+// the default registry.
+func RegisterUpdateCheckSteps(feature props.FeatureID, steps ...UpdateCheckStep) {
+	RegisterUpdateCheckStepsOn(features.Default(), feature, steps...)
+}
+
+// RegisterUpdateCheckStepsOn is RegisterUpdateCheckSteps against a caller's
+// registry. Nil steps contribute nothing.
+func RegisterUpdateCheckStepsOn(r features.Registry, feature props.FeatureID, steps ...UpdateCheckStep) {
+	for _, step := range steps {
+		if step != nil {
+			r.Contribute(feature, SlotUpdateCheck, step)
+		}
+	}
+}
+
 // RegisterChecks contributes diagnostic check providers for a feature.
 func RegisterChecks(feature props.FeatureID, cps []CheckProvider) {
 	for _, cp := range cps {
@@ -179,6 +203,11 @@ func AssetsIn(s features.Snapshot) map[props.FeatureID][]AssetBundle {
 // RootCommandsIn is the root-command providers of every contributing feature.
 func RootCommandsIn(s features.Snapshot) map[props.FeatureID][]RootCommandProvider {
 	return contributionsBy[RootCommandProvider](s, SlotRootCommand)
+}
+
+// UpdateCheckStepsIn is the update-check steps of every contributing feature.
+func UpdateCheckStepsIn(s features.Snapshot) map[props.FeatureID][]UpdateCheckStep {
+	return contributionsBy[UpdateCheckStep](s, SlotUpdateCheck)
 }
 
 // ChecksIn is GetChecks over a snapshot.
