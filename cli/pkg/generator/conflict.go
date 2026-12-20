@@ -402,6 +402,7 @@ func (g *Generator) reportConflicts() {
 
 	g.reportBehaviourChanges()
 	g.reportReleasePair()
+	g.reportRotationPair()
 
 	sorted := append([]keptFile{}, kept...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].RelPath < sorted[j].RelPath })

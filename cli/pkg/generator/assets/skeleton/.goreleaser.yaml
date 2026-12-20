@@ -126,6 +126,12 @@ uploads:
     signature: true
     custom_headers:
       JOB-TOKEN: "{{ "{{" }} .Env.CI_JOB_TOKEN {{ "}}" }}"
+{{- if .AttachesRotationToRelease }}
+    extra_files:
+      # Matches nothing until a key-rotation manifest is in release/rotation/;
+      # optional_assets in .colophon.yaml links what this uploads.
+      - glob: release/rotation/rotate-keys.json{,.minisig}
+{{- end }}
 {{ end }}
 {{ else if and .Hosted .ForgeTokenType -}}
 release:

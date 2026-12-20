@@ -750,30 +750,45 @@ func (d skeletonTemplateData) HomebrewURLTemplate() string {
 // 0219 D1). GitHub waits on colophon#63.
 func (d skeletonTemplateData) AttachesAssetsAtTag() bool { return d.GitLabCI() }
 
-// AttachesRotationToRelease reports whether goreleaser attaches a committed
-// key-rotation manifest to the forge release itself (spec 0101 D12, #197).
+// AttachesRotationToRelease reports whether the release carries a committed
+// key-rotation manifest (spec 0101 D12, #197, spec 0230).
 func (d skeletonTemplateData) AttachesRotationToRelease() bool {
-	return attachesRotationToRelease(d.ReleaseProvider, d.Signing)
+	return attachesRotationToRelease(d.ForgeBackend, d.ReleaseProvider, d.Signing)
 }
 
-// attachesRotationToRelease is true for a project that signs on a forge channel
-// where goreleaser creates the release (#197, #221). A GitLab release is
-// created by colophon, which cannot link the manifest yet (colophon#76), and
-// the static channel stages it through releasemanifest instead.
-func attachesRotationToRelease(releaseProvider string, signing ManifestSigning) bool {
+// attachesRotationToRelease is true for a project that signs on a forge
+// channel. goreleaser attaches the manifest to a release it creates; where
+// colophon creates the release, goreleaser uploads it and colophon links it
+// (spec 0230 D1). The static channel stages it through releasemanifest.
+func attachesRotationToRelease(backend props.FeatureID, releaseProvider string, signing ManifestSigning) bool {
+	if !signing.SignsReleases() {
+		return false
+	}
+
+	if rotationLinkedByColophon(backend, releaseProvider) {
+		return true
+	}
+
 	switch props.FeatureID(releaseProvider) {
 	case forge.GithubFeature, forge.GiteaFeature, forge.CodebergFeature:
-		return signing.SignsReleases()
+		return true
 	default:
 		return false
 	}
 }
 
+// rotationLinkedByColophon reports a forge-channel release built on GitLab
+// CI, which colophon creates from what goreleaser uploaded (spec 0219, spec
+// 0230 D1).
+func rotationLinkedByColophon(backend props.FeatureID, releaseProvider string) bool {
+	return releaseProvider != props.ReleaseSourceStatic && ciForge(backend, releaseProvider) == string(forge.GitlabFeature)
+}
+
 // usesReleaseManifestTool reports whether a project runs cmd/releasemanifest:
 // the static channel builds its manifest with it, and a forge release that
 // attaches a rotation manifest verifies it with it first.
-func usesReleaseManifestTool(releaseProvider string, signing ManifestSigning) bool {
-	return releaseProvider == props.ReleaseSourceStatic || attachesRotationToRelease(releaseProvider, signing)
+func usesReleaseManifestTool(backend props.FeatureID, releaseProvider string, signing ManifestSigning) bool {
+	return releaseProvider == props.ReleaseSourceStatic || attachesRotationToRelease(backend, releaseProvider, signing)
 }
 
 // GenericPackageUploadTarget is where goreleaser's uploads pipe puts each

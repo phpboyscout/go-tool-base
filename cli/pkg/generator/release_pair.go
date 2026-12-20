@@ -46,6 +46,60 @@ func (g *Generator) reportReleasePair() {
 	}
 }
 
+// reportRotationPair warns when a regenerate held back one of a GitLab
+// project's release files and the two halves of the rotation manifest now
+// disagree, or both are there for a colophon that refuses the key (spec 0230
+// D4, D6). It reads the files as they are on disk and edits nothing.
+func (g *Generator) reportRotationPair() {
+	if !g.heldBack(goreleaserFile) && !g.heldBack(colophonFile) && !g.heldBack(gitlabCIFile) {
+		return
+	}
+
+	gr, err := afero.ReadFile(g.props.FS, filepath.Join(g.config.Path, goreleaserFile))
+	if err != nil {
+		return
+	}
+
+	_, uploaded := gitlabGoreleaserPlaced(gr)
+	linked := g.colophonLinksRotation()
+
+	switch {
+	case uploaded != linked:
+		g.props.Logger.Warn("the rotation manifest's release halves disagree, because this run kept one of the files",
+			"uploaded by "+goreleaserFile, uploaded,
+			"linked by "+colophonFile, linked,
+			"consequence", "a release with a manifest committed is refused, or ships without it",
+			"see", rotationMigrationURL)
+	case linked && !g.colophonReadsOptionalAssets(g.componentSource()):
+		g.props.Logger.Warn("optional_assets in "+colophonFile+" is a key the colophon in "+gitlabCIFile+" refuses, because this run kept the CI file",
+			"consequence", "every colophon job stops on "+colophonFile,
+			"change", "move the cicd pin to "+colophonOptionalAssetsCICDFloor+" or later",
+			"see", rotationMigrationURL)
+	}
+}
+
+func (g *Generator) colophonLinksRotation() bool {
+	raw, err := afero.ReadFile(g.props.FS, filepath.Join(g.config.Path, colophonFile))
+	if err != nil {
+		return false
+	}
+
+	doc, ok := decodeOne(raw)
+	assets, _ := doc["optional_assets"].([]any)
+
+	return ok && slices.Contains(assets, any(releaseRotationGlob))
+}
+
+// componentSource is the cicd include base the manifest records.
+func (g *Generator) componentSource() string {
+	m, err := g.loadManifest()
+	if err != nil {
+		return resolveCIComponentSource("")
+	}
+
+	return resolveCIComponentSource(m.Properties.CI.ComponentSource)
+}
+
 // heldBack reports whether this run left rel as it was, by a declined
 // conflict or an ignore rule.
 func (g *Generator) heldBack(rel string) bool {

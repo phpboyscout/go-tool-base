@@ -70,30 +70,14 @@ func TestGenerateSkeleton_ForgeReleaseCarriesTheRotationManifest(t *testing.T) {
 func TestGenerateSkeleton_ForgeReleaseWithoutTheRotationManifest(t *testing.T) {
 	t.Parallel()
 
-	cases := map[string]SkeletonConfig{
-		"an unsigned GitHub project has no authority to verify against": signingSkeletonConfig("/work", ManifestSigning{}),
-		"a signed GitLab project waits on colophon to link it (colophon#76)": func() SkeletonConfig {
-			cfg := gitlabReleaseConfig(ReleaseChannelForge)
-			cfg.Signing = releaseSigning
+	fs := afero.NewMemMapFs()
+	g := newSkeletonGeneratorForTest(t, fs)
+	require.NoError(t, g.GenerateSkeleton(context.Background(), signingSkeletonConfig("/work", ManifestSigning{})))
 
-			return cfg
-		}(),
-	}
-
-	for name, cfg := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			fs := afero.NewMemMapFs()
-			g := newSkeletonGeneratorForTest(t, fs)
-			require.NoError(t, g.GenerateSkeleton(context.Background(), cfg))
-
-			gr := readGenerated(t, fs, "/work/.goreleaser.yaml")
-			assert.NotContains(t, gr, "--verify-only")
-			assert.NotContains(t, gr, "rotate-keys.json")
-			assert.NotContains(t, readGenerated(t, fs, "/work/go.mod"), releaseManifestTool)
-		})
-	}
+	gr := readGenerated(t, fs, "/work/.goreleaser.yaml")
+	assert.NotContains(t, gr, "--verify-only", "an unsigned project has no authority to verify against")
+	assert.NotContains(t, gr, "rotate-keys.json")
+	assert.NotContains(t, readGenerated(t, fs, "/work/go.mod"), releaseManifestTool)
 }
 
 // newUnsignedProject generates a project without signing, as one that enables
@@ -292,21 +276,6 @@ func TestEnableSigning_HalfWiredConfigIsAdvised(t *testing.T) {
 
 	assert.NotContains(t, readGenerated(t, fs, "/work/.goreleaser.yaml"), releaseRotationGlob)
 	assert.Equal(t, releaseRotationGlob, attrValue(t, buf, "add the rotation manifest's two lines", "release.extra_files.glob"))
-}
-
-func TestAttachesRotationToRelease(t *testing.T) {
-	t.Parallel()
-
-	for provider, want := range map[string]bool{
-		"github": true, "gitlab": false, "gitea": true, "codeberg": true, "bitbucket": false, "static": false, "": false,
-	} {
-		assert.Equal(t, want, attachesRotationToRelease(provider, releaseSigning), provider)
-		assert.False(t, attachesRotationToRelease(provider, ManifestSigning{}), provider+" unsigned")
-	}
-
-	assert.True(t, usesReleaseManifestTool("static", ManifestSigning{}), "the static channel always builds its manifest")
-	assert.True(t, usesReleaseManifestTool("gitea", releaseSigning), "the before hook runs it")
-	assert.False(t, usesReleaseManifestTool("gitlab", releaseSigning))
 }
 
 func TestEnableSigning_IgnoredGitHubConfigIsAdvised(t *testing.T) {

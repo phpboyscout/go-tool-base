@@ -12,3 +12,11 @@
 # announce:             # tell people about each release
 #   discord:
 #     webhook: $DISCORD_RELEASE_WEBHOOK
+{{- if .AttachesRotationToRelease }}
+
+# A key-rotation manifest committed to release/rotation/ is linked only when
+# it is there (go-tool-base spec 0101 D12); the gitlab-generic upload in
+# .goreleaser.yaml uploads the same files.
+optional_assets:
+  - release/rotation/rotate-keys.json{,.minisig}
+{{- end }}

@@ -27,6 +27,19 @@ const (
 	rotationGlobLines = "    # Matches nothing until a key-rotation manifest is in release/rotation/.\n" +
 		"    - glob: " + releaseRotationGlob + "\n"
 	rotationGlobBlock = "  extra_files:\n" + rotationGlobLines
+
+	// Where colophon creates the release (spec 0230), goreleaser's
+	// gitlab-generic upload carries the glob and .colophon.yaml links it.
+	gitlabRotationGlobLines = "      # Matches nothing until a key-rotation manifest is in release/rotation/;\n" +
+		"      # optional_assets in .colophon.yaml links what this uploads.\n" +
+		"      - glob: " + releaseRotationGlob + "\n"
+	gitlabRotationGlobBlock = "    extra_files:\n" + gitlabRotationGlobLines
+
+	colophonRotationEntry = "  - " + releaseRotationGlob + "\n"
+	colophonRotationBlock = "# A key-rotation manifest committed to release/rotation/ is linked only when\n" +
+		"# it is there (go-tool-base spec 0101 D12); the gitlab-generic upload in\n" +
+		"# .goreleaser.yaml uploads the same files.\n" +
+		"optional_assets:\n" + colophonRotationEntry
 )
 
 // anyIndent lets a removal stand whatever follows it.
@@ -46,7 +59,11 @@ type removal struct {
 // stays byte-for-byte. A file gtb may not edit, or whose shape the splice
 // cannot place them in, is advised.
 func (g *Generator) applyRotationWiring(fullPath, relPath string, content []byte, m *Manifest, mayEdit bool) ([]byte, error) {
-	want := attachesRotationToRelease(m.ReleaseSource.Type, m.Properties.Signing)
+	if rotationLinkedByColophon(m.ReleaseSource.Backend, m.ReleaseSource.Type) {
+		return g.applyGitLabRotationWiring(fullPath, relPath, content, m, mayEdit)
+	}
+
+	want := attachesRotationToRelease(m.ReleaseSource.Backend, m.ReleaseSource.Type, m.Properties.Signing)
 
 	switch rotationWiringState(content, want) {
 	case rotationWired:
@@ -146,6 +163,12 @@ func spliceRotationWiring(content []byte) ([]byte, bool) {
 	return checkedRotationEdit(content, strings.Join(lines, ""), true)
 }
 
+// rotationHookRemovals are the shapes the verify hook was written in, the
+// widest first.
+var rotationHookRemovals = []removal{
+	{"before:\n  hooks:\n" + rotationHookBlock, 0}, {"  hooks:\n" + rotationHookBlock, 2}, {rotationHookBlock, anyIndent},
+}
+
 // unspliceRotationWiring removes the lines spliceRotationWiring or the
 // skeleton wrote, and refuses when any trace of them is left.
 func unspliceRotationWiring(content []byte) ([]byte, bool) {
@@ -153,16 +176,22 @@ func unspliceRotationWiring(content []byte) ([]byte, bool) {
 		return nil, false
 	}
 
-	s := string(content)
+	s := unspliceSpans(string(content), [][]removal{
+		rotationHookRemovals,
+		{{"release:\n" + rotationGlobBlock, 0}, {rotationGlobBlock, 2}, {rotationGlobLines, anyIndent}},
+	})
 
-	// Both spans are found in the author's file and cut from the end first, so
+	return checkedRotationEdit(content, s, false)
+}
+
+// unspliceSpans cuts the first span of each group that s holds at a line
+// start with nothing of the author's left beneath it.
+func unspliceSpans(s string, groups [][]removal) string {
+	// Every span is found in the author's file and cut from the end first, so
 	// each blank-line check sees the bytes as the author left them.
 	var cuts []cut
 
-	for _, candidates := range [][]removal{
-		{{"before:\n  hooks:\n" + rotationHookBlock, 0}, {"  hooks:\n" + rotationHookBlock, 2}, {rotationHookBlock, anyIndent}},
-		{{"release:\n" + rotationGlobBlock, 0}, {rotationGlobBlock, 2}, {rotationGlobLines, anyIndent}},
-	} {
+	for _, candidates := range groups {
 		for _, r := range candidates {
 			if at := indexAtLineStart(s, r.span); at >= 0 && nextIndentAtMost(s[at+len(r.span):], r.maxIndent) {
 				cuts = append(cuts, cut{at, len(r.span), r.maxIndent == 0})
@@ -178,7 +207,7 @@ func unspliceRotationWiring(content []byte) ([]byte, bool) {
 		s = removeSpan(s, c.at, c.n, c.whole)
 	}
 
-	return checkedRotationEdit(content, s, false)
+	return s
 }
 
 type cut struct {
