@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	mcpcobra "gitlab.com/phpboyscout/go/mcp/cobra"
 	"gitlab.com/phpboyscout/go/mcp/server"
 
+	configcmd "gitlab.com/phpboyscout/go-tool-base/pkg/cmd/config"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/mcp"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -52,7 +54,8 @@ func toolFor(t *testing.T, author props.Tool, extra ...cli.Option) (*cobra.Comma
 	root.PersistentFlags().String("output", "text", "output format")
 
 	config := setup.Wrap(props.ConfigCmd, &cobra.Command{Use: "config", Short: "c", RunE: setup.GroupRunE})
-	config.Register(setup.Wrap(props.ConfigCmd, &cobra.Command{Use: "get", Short: "g", Run: func(*cobra.Command, []string) {}}))
+	// The real config get, so a test sees the flags it really declares (#297).
+	config.Register(setup.Wrap(props.ConfigCmd, configcmd.NewCmdGet(p, configcmd.NewMasker())))
 
 	post := setup.Wrap("post", &cobra.Command{Use: "post", Short: "publish", Run: func(*cobra.Command, []string) {}})
 	post.Flags().String("channel", "", "target")
@@ -206,6 +209,43 @@ func toolNames(t *testing.T, result json.RawMessage) []string {
 	}
 
 	return names
+}
+
+// An agent never gets the real config get's --unmask, so never reads a stored
+// credential in clear, whichever way the tool publishes its commands (#297).
+func TestNewCmdMCP_NeverPublishesUnmask(t *testing.T) {
+	t.Parallel()
+
+	direct, stop := session(t, props.MCPDirect)
+	listed := direct.call(t, "tools/list", `{}`)
+	stop()
+
+	var list struct {
+		Tools []exported `json:"tools"`
+	}
+	require.NoError(t, json.Unmarshal(listed, &list))
+
+	i := slices.IndexFunc(list.Tools, func(tool exported) bool { return tool.Name == "tool_config_get" })
+	require.GreaterOrEqual(t, i, 0)
+	assertWithholdsUnmask(t, list.Tools[i], "direct mode")
+
+	compact, stop := session(t, "")
+	details := compact.call(t, "tools/call", `{"name":"get_tool_details","arguments":{"name":"tool_config_get"}}`)
+	stop()
+
+	var detailed struct {
+		Tool exported `json:"structuredContent"`
+	}
+	require.NoError(t, json.Unmarshal(details, &detailed))
+	assertWithholdsUnmask(t, detailed.Tool, "compact mode")
+}
+
+func assertWithholdsUnmask(t *testing.T, tool exported, mode string) {
+	t.Helper()
+
+	flags := tool.Schema.Properties.Flags.Properties
+	assert.Contains(t, flags, "output", "%s: config get's other flags are published", mode)
+	assert.NotContains(t, flags, "unmask", mode)
 }
 
 func TestNewCmdMCP_PublicationModeFollowsTheTool(t *testing.T) {

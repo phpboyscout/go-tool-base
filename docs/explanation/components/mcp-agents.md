@@ -263,6 +263,10 @@ applied once, so a tool built on GTB gets them without saying anything:
   `--accessible` steer the process, not the command, and `--config` would let a
   client point the tool at another configuration file. `--output` stays, because
   a client wants JSON.
+- **`--unmask` is withheld from every command.** It shows a stored credential
+  in clear, so an agent can call `config get` and read the masked value, never
+  the secret. A tool's own command with an `--unmask` flag loses it on the MCP
+  surface too. At a terminal the flag is unchanged.
 - **Operations are grouped by feature.** The `setup.Wrap` feature ID becomes the
   operation's group, so `search_tools` narrowed by `config` or `telemetry` means
   the same thing in every GTB tool.

@@ -37,12 +37,13 @@ func init() {
 	})
 }
 
-// globalFlags are the root's persistent flags every command inherits. They
-// steer the process, not the command, so a client never sees them: --config
-// would let it point the tool at another configuration file, and the rest
-// describe the terminal it is not sitting at. --output stays, because a
+// withheldFlags are never published. The root's persistent flags steer the
+// process, not the command: --config would let a client point the tool at
+// another configuration file, and the rest describe the terminal it is not
+// sitting at. --unmask shows a stored credential in clear, which an agent
+// never gets, in any command of any tool (#297). --output stays, because a
 // client wants JSON.
-var globalFlags = map[string]bool{"config": true, "debug": true, "ci": true, "accessible": true}
+var withheldFlags = map[string]bool{"config": true, "debug": true, "ci": true, "accessible": true, "unmask": true}
 
 // NewCmdMCP builds the `mcp` command for a tool: exposure from the command
 // tree's own markers less the author's withhold list, the framework's global
@@ -87,7 +88,7 @@ func BindingOptions(p *props.Props) []mcpcobra.BindingOption {
 
 	return []mcpcobra.BindingOption{
 		mcpcobra.WithExposure(func(cmd *cobra.Command) bool { return exposed(cmd) && !withheld(cmd) }),
-		mcpcobra.WithFlagFilter(func(_ *cobra.Command, flag *pflag.Flag) bool { return !globalFlags[flag.Name] }),
+		mcpcobra.WithFlagFilter(func(_ *cobra.Command, flag *pflag.Flag) bool { return !withheldFlags[flag.Name] }),
 		mcpcobra.WithGroup(featureGroup),
 	}
 }
