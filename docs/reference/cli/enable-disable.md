@@ -70,6 +70,15 @@ template source is left as it is with a warning. An existing `signs:` block is
 updated if it's gtb's own and the file is unedited; otherwise you get the block to
 paste.
 
+With `--key-id` on a forge channel, it also adds the lines that put a committed
+key-rotation manifest on each release, and `disable signing` takes them out. On
+GitHub, Gitea and Codeberg they are a `before` hook and `release.extra_files` in
+`.goreleaser.yaml`. On GitLab they are the hook, an `extra_files` glob on the
+`gitlab-generic` upload, and `optional_assets` in `.colophon.yaml`. gtb writes
+the GitLab lines only for a colophon that reads `optional_assets` (cicd
+`v0.68.3` or later), and writes both files or neither. See
+[which channels carry the manifest](../../how-to/generate-rotation-key.md#which-channels-carry-the-manifest).
+
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--email` | — | Release WKD email (`external_key_email`); enables the external trust-anchor leg. |

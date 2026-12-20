@@ -219,16 +219,16 @@ release from then on carries them, on the channels that can.
 - **GitHub, Gitea and Codeberg, on the forge channel,** attach them to the
   release, once signing is on. A goreleaser `before` hook checks them first, by
   the same rules the static channel applies, and stops the release if they fail.
-- **GitLab, on the forge channel,** doesn't carry them yet. colophon creates
-  the release and links only what goreleaser recorded, and an uploaded extra
-  file isn't recorded
-  ([colophon#76](https://gitlab.com/phpboyscout/colophon/-/work_items/76)).
-  Until that lands, a GitLab project that may need to rotate should release on
-  the static channel.
+- **GitLab, on the forge channel,** uploads them and has colophon link them,
+  once signing is on. The same `before` hook checks them first. goreleaser's
+  `gitlab-generic` upload carries the glob, and `optional_assets` in
+  `.colophon.yaml` links what it uploaded. This needs cicd `v0.68.3` or later,
+  whose colophon reads `optional_assets` (see
+  [the GitLab section below](#on-gitlab)).
 - **Bitbucket** can't release on the forge channel, because goreleaser has no
   Bitbucket release support.
 
-A signed project gets the two lines in `.goreleaser.yaml` from
+A signed GitHub, Gitea or Codeberg project gets the two lines in `.goreleaser.yaml` from
 `gtb generate project`, and from `gtb regenerate project` when the file is
 unedited. `gtb enable signing` adds them to an edited file too, leaving the rest
 of it as it was, and `gtb disable signing` removes them. So a project whose
@@ -262,6 +262,39 @@ release:
   extra_files:
     - glob: release/rotation/rotate-keys.json{,.minisig}
 ```
+
+### On GitLab
+
+A GitLab project on the forge channel needs two files to agree. colophon
+creates the release from what goreleaser uploaded, and refuses a release whose
+checkout has a manifest that goreleaser didn't upload. So gtb writes both
+halves or neither, and `gtb enable signing` and `gtb disable signing` plan both
+files before writing either.
+
+```yaml
+# .goreleaser.yaml, the before hook as above, and under the uploads entry
+uploads:
+  - name: gitlab-generic
+    extra_files:
+      - glob: release/rotation/rotate-keys.json{,.minisig}
+
+# .colophon.yaml
+optional_assets:
+  - release/rotation/rotate-keys.json{,.minisig}
+```
+
+colophon before 0.22.0 refuses all of `.colophon.yaml` on `optional_assets`,
+so `gtb enable signing` reads the colophon include in `.gitlab-ci.yml` first.
+It adds the lines only for a cicd pin of `v0.68.3` or later from the source the
+manifest records, or for an `image:` input of `release-tools` `v0.2.6` or
+later. Anything else, including `main` or a SHA, writes nothing and says why.
+`gtb disable signing` removes the lines whatever the pin.
+
+gtb leaves both files alone, and prints every line, when either is in
+`.gtb/ignore`, when `.goreleaser.yaml` has no `gitlab-generic` upload, or when
+`optional_assets` is a flow-style list, carries an anchor or alias, or isn't a
+list. The [migration note](../reference/migration/v0.x-generated-gitlab-releases-carry-the-rotation-manifest.md)
+covers moving an existing project across.
 
 `gtb disable signing` removes only the lines gtb wrote, with their comments,
 and keeps any hooks or release files you added beside them. It leaves the

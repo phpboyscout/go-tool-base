@@ -388,9 +388,8 @@ update. If those copies embed the manifest authority from
 [Publish your public key](publish-your-public-key.md#and-a-manifest-authority),
 and your releases are published on a channel that carries it, a rotation
 manifest moves them to the new key without a reinstall. The static channel
-carries it, and so do GitHub, Gitea and Codeberg releases. GitLab releases
-don't yet, and copies that update from them need the reinstall at the end of
-this section. See
+carries it, and so do GitHub, Gitea, Codeberg and GitLab releases. A GitLab
+project needs cicd `v0.68.3` or later for it. See
 [which channels carry a manifest](../how-to/generate-rotation-key.md#which-channels-carry-the-manifest).
 
 A key that is lost but not compromised needs nothing revoked, so the manifest only adds
