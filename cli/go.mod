@@ -4,14 +4,14 @@ go 1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
-	charm.land/bubbletea/v2 v2.3.0
+	charm.land/bubbletea/v2 v2.4.1
 	charm.land/huh/v2 v2.0.3
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/ProtonMail/go-crypto v1.5.2
 	github.com/cucumber/godog v0.16.0
 	github.com/dave/dst v0.28.0
 	github.com/dave/jennifer v1.7.1
-	github.com/go-git/go-git/v5 v5.19.4
+	github.com/go-git/go-git/v5 v5.19.5
 	github.com/invopop/jsonschema v0.14.0
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
@@ -21,7 +21,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	gitlab.com/phpboyscout/go-tool-base v0.58.0
 	gitlab.com/phpboyscout/go/chat v0.42.2
-	gitlab.com/phpboyscout/go/chat-anthropic v0.24.5
+	gitlab.com/phpboyscout/go/chat-anthropic v0.24.6
 	gitlab.com/phpboyscout/go/chat-bedrock v0.9.5
 	gitlab.com/phpboyscout/go/chat-gemini v0.21.4
 	gitlab.com/phpboyscout/go/chat-mcptools v0.3.5
@@ -33,15 +33,15 @@ require (
 	gitlab.com/phpboyscout/go/errors v0.4.1
 	gitlab.com/phpboyscout/go/features v0.1.2
 	gitlab.com/phpboyscout/go/forge v0.40.6
-	gitlab.com/phpboyscout/go/forge-bitbucket v0.20.6
-	gitlab.com/phpboyscout/go/forge-gitea v0.33.8
+	gitlab.com/phpboyscout/go/forge-bitbucket v0.20.7
+	gitlab.com/phpboyscout/go/forge-gitea v0.33.9
 	gitlab.com/phpboyscout/go/forge-github v0.32.7
-	gitlab.com/phpboyscout/go/forge-gitlab v0.33.9
+	gitlab.com/phpboyscout/go/forge-gitlab v0.33.10
 	gitlab.com/phpboyscout/go/plugin v0.1.0
 	gitlab.com/phpboyscout/go/redact v0.3.7
-	gitlab.com/phpboyscout/go/repo v0.9.6
+	gitlab.com/phpboyscout/go/repo v0.9.7
 	gitlab.com/phpboyscout/go/signing v0.16.5
-	gitlab.com/phpboyscout/go/signing-minisign v0.1.2
+	gitlab.com/phpboyscout/go/signing-minisign v0.1.3
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.2
 	gitlab.com/phpboyscout/go/transit v0.3.6
@@ -67,24 +67,24 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/internal v1.13.1 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
-	github.com/anthropics/anthropic-sdk-go/v2 v2.22.0 // indirect
+	github.com/anthropics/anthropic-sdk-go/v2 v2.23.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
-	github.com/aws/aws-sdk-go-v2 v1.50.0 // indirect
+	github.com/aws/aws-sdk-go-v2 v1.51.0 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.31 // indirect
-	github.com/aws/aws-sdk-go-v2/config v1.34.0 // indirect
-	github.com/aws/aws-sdk-go-v2/credentials v1.22.0 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.14 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.17 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.17 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.17 // indirect
+	github.com/aws/aws-sdk-go-v2/config v1.34.1 // indirect
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.1 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.15 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.18 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.18 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.18 // indirect
 	github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.66.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.29 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.17 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.16.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.41.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.57.0 // indirect
-	github.com/aws/smithy-go v1.30.1 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.30 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.18 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.1 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.1 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.1 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.1 // indirect
+	github.com/aws/smithy-go v1.31.0 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
@@ -185,10 +185,10 @@ require (
 	github.com/yuin/goldmark v1.8.6 // indirect
 	github.com/yuin/goldmark-emoji v1.0.6 // indirect
 	github.com/zalando/go-keyring v0.2.9 // indirect
-	gitlab.com/gitlab-org/api/client-go/v3 v3.67.0 // indirect
+	gitlab.com/gitlab-org/api/client-go/v3 v3.68.0 // indirect
 	gitlab.com/phpboyscout/go/aferobilly v0.2.5 // indirect
 	gitlab.com/phpboyscout/go/authn v0.3.2 // indirect
-	gitlab.com/phpboyscout/go/awsclient v0.1.9 // indirect
+	gitlab.com/phpboyscout/go/awsclient v0.1.10 // indirect
 	gitlab.com/phpboyscout/go/browser v0.2.4 // indirect
 	gitlab.com/phpboyscout/go/changelog v0.6.5 // indirect
 	gitlab.com/phpboyscout/go/clientlifecycle v0.3.0 // indirect
