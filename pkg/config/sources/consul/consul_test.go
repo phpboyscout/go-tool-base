@@ -44,9 +44,9 @@ func TestFactory_ReadsThePrefix(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token.Store(r.Header.Get("X-Consul-Token"))
 
-		_ = json.NewEncoder(w).Encode([]map[string]any{
+		assert.NoError(t, json.NewEncoder(w).Encode([]map[string]any{
 			{"Key": "team/mytool/log/level", "Value": []byte("debug"), "ModifyIndex": 1},
-		})
+		}))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -82,9 +82,9 @@ func TestFactory_DatacenterAndAValueFormat(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		dc.Store(r.URL.Query().Get("dc"))
 
-		_ = json.NewEncoder(w).Encode([]map[string]any{
+		assert.NoError(t, json.NewEncoder(w).Encode([]map[string]any{
 			{"Key": "team/mytool/db", "Value": []byte(`{"host": "db.internal"}`), "ModifyIndex": 1},
-		})
+		}))
 	}))
 	t.Cleanup(srv.Close)
 

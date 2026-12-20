@@ -43,10 +43,10 @@ func TestFactory_ReadsOneSecret(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "secretsmanager.GetSecretValue", r.Header.Get("X-Amz-Target"))
 		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
-		_ = json.NewEncoder(w).Encode(map[string]any{ //nolint:gosec // a fake secret in an httptest double
+		assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{ //nolint:gosec // a fake secret in an httptest double
 			"ARN": "arn:aws:secretsmanager:eu-west-2:1:secret:app", "Name": "app",
 			"SecretString": `{"db":{"host":"db.internal"}}`, "VersionId": "v1", "VersionStages": []string{"AWSCURRENT"},
-		})
+		}))
 	}))
 	t.Cleanup(srv.Close)
 

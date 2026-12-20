@@ -24,14 +24,14 @@ func TestFactory_ReadsAPrefixWithItsOptions(t *testing.T) {
 
 		switch r.Header.Get("X-Amz-Target") {
 		case "secretsmanager.ListSecrets":
-			_ = json.NewEncoder(w).Encode(map[string]any{"SecretList": []map[string]any{
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{"SecretList": []map[string]any{
 				{"ARN": "arn:aws:secretsmanager:eu-west-2:1:secret:team/db", "Name": "team/db"},
-			}})
+			}}))
 		default:
-			_ = json.NewEncoder(w).Encode(map[string]any{ //nolint:gosec // a fake secret in an httptest double
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{ //nolint:gosec // a fake secret in an httptest double
 				"ARN": "arn:aws:secretsmanager:eu-west-2:1:secret:team/db", "Name": "team/db",
 				"SecretString": `{"host":"db.internal"}`, "VersionId": "v1", "VersionStages": []string{"AWSPREVIOUS"},
-			})
+			}))
 		}
 	}))
 	t.Cleanup(srv.Close)

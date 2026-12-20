@@ -9,7 +9,7 @@ import (
 	"gitlab.com/phpboyscout/go/changelog"
 )
 
-const filePerm = 0o644
+const filePerm = 0o600
 
 func newGenerateCmd() *cobra.Command {
 	var (

@@ -32,7 +32,7 @@ import (
 
 const (
 	dirMode   = 0o755
-	fileMode  = 0o644
+	fileMode  = 0o600
 	exitUsage = 2
 )
 

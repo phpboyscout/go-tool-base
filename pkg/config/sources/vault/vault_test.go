@@ -38,10 +38,10 @@ func kvV2(t *testing.T, token *atomic.Value) *httptest.Server {
 			return
 		}
 
-		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
+		assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
 			"data":     map[string]any{"db": map[string]any{"host": "db.internal"}},
 			"metadata": map[string]any{"version": 3},
-		}})
+		}}))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -102,12 +102,12 @@ func TestFactory_ReadsEverySecretUnderAPrefix(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/secret/metadata/team", "/v1/secret/metadata/team/":
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"keys": []string{"db"}}})
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"keys": []string{"db"}}}))
 		case "/v1/secret/data/team/db":
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
 				"data":     map[string]any{"host": "db.internal"},
 				"metadata": map[string]any{"version": 1},
-			}})
+			}}))
 		default:
 			// Vault's own 404, which its client reads as no secret.
 			w.WriteHeader(http.StatusNotFound)

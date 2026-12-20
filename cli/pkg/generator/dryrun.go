@@ -218,7 +218,7 @@ func (g *Generator) materialiseOverlay(overlay afero.Fs, projectPath, targetDir 
 
 		g.props.Logger.Debug("materialising file", "path", relPath)
 
-		return os.WriteFile(destPath, content, DefaultFileMode)
+		return os.WriteFile(destPath, content, materialisedFileMode)
 	})
 }
 
@@ -245,22 +245,22 @@ func (g *Generator) runDryRunPostProcessing(ctx context.Context, dir string, pp 
 // produces a DryRunResult describing what would change. When basePath and
 // overlayPath differ (materialised mode), files are read from separate
 // directory trees on the same filesystem.
-func produceDryRunResult(base, overlay afero.Fs, paths ...string) (*DryRunResult, error) {
-	var basePath, overlayPath string
+const (
+	// maxDryRunPaths is a base path and an overlay path.
+	maxDryRunPaths = 2
+	// materialisedFileMode is for the dry run's temporary copy, which only its
+	// own post-processing reads.
+	materialisedFileMode = 0o600
+)
 
-	switch len(paths) {
-	case 1:
-		// Same path on both filesystems (overlay mode).
-		basePath = paths[0]
-		overlayPath = paths[0]
-	case 2: //nolint:mnd // basePath and overlayPath
-		// Separate paths (materialised mode): base is the original project,
-		// overlay is the temp directory.
-		basePath = paths[0]
-		overlayPath = paths[1]
-	default:
+func produceDryRunResult(base, overlay afero.Fs, paths ...string) (*DryRunResult, error) {
+	// One path is overlay mode, the same path on both filesystems. Two is
+	// materialised mode: the original project, then the temp directory.
+	if len(paths) == 0 || len(paths) > maxDryRunPaths {
 		return nil, errors.New("produceDryRunResult requires 1 or 2 path arguments")
 	}
+
+	basePath, overlayPath := paths[0], paths[len(paths)-1]
 
 	result := &DryRunResult{}
 

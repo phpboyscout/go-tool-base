@@ -332,7 +332,7 @@ func TestCurrentTag(t *testing.T) {
 		switch r.URL.Path {
 		case "/acme/present/latest.json":
 			p := static.Pointer{Schema: 1, Tool: "fixtool", Tag: "v1.1.0", Manifest: srv.URL + "/acme/present/v1.1.0/release.json", PublishedAt: "2026-09-19T12:00:00Z"}
-			_ = json.NewEncoder(w).Encode(p)
+			assert.NoError(t, json.NewEncoder(w).Encode(p))
 		case "/acme/escapes/latest.json":
 			_, _ = w.Write([]byte(`{"schema":1,"tool":"fixtool","tag":"v1.1.0","manifest":"https://elsewhere.example.com/release.json","published_at":"2026-09-19T12:00:00Z"}`))
 		default:

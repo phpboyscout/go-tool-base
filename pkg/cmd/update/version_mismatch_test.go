@@ -39,7 +39,7 @@ func relabelledChannel(t *testing.T) string {
 		case []byte:
 			_, _ = w.Write(body)
 		default:
-			_ = json.NewEncoder(w).Encode(body)
+			assert.NoError(t, json.NewEncoder(w).Encode(body))
 		}
 	}))
 	t.Cleanup(srv.Close)

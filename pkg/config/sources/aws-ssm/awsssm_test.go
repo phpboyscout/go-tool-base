@@ -37,9 +37,9 @@ func TestFactory_ReadsThePrefix(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "AmazonSSM.GetParametersByPath", r.Header.Get("X-Amz-Target"))
 		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
-		_ = json.NewEncoder(w).Encode(map[string]any{"Parameters": []map[string]any{
+		assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{"Parameters": []map[string]any{
 			{"Name": "/team/mytool/log/level", "Type": "String", "Value": "debug", "Version": 1},
-		}})
+		}}))
 	}))
 	t.Cleanup(srv.Close)
 

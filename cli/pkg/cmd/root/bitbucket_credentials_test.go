@@ -33,7 +33,7 @@ func bitbucketAPI(t *testing.T) (*httptest.Server, *[2]string) {
 			seen = [2]string{user, pass}
 		}
 
-		_ = json.NewEncoder(w).Encode(map[string]any{"values": []any{}})
+		assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{"values": []any{}}))
 	}))
 	t.Cleanup(srv.Close)
 

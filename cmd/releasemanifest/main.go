@@ -55,8 +55,8 @@ import (
 const (
 	pointerTimeout  = 15 * time.Second
 	maxPointerBytes = 64 << 10
-	// documentMode: release artefacts, readable like the rest of dist.
-	documentMode = 0o644
+	// documentMode: release artefacts, read only by the job that uploads them.
+	documentMode = 0o600
 	exitUsage    = 2
 )
 

@@ -287,11 +287,10 @@ func (o *AddFlagOptions) regenerateCommand(ctx context.Context, gen *generator.G
 }
 
 func findCommand(commands []generator.ManifestCommand, path []string, currentPath []string) (*generator.ManifestCommand, []string, error) {
-	if len(path) == 0 {
+	head, tail, ok := splitHead(path)
+	if !ok {
 		return nil, nil, ErrEmptyCommandPath
 	}
-
-	head, tail := path[0], path[1:]
 
 	for _, cmd := range commands {
 		if cmd.Name == head {
@@ -312,11 +311,10 @@ func findCommand(commands []generator.ManifestCommand, path []string, currentPat
 }
 
 func updateCommandMetadataRecursive(commands *[]generator.ManifestCommand, path []string, updatedCmd generator.ManifestCommand) bool {
-	if len(path) == 0 {
+	head, tail, ok := splitHead(path)
+	if !ok {
 		return false
 	}
-
-	head, tail := path[0], path[1:]
 
 	for i := range *commands {
 		if (*commands)[i].Name == head {
@@ -331,4 +329,14 @@ func updateCommandMetadataRecursive(commands *[]generator.ManifestCommand, path 
 	}
 
 	return false
+}
+
+// splitHead returns a command path's first segment and the rest, and false
+// for an empty path.
+func splitHead(path []string) (string, []string, bool) {
+	for i, seg := range path {
+		return seg, path[i+1:], true
+	}
+
+	return "", nil, false
 }
