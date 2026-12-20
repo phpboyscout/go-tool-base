@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
+	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/credentials"
 	"gitlab.com/phpboyscout/go/errors"
 	"golang.org/x/term"
@@ -151,6 +152,15 @@ func FormTheme() huh.Theme {
 // demanded a terminal refused a piped stdin that had asked for line prompts.
 func Promptable(io props.IO) bool {
 	return io.Interactive() || io.Accessible()
+}
+
+// Attended is spec 0208's test for a question a command asks on purpose:
+// someone can answer, and this is not CI (CI=true, or the ci config key). A
+// nil view counts as no config. getenv is os.Getenv outside tests.
+func Attended(io props.IO, view config.Reader, getenv func(string) string) bool {
+	ci := getenv("CI") == "true" || (view != nil && view.GetBool("ci"))
+
+	return !ci && Promptable(io)
 }
 
 // lineReader hands out one line per Read, however many the underlying

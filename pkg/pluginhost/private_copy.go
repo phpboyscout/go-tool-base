@@ -12,7 +12,7 @@ import (
 const privateCopyPerm = 0o700
 
 // fileCopy writes binary to the run directory, readable and runnable only by
-// the host's user. A process of that user can still rewrite it, which D3
+// the user the plugin runs as. A process of that user can still rewrite it, which D3
 // already leaves outside the plugin's defence.
 func fileCopy(binary []byte, dir runDir, name string) (string, error) {
 	path := dir.join(name)
@@ -30,6 +30,10 @@ func fileCopy(binary []byte, dir runDir, name string) (string, error) {
 
 	if err := f.Close(); err != nil {
 		return "", errors.Wrap(err, "copying the plugin to run")
+	}
+
+	if err := dir.giveToOwner(path); err != nil {
+		return "", err
 	}
 
 	return path, nil

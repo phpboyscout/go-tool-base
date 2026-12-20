@@ -53,6 +53,10 @@ func privateTempDir(t *testing.T) string {
 // notRoot is the fixture's effective user ID unless a test runs it as root.
 const notRoot = 4242
 
+// alice is a user a system trust describes the plugin as; the fixture's
+// describe is faked, so nothing runs as her.
+var alice = pluginhost.RunAs{Name: "alice", UID: 4243, GID: 4243}
+
 func newHostFixture(t *testing.T) *hostFixture {
 	t.Helper()
 	keys(t)
@@ -328,11 +332,11 @@ func TestHost_SystemTrust(t *testing.T) {
 
 	f := newHostFixture(t)
 
-	_, err := f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem})
+	_, err := f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem, As: &alice})
 	require.ErrorIs(t, err, pluginhost.ErrSystemTrustUnsupported, "no system directory, no system file")
 
 	f.host.SystemDir = filepath.Join(privateTempDir(t), "etc-mytool")
-	_, err = f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem})
+	_, err = f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem, As: &alice})
 	require.NoError(t, err)
 
 	prepared, err := f.host.Prepare(t.Context(), "heavy")
@@ -359,7 +363,7 @@ func TestHost_SystemTrustIgnoresARestrictiveUmask(t *testing.T) {
 	f := newHostFixture(t)
 	f.host.SystemDir = filepath.Join(privateTempDir(t), "etc-mytool")
 
-	_, err := f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem})
+	_, err := f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem, As: &alice})
 	require.NoError(t, err)
 
 	assertMode(t, f.host.SystemDir, 0o755)

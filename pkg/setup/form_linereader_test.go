@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -143,4 +144,37 @@ func TestPromptable(t *testing.T) {
 
 	pipe.AccessibleMode = true
 	assert.True(t, setup.Promptable(pipe), "a pipe with accessible asked for takes line prompts")
+}
+
+// ciView is a config holding only the ci key, which --ci sets.
+type ciView struct{ config.Reader }
+
+func (ciView) GetBool(key string) bool { return key == "ci" }
+
+func TestAttended(t *testing.T) {
+	t.Parallel()
+
+	lines := props.StdIO{Stdin: strings.NewReader(""), AccessibleMode: true}
+	noCI := func(string) string { return "" }
+	envCI := func(key string) string {
+		if key == "CI" {
+			return "true"
+		}
+
+		return ""
+	}
+
+	for name, tc := range map[string]struct {
+		io     props.IO
+		view   config.Reader
+		getenv func(string) string
+		want   bool
+	}{
+		"someone can answer": {io: lines, getenv: noCI, want: true},
+		"CI=true":            {io: lines, getenv: envCI},
+		"the ci key":         {io: lines, view: ciView{}, getenv: noCI},
+		"nobody can answer":  {io: props.StdIO{Stdin: strings.NewReader("")}, getenv: noCI},
+	} {
+		assert.Equal(t, tc.want, setup.Attended(tc.io, tc.view, tc.getenv), name)
+	}
 }

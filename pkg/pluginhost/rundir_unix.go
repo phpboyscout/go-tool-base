@@ -32,3 +32,16 @@ func ownedDir(path string, uid int) bool {
 
 	return ok && int(stat.Uid) == uid
 }
+
+// giveToOwner hands path to the user the plugin runs as, if one is named.
+func (d runDir) giveToOwner(path string) error {
+	if d.owner == nil {
+		return nil
+	}
+
+	if err := os.Lchown(path, int(d.owner.UID), int(d.owner.GID)); err != nil {
+		return errors.Wrapf(err, "giving %s to %s", path, d.owner.Name)
+	}
+
+	return nil
+}

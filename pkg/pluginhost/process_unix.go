@@ -12,8 +12,15 @@ type processGroup struct {
 	pid int
 }
 
-func pluginProcAttr() *syscall.SysProcAttr {
-	return &syscall.SysProcAttr{Setpgid: true}
+// pluginProcAttr puts the plugin in its own process group, and runs it as the
+// named user, if there is one (spec 0223 D55).
+func pluginProcAttr(as *RunAs) *syscall.SysProcAttr {
+	attr := &syscall.SysProcAttr{Setpgid: true}
+	if as != nil {
+		attr.Credential = &syscall.Credential{Uid: as.UID, Gid: as.GID, Groups: as.Groups}
+	}
+
+	return attr
 }
 
 func startGroup(cmd *exec.Cmd) (processGroup, error) {

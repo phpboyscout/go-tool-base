@@ -95,6 +95,7 @@ a warning, and doctor fails naming it. `plugin` and `plugins` are always taken.
 
 ```text
 mytool plugin trust heavy                        trust it for you
+mytool plugin trust heavy --system --as alice    trust it for every user (as root)
 mytool plugin trust --list                       list trusted plugins
 mytool plugin trust heavy --forget               stop trusting it
 ```
@@ -113,11 +114,20 @@ sent carries a password, it says so: the plugin, and any process it starts,
 hold that password (D66).
 
 A record in `/etc/<tool>/plugins.yaml` trusts a plugin for every user.
-`plugin trust --system` does not write one yet: describing the plugin would run
-it as root, and running it as the user who will use it is not built. Trust the
-plugin as each user instead. `plugin trust <name> --system --forget` removes a
-system record; it needs root, and is refused on Windows and on a build with
-verification off. The system file is
+`plugin trust <name> --system --as <user>` writes one, run as root. It checks
+the signature as root, then launches the plugin to describe itself as `<user>`,
+with that user's uid, gid and groups and a run directory that user owns, so
+root never runs the plugin. `--as` is required, and refuses root: name the
+unprivileged user who will run it.
+It shows what it would record (the digest, signer, commands, and the config keys
+and secrets the plugin asks for) and writes the system file only once you agree.
+With no terminal attached it refuses unless you pass `--yes` (D55). The run
+directory is made under the system's temporary directory, which `<user>` needs
+to be able to reach.
+
+`plugin trust <name> --system --forget` removes a system record and runs
+nothing, so it takes no `--as`. Both need root, and both are refused on Windows
+and on a build with verification off. The system file is
 readable by everyone (mode 0644), since every user's plugins depend on it, and
 your own is readable only by you (0600). The host creates `/etc/<tool>` at
 0755 whatever root's umask; if you create it yourself, every user needs search

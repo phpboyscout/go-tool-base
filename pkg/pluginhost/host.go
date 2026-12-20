@@ -75,6 +75,9 @@ type Host struct {
 	// RunRoot holds each launch's private directory. Empty means the system's
 	// temporary directory.
 	RunRoot string
+	// IO is where a system trust asks the administrator to agree. Nil means
+	// the process's own streams.
+	IO props.IO
 
 	// signals replaces the process's own signals in tests.
 	signals <-chan os.Signal
@@ -99,6 +102,7 @@ func NewHost(p *props.Props) *Host {
 		Config:     func() config.Reader { return props.ViewOrNil(p) },
 		Getenv:     os.Getenv,
 		ForceQuit:  p.ForceQuit,
+		IO:         p.GetIO(),
 	}
 }
 
@@ -216,6 +220,8 @@ type Prepared struct {
 	Digest    string
 	Signer    Signer
 	Selection Selection
+	// RunAs is the user the plugin runs as, or nil for the host's own.
+	RunAs *RunAs
 }
 
 // Prepare reads the plugin once and checks what it read: its signature
@@ -429,66 +435,131 @@ func readBounded(path string, limit int64) ([]byte, error) {
 
 // TrustOptions are how a plugin is trusted.
 type TrustOptions struct {
-	// Scope is the trust file written. Describing the plugin runs it as the
-	// calling process's user, so as root for a ScopeSystem trust run by root.
+	// Scope is the trust file written.
 	Scope Scope
+	// As is the user the plugin is described as. A system trust requires one,
+	// so root never runs the plugin (spec 0223 D55); a user trust takes none
+	// and describes it as the calling user.
+	As *RunAs
 }
 
-// Trust verifies the plugin called name, launches it to describe itself, and
-// records its digest, signer, command tree and what it asks for in the trust
-// file of opts.Scope (spec 0223 D29, D35, D45, D56). Unlike a launch, it may
-// use the network: it fetches the keys site's revocation list, and for a key
-// source of "external" or "both" it requires the plugin key's WKD copy to
-// hold the key that signed. Trusting a plugin again keeps the transport its
-// record pinned.
+// check refuses a user named for a user trust, none for a system trust, and
+// root for either, so root never runs the plugin (spec 0223 D55).
+func (o TrustOptions) check() error {
+	switch {
+	case (o.Scope == ScopeSystem) != (o.As != nil):
+		return errors.Wrap(ErrSystemTrustRefused, "a system trust, and only a system trust, describes the plugin as a named user")
+	case o.As != nil && o.As.UID == 0:
+		return errors.WithHint(errors.Wrapf(ErrSystemTrustRefused, "describing the plugin as %s would run it as root", o.As.Name),
+			"Name the unprivileged user who will run it.")
+	default:
+		return nil
+	}
+}
+
+// Examined is a plugin verified and described, and not yet recorded: what
+// trusting it would record, for the administrator to agree to first (spec
+// 0223 D55).
+type Examined struct {
+	Name   string
+	Scope  Scope
+	Record Record
+	// Previous is the plugin's record before, when it was already trusted
+	// there.
+	Previous *Record
+}
+
+// Trust examines the plugin called name and records it in the trust file of
+// opts.Scope at once.
 func (h *Host) Trust(ctx context.Context, name string, opts TrustOptions) (Record, error) {
-	path := h.TrustFilePath(opts.Scope)
-	if path == "" {
-		return Record{}, ErrSystemTrustUnsupported
+	examined, err := h.Examine(ctx, name, opts)
+	if err != nil {
+		return Record{}, err
+	}
+
+	return h.Record(examined)
+}
+
+// Examine verifies the plugin called name and launches it to describe itself,
+// collecting the digest, signer, command tree and what it asks for that
+// trusting it would record (spec 0223 D29, D35, D45, D56). It writes nothing.
+// Unlike a launch, it may use the network: it fetches the keys site's
+// revocation list, and for a key source of "external" or "both" it requires
+// the plugin key's WKD copy to hold the key that signed.
+func (h *Host) Examine(ctx context.Context, name string, opts TrustOptions) (Examined, error) {
+	if h.TrustFilePath(opts.Scope) == "" {
+		return Examined{}, ErrSystemTrustUnsupported
+	}
+
+	if err := opts.check(); err != nil {
+		return Examined{}, err
 	}
 
 	plugin, binary, err := h.read(name)
 	if err != nil {
-		return Record{}, err
+		return Examined{}, err
 	}
 
-	record := Record{Digest: Digest(binary)}
-
-	if h.Tool.Plugins.Unverified {
-		if err := h.refuseDownloaded(plugin); err != nil {
-			return Record{}, err
-		}
-	} else {
-		signer, err := h.verify(ctx, plugin, binary, h.fetchRevocationList(ctx)...)
-		if err != nil {
-			return Record{}, err
-		}
-
-		if err := h.checkKeySource(ctx, signer); err != nil {
-			return Record{}, err
-		}
-
-		record.Signer = signer.Fingerprint
+	signer, err := h.signerToTrust(ctx, plugin, binary)
+	if err != nil {
+		return Examined{}, err
 	}
+
+	record := Record{Digest: Digest(binary), Signer: signer}
 
 	file, err := h.readTrustFile(opts.Scope)
 	if err != nil {
-		return Record{}, err
+		return Examined{}, err
 	}
 
-	record.Transport = file.Plugins[name].Transport
+	var previous *Record
+	if before, ok := file.Plugins[name]; ok {
+		previous = &before
+		record.Transport = before.Transport
+	}
 
-	prepared := Prepared{Plugin: plugin, Binary: binary, Digest: record.Digest, Selection: Selection{Record: record, Scope: opts.Scope, Matched: true}}
+	prepared := Prepared{
+		Plugin: plugin, Binary: binary, Digest: record.Digest, RunAs: opts.As,
+		Selection: Selection{Record: record, Scope: opts.Scope, Matched: true},
+	}
 	if err := h.describeInto(ctx, &record, prepared); err != nil {
-		return Record{}, err
+		return Examined{}, err
 	}
 
+	return Examined{Name: name, Scope: opts.Scope, Record: record, Previous: previous}, nil
+}
+
+// signerToTrust is the fingerprint of the key that signed the plugin, or ""
+// on a build with verification off, which trusts only a plugin not
+// downloaded.
+func (h *Host) signerToTrust(ctx context.Context, plugin Plugin, binary []byte) (string, error) {
+	if h.Tool.Plugins.Unverified {
+		return "", h.refuseDownloaded(plugin)
+	}
+
+	signer, err := h.verify(ctx, plugin, binary, h.fetchRevocationList(ctx)...)
+	if err != nil {
+		return "", err
+	}
+
+	if err := h.checkKeySource(ctx, signer); err != nil {
+		return "", err
+	}
+
+	return signer.Fingerprint, nil
+}
+
+// Record writes what Examine found to the trust file of its scope. Trusting
+// a plugin again keeps the transport its record pinned.
+func (h *Host) Record(e Examined) (Record, error) {
 	var stored Record
 
-	err = h.updateTrustFile(opts.Scope, func(file *TrustFile) bool {
-		record.Transport = file.Plugins[name].Transport
-		file.Put(name, record)
-		stored = file.Plugins[name]
+	record := e.Record
+
+	err := h.updateTrustFile(e.Scope, func(file *TrustFile) bool {
+		record.Transport = file.Plugins[e.Name].Transport
+		file.Put(e.Name, record)
+		stored = file.Plugins[e.Name]
 
 		return true
 	})

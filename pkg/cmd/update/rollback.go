@@ -9,6 +9,7 @@ import (
 
 	"charm.land/huh/v2"
 
+	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
 
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -263,11 +264,13 @@ func askDowngrade(ctx context.Context, props *p.Props, current string, req reque
 	return nil
 }
 
-// attended is spec 0208's test: someone can answer, and this is not CI.
 func attended(props *p.Props) bool {
-	ci := os.Getenv("CI") == "true" || (props.Config != nil && props.Config.View().GetBool("ci"))
+	var view config.Reader
+	if props.Config != nil {
+		view = props.Config.View()
+	}
 
-	return !ci && setup.Promptable(props.GetIO())
+	return setup.Attended(props.GetIO(), view, os.Getenv)
 }
 
 // movePin records installed as the pin when the request pins, or when the tool

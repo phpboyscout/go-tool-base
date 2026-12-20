@@ -79,3 +79,13 @@ func ownedDir(path string, _ int) bool {
 
 	return err == nil && owner.Equals(user.User.Sid)
 }
+
+// giveToOwner refuses a named user: Windows keeps no system trust file (spec
+// 0223 D54), so nothing runs a plugin as anyone else.
+func (d runDir) giveToOwner(string) error {
+	if d.owner != nil {
+		return ErrSystemTrustUnsupported
+	}
+
+	return nil
+}

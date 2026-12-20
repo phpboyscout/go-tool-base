@@ -24,7 +24,8 @@ type processGroup struct {
 // pluginProcAttr starts the plugin suspended, so it is in its job before any
 // of its code runs, and in its own console process group, so the console's
 // Ctrl-C reaches the host alone and the host asks the plugin to stop (D39).
-func pluginProcAttr() *syscall.SysProcAttr {
+// Windows keeps no system trust file (D54), so no plugin runs as another user.
+func pluginProcAttr(*RunAs) *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NEW_PROCESS_GROUP}
 }
 
