@@ -166,6 +166,10 @@ in your own config file, the environment, or the tool's embedded defaults. See
 [spec 0204](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0204-the-config-stack-a-project-declares-and-orders)
 D5.
 
+A tool can add its own keys to that never-admitted set with
+`ConfigSpec.NotFromProject`, described [below](#keys-a-project-file-may-never-set).
+`config trust` lists them when it trusts a file.
+
 Trust is **direnv-style**. `<tool> config trust` records the file's absolute path
 and the SHA-256 of its exact current content in a per-user store
 (`~/.<tool>/trusted-projects.yaml`, owner-only, and ignored when it is inside a
@@ -531,6 +535,48 @@ gtb declares nothing file-only itself. In a config directory inside a git
 checkout, the environment and flags are the deliberate way to set the
 security-sensitive keys, and a framework default would remove that way out.
 See [spec 0214](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0214-a-tool-can-keep-config-keys-out-of-the-environment).
+
+## Keys a project file may never set
+
+A tool that keeps secrets in config needs a committed `.<tool>.yaml` never to
+acquire one by editing. The framework's protected keys don't cover a tool's own
+keys, and `config trust` admits them anyway. So a tool declares patterns, in
+file-only's grammar, for keys no project-local file may set, trusted or not:
+
+```go
+props.Tool{
+    Config: props.ConfigSpec{
+        NotFromProject: []string{"accounts.**"},
+    },
+}
+```
+
+A generated project writes the list in `.gtb/manifest.yaml` as
+`properties.config.not_from_project` and regenerates. As with `file_only`,
+`gtb set` and the wizard leave it alone.
+
+What it does:
+
+- **On load**, the project file loses every covered key, with a WARN naming the
+  file and the keys, whether or not it is trusted. A value other than a map at a
+  section above a pattern is dropped too, so `accounts: none` cannot replace the
+  user's `accounts` section. A key below a covered one is covered too, so
+  `accounts.*` keeps out `accounts.github.token`. Keys match in any case, in
+  either key mode.
+- **The user's config, sources, flags and the environment** still set a covered
+  key, the environment unless the key is also file-only.
+- **On write**, `config set` sends a covered key to the user's config when it
+  would otherwise land in a trusted project file, and says where it went. Any
+  other write through the store into a trusted project file is refused with
+  `props.ErrConfigNotFromProject`. A removal pinned to the project file is
+  allowed, so a covered key can be cleaned out of it. A key typed into the file
+  with `config edit` is dropped on the next load.
+- **`doctor`'s "Project-denied config keys" check** lists the patterns and warns
+  with the keys dropped on that run, which `Props.DroppedProjectKeys` holds.
+
+A user config file in a config directory inside a git checkout is not a project
+file, and keeps a covered key. See
+[spec 0231](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0231-a-tool-can-keep-keys-out-of-project-files).
 
 ## Initialiser integration
 

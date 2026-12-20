@@ -96,6 +96,7 @@ which is where the host looks the key up over WKD.
 | `features`, other than `features.<feature>.<option>` | features have their own verbs | `gtb enable <feature>`, `gtb disable <feature>` |
 | `templates` | overlays have their own verbs | `gtb template add`, `update`, `remove` |
 | `properties.config.file_only` | the file-only list is edited in the manifest alone | edit `.gtb/manifest.yaml` and run `gtb regenerate project` |
+| `properties.config.not_from_project` | the not-from-project list is edited in the manifest alone | edit `.gtb/manifest.yaml` and run `gtb regenerate project` |
 | `hashes`, `commands`, `docs_layout`, `module_published`, `version.gtb` | recorded by the generator | nothing; they describe what gtb did |
 
 ## Flags

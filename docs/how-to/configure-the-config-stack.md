@@ -204,6 +204,24 @@ with `telemetry.enabled` file-only, `TELEMETRY_ENABLED` is ignored and warned
 about too. `gtb set` does not edit this list. See
 [File-only keys](../explanation/components/config/index.md#file-only-keys).
 
+### Keep keys out of project files
+
+A key a committed `.<tool>.yaml` must never set, such as a credential, goes in
+the not-from-project list:
+
+```yaml
+# .gtb/manifest.yaml
+properties:
+  config:
+    not_from_project:
+      - accounts.**
+```
+
+A project file that sets anything under `accounts` has it ignored with a
+warning, even once trusted, and `config set` writes those keys to the user's
+own config. See
+[Keys a project file may never set](../explanation/components/config/index.md#keys-a-project-file-may-never-set).
+
 ## 7. Check it with doctor
 
 ```

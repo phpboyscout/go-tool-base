@@ -100,6 +100,12 @@ A credential is recognised by a token-shaped value or a known credential key;
 env-var and keychain *references* (`…​.env`, `…​.keychain`) are not secrets and
 never trip the warning.
 
+**Keys the tool keeps out of project files.** A key the tool declares in
+`ConfigSpec.NotFromProject` never goes into a project-local file. When the
+write would land in a trusted `.<tool>.yaml`, `set` writes it to your own
+config instead and prints the path on stderr
+([spec 0231](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0231-a-tool-can-keep-keys-out-of-project-files)).
+
 ### `config unset <key>`
 
 Remove a single configuration value, the inverse of `config set`. Only the writable
@@ -225,7 +231,9 @@ revoke. Set the security-sensitive keys through environment variables or flags
 instead.
 
 `config trust` never admits `config.sources`, the keys that say where
-configuration comes from: a project file cannot set them, trusted or not.
+configuration comes from: a project file cannot set them, trusted or not. Nor does
+it admit the keys the tool declares in `ConfigSpec.NotFromProject`, and it
+lists those patterns when it trusts a file.
 
 ### `config convert --from <file> --to <file>`
 
