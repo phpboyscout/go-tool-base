@@ -72,7 +72,8 @@ func applyAuthorSettings(m *Manifest, cfg SkeletonConfig) error {
 	m.Properties.Description = fresh.Properties.Description
 	m.Properties.Features = fresh.Properties.Features
 	m.Properties.EnvPrefix = fresh.Properties.EnvPrefix
-	// The file-only list is edited in the manifest alone (spec 0214 D9).
+	// The file-only and not-from-project lists are edited in the manifest
+	// alone (spec 0214 D9, spec 0231 D6).
 	m.Properties.Config.Layers = fresh.Properties.Config.Layers
 	m.Properties.Config.Formats = fresh.Properties.Config.Formats
 	m.Properties.Config.Format = fresh.Properties.Config.Format

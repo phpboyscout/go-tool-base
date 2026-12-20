@@ -1044,7 +1044,7 @@ func validateManifestConfig(p *ManifestProperties) error {
 		return err
 	}
 
-	if err := props.ValidateConfigSpec(props.ConfigSpec{FileOnly: p.Config.FileOnly}); err != nil {
+	if err := props.ValidateConfigSpec(props.ConfigSpec{FileOnly: p.Config.FileOnly, NotFromProject: p.Config.NotFromProject}); err != nil {
 		return err
 	}
 

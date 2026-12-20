@@ -26,8 +26,9 @@ type AuthorSetting struct {
 	// the wizard and gtb set alone write. Three settings have no flag, each
 	// an exception to spec 0197 D4: Generator.AI, because --ai on generate is
 	// the run's own ask (spec 0211 D5), MCPWithhold, which only gtb disable
-	// mcp and gtb enable mcp write (spec 0213 D6), and ConfigFileOnly, which
-	// is edited in the manifest alone (spec 0214 D9).
+	// mcp and gtb enable mcp write (spec 0213 D6), and ConfigFileOnly and
+	// ConfigNotFromProject, which are edited in the manifest alone (spec 0214
+	// D9, spec 0231 D6).
 	Flag string
 	// Wizard is the page key that asks it; empty when the wizard does not.
 	Wizard string
@@ -49,6 +50,7 @@ var authorSettings = []AuthorSetting{
 	{Field: "ConfigKeyCase", Kind: KindSetting, Flag: "config-key-case", Wizard: "config-key-case", Manifest: "properties.config.key_case"},
 	{Field: "ConfigDir", Kind: KindSetting, Flag: "config-dir", Manifest: "properties.config.dir"},
 	{Field: "ConfigFileOnly", Kind: KindSetting, Manifest: "properties.config.file_only"},
+	{Field: "ConfigNotFromProject", Kind: KindSetting, Manifest: "properties.config.not_from_project"},
 	{Field: "UpdatePolicy", Kind: KindSetting, Flag: "update-policy", Wizard: "update-policy", Manifest: "properties.update_policy"},
 	{Field: "MCPWithhold", Kind: KindSetting, Manifest: "properties.mcp.withhold"},
 	{Field: "UpdateCheckInterval", Kind: KindSetting, Flag: "update-check-interval", Wizard: "update-check-interval", Manifest: "properties.update_check_interval"},
@@ -148,6 +150,7 @@ func skeletonConfigFromManifest(m Manifest) SkeletonConfig {
 		ConfigKeyCase:         m.Properties.Config.KeyCase,
 		ConfigDir:             m.Properties.Config.Dir,
 		ConfigFileOnly:        m.Properties.Config.FileOnly,
+		ConfigNotFromProject:  m.Properties.Config.NotFromProject,
 		Signing:               m.Properties.Signing,
 		Chat:                  m.Properties.Chat,
 		Bootstrap:             m.Properties.Bootstrap,

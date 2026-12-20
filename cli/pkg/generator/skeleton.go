@@ -77,11 +77,13 @@ type SkeletonConfig struct {
 	ConfigDir string
 	// ConfigFileOnly are the keys no prefixed environment variable may set (spec 0214).
 	ConfigFileOnly []string
-	Signing        ManifestSigning   // self-update signature-verification posture (disabled by default)
-	Chat           ManifestChat      // chat providers the tool links (cmd/<name>/chat.go)
-	Bootstrap      ManifestBootstrap // config-bootstrap lifecycle policy (auto-init / skip-config-check)
-	Generator      ManifestGenerator // how gtb itself may work on the project (spec 0211)
-	Homebrew       ManifestHomebrew  // the tap a release publishes its cask to (spec 0212)
+	// ConfigNotFromProject are the keys no project-local config file may set (spec 0231).
+	ConfigNotFromProject []string
+	Signing              ManifestSigning   // self-update signature-verification posture (disabled by default)
+	Chat                 ManifestChat      // chat providers the tool links (cmd/<name>/chat.go)
+	Bootstrap            ManifestBootstrap // config-bootstrap lifecycle policy (auto-init / skip-config-check)
+	Generator            ManifestGenerator // how gtb itself may work on the project (spec 0211)
+	Homebrew             ManifestHomebrew  // the tap a release publishes its cask to (spec 0212)
 	// MCPWithhold is the command paths the tool never publishes over MCP. It
 	// has no flag or wizard page: gtb disable mcp <path> writes it (spec 0213).
 	MCPWithhold []string
@@ -681,6 +683,7 @@ func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
 		ConfigKeyCase:         normaliseKeyCase(config.ConfigKeyCase),
 		ConfigDir:             normaliseConfigDir(config.ConfigDir),
 		ConfigFileOnly:        config.ConfigFileOnly,
+		ConfigNotFromProject:  config.ConfigNotFromProject,
 		Signing:               config.Signing,
 		Bootstrap:             config.Bootstrap,
 		HomebrewTap:           config.Homebrew.Tap,
@@ -989,6 +992,7 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 			ConfigKeyCase:             data.ConfigKeyCase,
 			ConfigDir:                 data.ConfigDir,
 			ConfigFileOnly:            data.ConfigFileOnly,
+			ConfigNotFromProject:      data.ConfigNotFromProject,
 			UpdatePolicy:              data.UpdatePolicy,
 			UpdateCheckInterval:       data.UpdateCheckInterval,
 			MCPWithhold:               data.MCPWithhold,
@@ -1568,13 +1572,14 @@ func manifestFromSkeletonConfig(config SkeletonConfig, fileHashes map[string]str
 			Features:    normaliseManifestFeatures(config.Features),
 			EnvPrefix:   config.EnvPrefix,
 			Config: ManifestConfig{
-				Layers:   config.ConfigLayers,
-				Formats:  normaliseConfigFormats(config.ConfigFormats),
-				Format:   normaliseOwnFormat(config.ConfigFormat),
-				Sources:  config.ConfigSources,
-				KeyCase:  normaliseKeyCase(config.ConfigKeyCase),
-				Dir:      normaliseConfigDir(config.ConfigDir),
-				FileOnly: config.ConfigFileOnly,
+				Layers:         config.ConfigLayers,
+				Formats:        normaliseConfigFormats(config.ConfigFormats),
+				Format:         normaliseOwnFormat(config.ConfigFormat),
+				Sources:        config.ConfigSources,
+				KeyCase:        normaliseKeyCase(config.ConfigKeyCase),
+				Dir:            normaliseConfigDir(config.ConfigDir),
+				FileOnly:       config.ConfigFileOnly,
+				NotFromProject: config.ConfigNotFromProject,
 			},
 			UpdatePolicy:        config.UpdatePolicy,
 			UpdateCheckInterval: config.UpdateCheckInterval,

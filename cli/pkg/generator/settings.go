@@ -26,16 +26,17 @@ const propertiesPrefix = "properties."
 // changed instead. Recorded fields are the generator's; features and
 // templates have commands of their own.
 var readOnlyReasons = map[string]string{
-	"hashes":                      "recorded by the generator",
-	"commands":                    "recorded by gtb generate command",
-	"properties.features":         "use gtb enable <feature> and gtb disable <feature>",
-	"properties.templates":        "use gtb template add, update and remove",
-	"properties.docs_layout":      "recorded by the generator",
-	"properties.mcp.withhold":     "use gtb disable mcp <path> and gtb enable mcp <path>",
-	"properties.config.sources":   "a list of slots: declare them with gtb generate --config-source, or edit .gtb/manifest.yaml and regenerate",
-	"properties.config.file_only": "edit the list in .gtb/manifest.yaml and regenerate",
-	"properties.module_published": "recorded by the generator",
-	"version.gtb":                 "recorded by the gtb that generates",
+	"hashes":                             "recorded by the generator",
+	"commands":                           "recorded by gtb generate command",
+	"properties.features":                "use gtb enable <feature> and gtb disable <feature>",
+	"properties.templates":               "use gtb template add, update and remove",
+	"properties.docs_layout":             "recorded by the generator",
+	"properties.mcp.withhold":            "use gtb disable mcp <path> and gtb enable mcp <path>",
+	"properties.config.sources":          "a list of slots: declare them with gtb generate --config-source, or edit .gtb/manifest.yaml and regenerate",
+	"properties.config.file_only":        "edit the list in .gtb/manifest.yaml and regenerate",
+	"properties.config.not_from_project": "edit the list in .gtb/manifest.yaml and regenerate",
+	"properties.module_published":        "recorded by the generator",
+	"version.gtb":                        "recorded by the gtb that generates",
 	// A rename touches cmd/<name>/, the README, the release configuration
 	// and every docs page; set wrote a second entry point and left the
 	// rest for the next regenerate. Until a rename command exists it is a

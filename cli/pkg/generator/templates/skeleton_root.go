@@ -67,6 +67,8 @@ type SkeletonRootData struct {
 	ConfigDir string
 	// ConfigFileOnly are the keys no prefixed environment variable may set (spec 0214).
 	ConfigFileOnly []string
+	// ConfigNotFromProject are the keys no project-local config file may set (spec 0231).
+	ConfigNotFromProject []string
 	// ConfigSources are the declared config source slots (spec 0204 D15).
 	ConfigSources []ConfigSourceData
 	// UpdatePolicy wires props.Tool.UpdatePolicy in the generated root. Empty
@@ -524,6 +526,10 @@ func buildConfigSpec(data SkeletonRootData) jen.Code {
 
 	if len(data.ConfigFileOnly) > 0 {
 		spec[jen.Id("FileOnly")] = stringSliceLit(data.ConfigFileOnly)
+	}
+
+	if len(data.ConfigNotFromProject) > 0 {
+		spec[jen.Id("NotFromProject")] = stringSliceLit(data.ConfigNotFromProject)
 	}
 
 	if len(spec) == 0 {

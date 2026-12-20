@@ -345,6 +345,8 @@ func readConfigSpecField(name string, value dst.Expr, c *ManifestConfig) {
 		c.Dir = configDirFromExpr(value)
 	case "FileOnly":
 		c.FileOnly = stringSliceLitValue(value)
+	case "NotFromProject":
+		c.NotFromProject = stringSliceLitValue(value)
 	}
 }
 

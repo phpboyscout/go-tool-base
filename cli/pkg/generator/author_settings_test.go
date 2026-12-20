@@ -69,6 +69,7 @@ var probes = map[string]func(c *SkeletonConfig){
 	"UpdatePolicy":                func(c *SkeletonConfig) { c.UpdatePolicy = "prompt" },
 	"MCPWithhold":                 func(c *SkeletonConfig) { c.MCPWithhold = []string{"sign"} },
 	"ConfigFileOnly":              func(c *SkeletonConfig) { c.ConfigFileOnly = []string{"update.**"} },
+	"ConfigNotFromProject":        func(c *SkeletonConfig) { c.ConfigNotFromProject = []string{"accounts.**"} },
 	"UpdateCheckInterval":         func(c *SkeletonConfig) { c.UpdateCheckInterval = "168h" },
 	"CIComponentSource":           func(c *SkeletonConfig) { c.CIComponentSource = "gitlab.example.com/mirror/cicd" },
 	"Templates": func(c *SkeletonConfig) {

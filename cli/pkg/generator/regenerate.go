@@ -451,6 +451,7 @@ func buildSkeletonRootData(m Manifest, subcommands []templates.SkeletonSubcomman
 		ConfigKeyCase:             normaliseKeyCase(m.Properties.Config.KeyCase),
 		ConfigDir:                 normaliseConfigDir(m.Properties.Config.Dir),
 		ConfigFileOnly:            m.Properties.Config.FileOnly,
+		ConfigNotFromProject:      m.Properties.Config.NotFromProject,
 		UpdatePolicy:              m.Properties.UpdatePolicy,
 		UpdateCheckInterval:       m.Properties.UpdateCheckInterval,
 		MCPWithhold:               m.Properties.MCP.Withhold,
@@ -642,6 +643,7 @@ type skeletonTemplateData struct {
 	ConfigKeyCase         string
 	ConfigDir             string
 	ConfigFileOnly        []string
+	ConfigNotFromProject  []string
 	UpdatePolicy          string
 	UpdateCheckInterval   string
 	MCPWithhold           []string
@@ -861,6 +863,7 @@ func buildSkeletonTemplateDataFrom(m Manifest) skeletonTemplateData {
 		ConfigKeyCase:         normaliseKeyCase(m.Properties.Config.KeyCase),
 		ConfigDir:             normaliseConfigDir(m.Properties.Config.Dir),
 		ConfigFileOnly:        m.Properties.Config.FileOnly,
+		ConfigNotFromProject:  m.Properties.Config.NotFromProject,
 		UpdatePolicy:          m.Properties.UpdatePolicy,
 		UpdateCheckInterval:   m.Properties.UpdateCheckInterval,
 		MCPWithhold:           m.Properties.MCP.Withhold,

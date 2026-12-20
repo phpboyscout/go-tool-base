@@ -626,6 +626,9 @@ type ManifestConfig struct {
 	// FileOnly are the keys no prefixed environment variable may set, as go/config
 	// filter patterns (spec 0214). Edited here only, never by gtb set.
 	FileOnly []string `yaml:"file_only,omitempty"`
+	// NotFromProject are the keys no project-local config file may set, in
+	// FileOnly's grammar (spec 0231). Edited here only, never by gtb set.
+	NotFromProject []string `yaml:"not_from_project,omitempty"`
 }
 
 // ManifestMCP is the properties.mcp block.
