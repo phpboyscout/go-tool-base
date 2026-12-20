@@ -49,7 +49,7 @@ func (h *Host) payload(name string, desc *pluginv1.DescribeResponse, record Reco
 		return nil, err
 	}
 
-	if err := refuseConfigKeys(name, desc.GetConfigKeys(), secrets); err != nil {
+	if err := refuseConfigKeys(name, md, desc.GetConfigKeys(), secrets); err != nil {
 		return nil, err
 	}
 
@@ -144,9 +144,10 @@ func refuseForeignSecrets(name string, secrets []string) error {
 
 // refuseConfigKeys refuses a config key at, below or above a listed secret,
 // any of which would carry the secret into the payload without the plugin
-// asking, and one in another plugin's subtree, where that plugin's secrets
-// live.
-func refuseConfigKeys(name string, keys []*pluginv1.ConfigKey, secrets []string) error {
+// asking, one in another plugin's subtree, where that plugin's secrets live,
+// and one that would read a host credential (D35). md is nil where the schema
+// is unknown, and then keys are checked by name alone.
+func refuseConfigKeys(name string, md protoreflect.MessageDescriptor, keys []*pluginv1.ConfigKey, secrets []string) error {
 	own := strings.ToLower(pluginPrefix(name))
 
 	for _, k := range keys {
@@ -163,7 +164,7 @@ func refuseConfigKeys(name string, keys []*pluginv1.ConfigKey, secrets []string)
 		}
 	}
 
-	return nil
+	return refuseCredentialReads(name, md, keys)
 }
 
 // refuseSchema refuses a schema with two fields one key could name, and one

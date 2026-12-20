@@ -23,7 +23,7 @@ func (h *Host) describeInto(ctx context.Context, record *Record, p Prepared) err
 		return err
 	}
 
-	if err := refuseConfigKeys(p.Plugin.Name, desc.GetConfigKeys(), desc.GetSecrets()); err != nil {
+	if err := refuseConfigKeys(p.Plugin.Name, describedMessage(desc), desc.GetConfigKeys(), desc.GetSecrets()); err != nil {
 		return err
 	}
 

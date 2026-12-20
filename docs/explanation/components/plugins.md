@@ -289,6 +289,24 @@ the run, naming the key:
 - a field set both in the section and by a config key, or by two config keys;
 - a set config key that is not approved.
 
+A config key that names a host credential is refused at `plugin trust` and at
+every run, naming the key, so a credential reaches a plugin only as a secret it
+asks for. A host credential is any key with one of gtb's credential names
+below a section, at any depth and in any case: `auth.*`, `api.key`,
+`api.env`, `api.keychain` or `ssh.key.*`, or Bitbucket's `app_password` and
+`keychain`. So `github.auth.value`, `bitbucket.app_password` and a config
+source's `config.sources.team.auth.value` are all refused, and a forge or
+provider added later under the same names is covered too.
+
+Because a credential can sit at any depth, a key outside the plugin's own
+section is refused when its field would read everything below it: a map, a
+list of messages, a message read whole, or a message that holds itself, which
+is decoded at every depth. A plugin that needs host config declares a message
+with the fields it wants, and that message is followed field by field, so
+`github` filling a message with only a `url` field is allowed. A tool's own
+key with a credential name is refused as well, even when it holds no secret
+([spec 0223 D35](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0223-a-tool-can-ship-heavyweight-commands-as-a-plugin)).
+
 So does a plugin whose message has a field for one of its secrets, or one
 whose JSON name holds a dot and so reaches below a secret, such as
 `token.value` beside the secret `plugins.<name>.token`, or two fields with the

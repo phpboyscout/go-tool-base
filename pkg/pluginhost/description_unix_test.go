@@ -82,6 +82,10 @@ func TestTrust_RefusesAConfigKeyItWouldRefuseAtRun(t *testing.T) {
 	for name, desc := range map[string]*pluginv1.DescribeResponse{
 		"a key above a secret":     {Secrets: []string{"plugins.noddy.token"}, ConfigKeys: []*pluginv1.ConfigKey{{Key: "plugins.noddy", Field: "name"}}},
 		"another plugin's section": {ConfigKeys: []*pluginv1.ConfigKey{{Key: "plugins.other.token", Field: "name"}}},
+		"a host credential":        {ConfigKeys: []*pluginv1.ConfigKey{{Key: "github.auth.value", Field: "name"}}},
+		"a message holding one":    {Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "github", Field: "forge_auth"}}},
+		"a field read whole":       {Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "github", Field: "extra"}}},
+		"a recursive message":      {Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "github", Field: "node"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
