@@ -16,7 +16,8 @@ import (
 // socket, is the plugin's HOME and TMPDIR, and holds the plugin's copy where
 // it cannot run from memory. Only the host's user can enter it.
 type runDir struct {
-	path string
+	path  string
+	owner *RunAs
 }
 
 // runDirPrefix starts every run directory's name. The host's pid follows it,
@@ -26,8 +27,9 @@ func runDirPrefix(tool string) string {
 }
 
 // newRunDir sweeps the directories dead hosts left behind (D24), then makes
-// this run's under root.
-func newRunDir(root, tool string, uid int) (runDir, error) {
+// this run's under root, owned by owner where one is named, so a plugin run as
+// that user can make its socket there (D55).
+func newRunDir(root, tool string, uid int, owner *RunAs) (runDir, error) {
 	sweepRunDirs(root, tool, uid)
 
 	path, err := os.MkdirTemp(root, runDirPrefix(tool)+strconv.Itoa(os.Getpid())+"-")
@@ -49,7 +51,14 @@ func newRunDir(root, tool string, uid int) (runDir, error) {
 		return runDir{}, errors.Wrap(err, "restricting the plugin's run directory")
 	}
 
-	return runDir{path: path}, nil
+	dir := runDir{path: path, owner: owner}
+	if err := dir.giveToOwner(path); err != nil {
+		_ = os.RemoveAll(path)
+
+		return runDir{}, err
+	}
+
+	return dir, nil
 }
 
 func (d runDir) join(name string) string { return filepath.Join(d.path, name) }

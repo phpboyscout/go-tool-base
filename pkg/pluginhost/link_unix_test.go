@@ -7,7 +7,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 
 	"gitlab.com/phpboyscout/go/features"
@@ -207,23 +211,159 @@ func asRootWithSystemDir(t *testing.T) func(f *hostFixture) {
 	}
 }
 
-func TestPluginTrust_SystemAsRoot(t *testing.T) {
+// someone is an account that exists and is not root, which --as refuses:
+// the user running the tests, or nobody when that is root, as in CI.
+func someone(t *testing.T) string {
+	t.Helper()
+
+	u, err := user.Current()
+	require.NoError(t, err)
+
+	if u.Uid == "0" {
+		return "nobody"
+	}
+
+	return u.Username
+}
+
+func TestPluginTrust_SystemNamesTheUserItDescribesAs(t *testing.T) {
 	t.Parallel()
 
 	f := newHostFixture(t)
 	asRootWithSystemDir(t)(f)
 
 	_, err := f.run(t, "trust", "heavy", "--system")
-	require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused, "D55's run as the named user is not built, so nothing runs as root")
-	assert.NoFileExists(t, f.host.TrustFilePath(pluginhost.ScopeSystem), "nothing is written")
+	require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused, "D55: --as is required, so root never describes it")
+	assert.NoFileExists(t, f.host.TrustFilePath(pluginhost.ScopeSystem))
 
-	_, err = f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem})
+	users := pluginhost.DescribedAs(f.host)
+
+	out, err := f.run(t, "trust", "heavy", "--system", "--as", someone(t), "--yes")
 	require.NoError(t, err)
+	assert.Contains(t, out, "described as "+someone(t)+", for every user")
+	assert.Contains(t, out, "trusted heavy")
 
-	out, err := f.run(t, "trust", "heavy", "--system", "--forget")
+	want, err := pluginhost.LookupRunAs(someone(t))
+	require.NoError(t, err)
+	require.Equal(t, []*pluginhost.RunAs{&want}, *users, "the describe ran as the named user")
+
+	out, err = f.run(t, "trust", "heavy", "--system", "--forget")
 	require.NoError(t, err)
 	assert.Contains(t, out, "no longer trusting heavy")
 	assertMode(t, f.host.TrustFilePath(pluginhost.ScopeSystem), 0o644)
+}
+
+func TestPluginTrust_SystemWritesOnlyOnceAgreed(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		answer  string
+		lines   bool
+		ci      bool
+		ciKey   bool
+		yes     bool
+		written bool
+		asked   bool
+	}{
+		"unattended without --yes": {},
+		"unattended with --yes":    {yes: true, written: true},
+		"declined at a prompt":     {lines: true, answer: "n\n", asked: true},
+		"agreed at a prompt":       {lines: true, answer: "y\n", written: true, asked: true},
+		"under CI at a prompt":     {lines: true, answer: "y\n", ci: true},
+		"with --ci at a prompt":    {lines: true, answer: "y\n", ciKey: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newHostFixture(t)
+			asRootWithSystemDir(t)(f)
+
+			var prompt bytes.Buffer
+
+			f.host.IO = props.StdIO{Stdin: strings.NewReader(tc.answer), Stdout: &prompt, Stderr: &prompt, AccessibleMode: tc.lines}
+			f.host.Getenv = func(key string) string {
+				if key == "CI" {
+					return strconv.FormatBool(tc.ci)
+				}
+
+				return os.Getenv(key)
+			}
+			f.host.Config = func() config.Reader { return ciConfig{on: tc.ciKey} }
+
+			args := []string{"trust", "heavy", "--system", "--as", someone(t)}
+			if tc.yes {
+				args = append(args, "--yes")
+			}
+
+			out, err := f.run(t, args...)
+			assert.Contains(t, out, "for every user:", "what it would record is shown before anything is written")
+			assert.Equal(t, tc.asked, strings.Contains(prompt.String(), "Trust heavy for every user on this machine?"))
+
+			if !tc.written {
+				require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused)
+				assert.NoFileExists(t, f.host.TrustFilePath(pluginhost.ScopeSystem), "nothing is written until it is agreed")
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.FileExists(t, f.host.TrustFilePath(pluginhost.ScopeSystem))
+		})
+	}
+}
+
+// ciConfig is a config with only the ci key, which --ci sets.
+type ciConfig struct {
+	config.Reader
+
+	on bool
+}
+
+func (c ciConfig) GetBool(key string) bool { return key == "ci" && c.on }
+
+func (ciConfig) Get(string) any { return nil }
+
+func (ciConfig) GetString(string) string { return "" }
+
+func TestHost_ExamineDescribesOnlyAsAnUnprivilegedUser(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	asRootWithSystemDir(t)(f)
+
+	root := pluginhost.RunAs{Name: "root"}
+
+	for name, opts := range map[string]pluginhost.TrustOptions{
+		"system, nobody named": {Scope: pluginhost.ScopeSystem},
+		"user, someone named":  {Scope: pluginhost.ScopeUser, As: &alice},
+		"system, as root":      {Scope: pluginhost.ScopeSystem, As: &root},
+	} {
+		_, err := f.host.Examine(t.Context(), "heavy", opts)
+		require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused, name)
+	}
+}
+
+func TestPluginTrust_SystemFlagsGoTogether(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	asRootWithSystemDir(t)(f)
+
+	for _, args := range [][]string{
+		{"trust", "heavy", "--as", "root"},
+		{"trust", "heavy", "--yes"},
+		{"trust", "heavy", "--system", "--forget", "--as", "root"},
+	} {
+		_, err := f.run(t, args...)
+		require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused, strings.Join(args, " "))
+	}
+
+	for _, as := range []string{"no-such-user-gtb", "root"} {
+		_, err := f.run(t, "trust", "heavy", "--system", "--as", as, "--yes")
+		require.ErrorIs(t, err, pluginhost.ErrSystemTrustRefused, as)
+	}
+
+	assert.NoFileExists(t, f.host.TrustFilePath(pluginhost.ScopeSystem))
 }
 
 func TestPluginTrust_SystemNeedsRoot(t *testing.T) {
@@ -357,7 +497,7 @@ func TestChecks_TrustFiles(t *testing.T) {
 
 	withSystemDir(t)(f)
 	f.trust(t)
-	_, err := f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem})
+	_, err := f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeSystem, As: &alice})
 	require.NoError(t, err)
 
 	both := f.check(t, trustFilesCheck)

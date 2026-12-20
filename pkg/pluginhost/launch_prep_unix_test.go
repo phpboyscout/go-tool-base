@@ -31,7 +31,7 @@ func TestNewRunDir_IsPrivateAndSweepsOnlyDeadHosts(t *testing.T) {
 		require.NoError(t, os.Mkdir(d, 0o700))
 	}
 
-	dir, err := newRunDir(root, "tool", uid)
+	dir, err := newRunDir(root, "tool", uid, nil)
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = dir.Close() })
@@ -88,7 +88,7 @@ func TestStartPrivateCopy_RunsTheBytesItWasGiven(t *testing.T) {
 	binary, err := os.ReadFile(self)
 	require.NoError(t, err)
 
-	dir, err := newRunDir(t.TempDir(), "tool", os.Getuid())
+	dir, err := newRunDir(t.TempDir(), "tool", os.Getuid(), nil)
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = dir.Close() })
@@ -119,7 +119,7 @@ func TestStartPrivateCopy_RunsTheBytesItWasGiven(t *testing.T) {
 func TestStartPrivateCopy_FallsBackToAFileWhenMemoryIsRefused(t *testing.T) {
 	t.Parallel()
 
-	dir, err := newRunDir(t.TempDir(), "tool", os.Getuid())
+	dir, err := newRunDir(t.TempDir(), "tool", os.Getuid(), nil)
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = dir.Close() })
@@ -150,7 +150,7 @@ func TestStartPrivateCopy_FallsBackToAFileWhenMemoryIsRefused(t *testing.T) {
 func TestStartPrivateCopy_ReportsAStartThatFailsForAnotherReason(t *testing.T) {
 	t.Parallel()
 
-	dir, err := newRunDir(t.TempDir(), "tool", os.Getuid())
+	dir, err := newRunDir(t.TempDir(), "tool", os.Getuid(), nil)
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = dir.Close() })

@@ -1,15 +1,19 @@
 package pluginhost
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"text/tabwriter"
 
+	"charm.land/huh/v2"
 	"github.com/spf13/cobra"
 
 	"gitlab.com/phpboyscout/go/errors"
 
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
@@ -32,6 +36,8 @@ type trustFlags struct {
 	list   bool
 	forget bool
 	system bool
+	as     string
+	yes    bool
 }
 
 // Command is the host's `plugin` command (spec 0223 D53). It is kept off the
@@ -60,10 +66,15 @@ The plugin's signature is checked against the plugin keys the tool was built
 with, and its digest and signer are recorded. A new build of the plugin is
 refused until it is trusted again.
 
-  <tool> plugin trust <name>                     trust it for you
-  <tool> plugin trust <name> --system --forget   stop trusting it for every user (as root)
-  <tool> plugin trust --list                     list trusted plugins
-  <tool> plugin trust <name> --forget            stop trusting it`,
+  <tool> plugin trust <name>                      trust it for you
+  <tool> plugin trust <name> --system --as <user> trust it for every user (as root),
+                                                  describing it as <user>
+  <tool> plugin trust <name> --system --forget    stop trusting it for every user (as root)
+  <tool> plugin trust --list                      list trusted plugins
+  <tool> plugin trust <name> --forget             stop trusting it
+
+A system trust shows what the plugin asks for and writes the system trust file
+only once you agree. With no terminal attached, --yes agrees.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runTrust(cmd, h, flags, args)
@@ -72,7 +83,9 @@ refused until it is trusted again.
 
 	cmd.Flags().BoolVar(&flags.list, "list", false, "list trusted plugins")
 	cmd.Flags().BoolVar(&flags.forget, "forget", false, "stop trusting the named plugin")
-	cmd.Flags().BoolVar(&flags.system, "system", false, "with --forget, remove the record from the system trust file")
+	cmd.Flags().BoolVar(&flags.system, "system", false, "trust the plugin for every user, or with --forget remove the system record")
+	cmd.Flags().StringVar(&flags.as, "as", "", "with --system, the user the plugin is described as")
+	cmd.Flags().BoolVar(&flags.yes, "yes", false, "with --system, record the trust without asking")
 
 	return cmd
 }
@@ -100,41 +113,111 @@ func runTrust(cmd *cobra.Command, host *Host, flags trustFlags, args []string) e
 		return forgetTrust(cmd.OutOrStdout(), host, name, scope)
 	}
 
-	before, err := host.readTrustFile(scope)
+	return trustPlugin(cmd, host, name, scope, flags)
+}
+
+// trusting is a plugin examined for a trust command, with the revocation
+// epoch the examination applied.
+type trusting struct {
+	examined        Examined
+	revocationEpoch uint64
+}
+
+// trustPlugin examines the plugin, then for a system trust shows what it
+// would record and waits for agreement before recording it (spec 0223 D55).
+func trustPlugin(cmd *cobra.Command, host *Host, name string, scope Scope, flags trustFlags) error {
+	opts, err := trustOptions(scope, flags.as)
 	if err != nil {
 		return err
 	}
 
-	previous, retrust := before.Plugins[name]
-	epochBefore := host.storedRevocationEpoch(cmd.Context())
-
-	record, err := host.Trust(cmd.Context(), name, TrustOptions{Scope: scope})
+	t, err := host.examineForTrust(cmd.Context(), name, opts)
 	if err != nil {
 		return err
 	}
 
-	revocationEpoch := host.storedRevocationEpoch(cmd.Context())
-	if revocationEpoch <= epochBefore {
-		revocationEpoch = 0
+	out := cmd.OutOrStdout()
+
+	if scope == ScopeSystem {
+		_, _ = fmt.Fprintf(out, "%s %s, described as %s, for every user:\n", name, t.examined.Record.Digest, opts.As.Name)
+		showRecord(out, host, t.examined.Record, t)
+
+		if err := host.agreeToSystemTrust(cmd.Context(), name, flags.yes); err != nil {
+			return err
+		}
 	}
 
-	showTrusted(cmd.OutOrStdout(), host, name, record, previous, retrust, revocationEpoch)
+	record, err := host.Record(t.examined)
+	if err != nil {
+		return err
+	}
+
+	_, _ = fmt.Fprintf(out, "trusted %s %s\n", name, record.Digest)
+
+	if scope == ScopeUser {
+		showRecord(out, host, record, t)
+	}
 
 	return nil
 }
 
-// showTrusted reports a trust, with the revocation epoch it applied, or zero
-// when it applied none.
-func showTrusted(out io.Writer, host *Host, name string, record, previous Record, retrust bool, revocationEpoch uint64) {
-	_, _ = fmt.Fprintf(out, "trusted %s %s\n", name, record.Digest)
+// trustOptions names the user a system trust describes the plugin as.
+func trustOptions(scope Scope, as string) (TrustOptions, error) {
+	opts := TrustOptions{Scope: scope}
+	if scope != ScopeSystem {
+		return opts, nil
+	}
+
+	user, err := LookupRunAs(as)
+	if err != nil {
+		return TrustOptions{}, errors.WithHint(errors.Wrapf(ErrSystemTrustRefused, "%v", err),
+			"Name an account on this machine with --as.")
+	}
+
+	opts.As = &user
+
+	return opts, nil
+}
+
+// examineForTrust examines the plugin, noting the revocation epoch the
+// examination applied, or zero for none.
+func (h *Host) examineForTrust(ctx context.Context, name string, opts TrustOptions) (trusting, error) {
+	epochBefore := h.storedRevocationEpoch(ctx)
+
+	examined, err := h.Examine(ctx, name, opts)
+	if err != nil {
+		return trusting{}, err
+	}
+
+	epoch := h.storedRevocationEpoch(ctx)
+	if epoch <= epochBefore {
+		epoch = 0
+	}
+
+	return trusting{examined: examined, revocationEpoch: epoch}, nil
+}
+
+// showRecord lists what a trust records, against what the plugin's record
+// held before.
+func showRecord(out io.Writer, host *Host, record Record, t trusting) {
 	if record.Signer != "" {
 		_, _ = fmt.Fprintf(out, "  signed by %s\n", record.Signer)
 	}
 
-	if revocationEpoch > 0 {
-		_, _ = fmt.Fprintf(out, "  plugin revocation list: epoch %d\n", revocationEpoch)
+	if t.revocationEpoch > 0 {
+		_, _ = fmt.Fprintf(out, "  plugin revocation list: epoch %d\n", t.revocationEpoch)
 	}
 
+	if names := recordedCommands(record); len(names) > 0 {
+		_, _ = fmt.Fprintf(out, "  commands: %s\n", strings.Join(names, ", "))
+	}
+
+	var previous Record
+	if t.examined.Previous != nil {
+		previous = *t.examined.Previous
+	}
+
+	retrust := t.examined.Previous != nil
 	showApprovals(out, "may read config", "no longer reads config", previous.ApprovedKeys, record.ApprovedKeys, retrust)
 	showApprovals(out, "may ask for secret", "no longer asks for secret", previous.ApprovedSecrets, record.ApprovedSecrets, retrust)
 
@@ -164,11 +247,15 @@ func showApprovals(out io.Writer, granted, dropped string, before, now []string,
 }
 
 // trustScope is the file a trust command writes, refusing --system where it
-// cannot apply (spec 0223 D54, D55). Trusting for every user is refused
-// outright: describing the plugin would run it as root, and D55's run as the
-// named user is not built yet. Removing a system record runs nothing.
+// cannot apply (spec 0223 D54, D55). A system trust names the user the plugin
+// is described as, so root never runs it; removing a system record runs
+// nothing and names none.
 func trustScope(host *Host, flags trustFlags) (Scope, error) {
 	if !flags.system {
+		if flags.as != "" || flags.yes {
+			return ScopeNone, errors.Wrap(ErrSystemTrustRefused, "--as and --yes go with --system")
+		}
+
 		return ScopeUser, nil
 	}
 
@@ -176,9 +263,8 @@ func trustScope(host *Host, flags trustFlags) (Scope, error) {
 		return ScopeNone, ErrSystemTrustUnsupported
 	}
 
-	if !flags.forget {
-		return ScopeNone, errors.WithHint(errors.Wrap(ErrSystemTrustRefused, "trusting a plugin for every user is not available yet"),
-			"Trust it as each user who runs it, with `plugin trust <name>`.")
+	if err := checkAs(flags); err != nil {
+		return ScopeNone, err
 	}
 
 	if host.Tool.Plugins.Unverified {
@@ -191,6 +277,20 @@ func trustScope(host *Host, flags trustFlags) (Scope, error) {
 	}
 
 	return ScopeSystem, nil
+}
+
+// checkAs requires --as on a system trust, and refuses it on a removal, which
+// runs nothing.
+func checkAs(flags trustFlags) error {
+	switch {
+	case flags.forget && flags.as != "":
+		return errors.Wrap(ErrSystemTrustRefused, "--forget runs nothing, so there is no user to name with --as")
+	case !flags.forget && flags.as == "":
+		return errors.WithHint(errors.Wrap(ErrSystemTrustRefused, "a system trust names the user the plugin is described as"),
+			"Name the user who will run it: --as <user>.")
+	default:
+		return nil
+	}
 }
 
 func forgetTrust(out io.Writer, host *Host, name string, scope Scope) error {
@@ -247,4 +347,56 @@ func sortedNames(f TrustFile) []string {
 	slices.Sort(names)
 
 	return names
+}
+
+// recordedCommands are the plugin's top-level commands, from the record's tree.
+func recordedCommands(record Record) []string {
+	tree, err := record.CachedTree()
+	if err != nil || tree == nil {
+		return nil
+	}
+
+	names := make([]string, 0, len(tree.GetCommands()))
+	for _, c := range tree.GetCommands() {
+		names = append(names, c.GetName())
+	}
+
+	return names
+}
+
+// agreeToSystemTrust asks the administrator to agree to a system trust, or
+// takes --yes as agreement. With nobody at a terminal and no --yes, it refuses
+// (spec 0223 D55, 2026-12-20).
+func (h *Host) agreeToSystemTrust(ctx context.Context, name string, yes bool) error {
+	if yes {
+		return nil
+	}
+
+	if !setup.Attended(h.io(), h.view(), h.getenv) {
+		return errors.WithHint(errors.Wrap(ErrSystemTrustRefused, "nobody is at a terminal to agree to it"),
+			"Re-run with --yes to record it without asking.")
+	}
+
+	agreed := false
+	form := huh.NewForm(huh.NewGroup(huh.NewConfirm().
+		Title(fmt.Sprintf("Trust %s for every user on this machine?", name)).
+		Affirmative("Yes, trust it").Negative("No").Value(&agreed)))
+
+	if err := setup.RunFormOn(ctx, h.io(), form); err != nil {
+		return errors.Wrap(err, "asking to trust the plugin")
+	}
+
+	if !agreed {
+		return errors.Wrapf(ErrSystemTrustRefused, "trusting %s for every user was declined", name)
+	}
+
+	return nil
+}
+
+func (h *Host) io() props.IO {
+	if h.IO == nil {
+		return props.StdIO{}
+	}
+
+	return h.IO
 }

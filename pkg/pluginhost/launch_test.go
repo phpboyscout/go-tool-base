@@ -70,6 +70,8 @@ func testPlugin() *plugin.Plugin {
 		Config:     &pluginv1.FlagValue{},
 		ConfigKeys: []plugin.ConfigKey{{Key: "greeting", Field: "name"}},
 		Commands: []*plugin.Command{
+			// whoami says in its description who described it, for D55's test.
+			{Name: "whoami", Short: fmt.Sprintf("uid=%d gid=%d", os.Getuid(), os.Getgid()), Run: func(context.Context, *plugin.Invocation) error { return nil }},
 			{
 				Name: "config",
 				Run: func(_ context.Context, inv *plugin.Invocation) error {

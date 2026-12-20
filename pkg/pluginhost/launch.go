@@ -64,7 +64,7 @@ type running struct {
 func (h *Host) launch(ctx context.Context, p Prepared) (*running, error) {
 	hideHostEnviron()
 
-	dir, err := newRunDir(h.runRoot(), h.Tool.Name, h.euid())
+	dir, err := newRunDir(h.runRoot(), h.Tool.Name, h.euid(), p.RunAs)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (
 		// A child the plugin detached may hold stderr long after the plugin
 		// exits; wait for its last words only briefly.
 		cmd.WaitDelay = stderrSettle
-		cmd.SysProcAttr = pluginProcAttr()
+		cmd.SysProcAttr = pluginProcAttr(p.RunAs)
 
 		stdin, err := cmd.StdinPipe()
 		if err != nil {

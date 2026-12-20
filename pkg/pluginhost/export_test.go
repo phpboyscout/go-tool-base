@@ -33,3 +33,16 @@ func PutRecord(h *Host, scope Scope, name string, record Record) error {
 func RevokeSince(k *Keys, fingerprints []string, since map[string]time.Time) (*Keys, error) {
 	return k.revoke(fingerprints, since)
 }
+
+// DescribedAs records the user each describe would have run the plugin as.
+func DescribedAs(h *Host) *[]*RunAs {
+	var users []*RunAs
+
+	h.describer = func(_ context.Context, p Prepared) (*pluginv1.DescribeResponse, error) {
+		users = append(users, p.RunAs)
+
+		return nil, nil
+	}
+
+	return &users
+}

@@ -35,7 +35,7 @@ func TestPluginEnv_IsBuiltNotInheritedOnWindows(t *testing.T) {
 func TestNewRunDir_GrantsTheUserAloneAndInheritsNothing(t *testing.T) {
 	t.Parallel()
 
-	dir, err := newRunDir(t.TempDir(), "tool", 0)
+	dir, err := newRunDir(t.TempDir(), "tool", 0, nil)
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = dir.Close() })
@@ -69,7 +69,7 @@ func TestNewRunDir_GrantsTheUserAloneAndInheritsNothing(t *testing.T) {
 func TestStartPrivateCopy_HoldsTheCopyWhileItRuns(t *testing.T) {
 	t.Parallel()
 
-	dir, err := newRunDir(t.TempDir(), "tool", 0)
+	dir, err := newRunDir(t.TempDir(), "tool", 0, nil)
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = dir.Close() })
