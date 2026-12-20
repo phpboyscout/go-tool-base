@@ -316,8 +316,10 @@ func TestTrustFilters_KeepCommentPreservation(t *testing.T) {
 
 	for name, wrap := range map[string]func(config.Codec) config.Codec{
 		"a user file in a checkout": func(c config.Codec) config.Codec { return checkoutHomeFilter(c, log) },
-		"an untrusted project file": func(c config.Codec) config.Codec { return untrustedProjectFilter(c, log, "tool") },
-		"a trusted project file":    func(c config.Codec) config.Codec { return withoutSourcePointers(c, log, ".tool.yaml") },
+		"an untrusted project file": func(c config.Codec) config.Codec { return untrustedProjectFilter(c, log, "tool", notFromProject{}) },
+		"a trusted project file": func(c config.Codec) config.Codec {
+			return withoutSourcePointers(c, log, ".tool.yaml", notFromProject{})
+		},
 	} {
 		cp, ok := wrap(config.YAMLCodec{}).(config.CommentPreservingCodec)
 		require.True(t, ok, name)

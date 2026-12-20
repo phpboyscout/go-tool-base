@@ -82,6 +82,7 @@ them. The wrapped message names the value refused, and most carry a hint.
 | `ErrConfigDir` | invalid config directory | `Tool.Config.Dir` is something other than home or xdg, or an xdg tool's name is not a single directory name. |
 | `ErrConfigKeyCase` | unknown config key case | The key case is something other than folded or exact. |
 | `ErrConfigFileOnly` | file-only config pattern | A `Tool.Config.FileOnly` pattern could never match a key, so it protects nothing. Fix or remove the pattern. |
+| `ErrConfigNotFromProject` | not-from-project config key | A `Tool.Config.NotFromProject` pattern could never match a key, or a write tried to put a key that pattern covers into a trusted project-local config file. Fix the pattern, or set the key in your own config. |
 
 ---
 

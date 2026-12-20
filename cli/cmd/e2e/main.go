@@ -130,6 +130,10 @@ func newTestRoot() (*setup.Command, *props.Props, error) {
 	// features/cli/file_only_config.feature exercises.
 	tool.Config.FileOnly = []string{"update.**", "telemetry.enabled"}
 
+	// Spec 0231: no project file sets anything under accounts, which
+	// features/cli/not_from_project_config.feature exercises.
+	tool.Config.NotFromProject = []string{"accounts.**"}
+
 	p, err := props.New(tool, l, afero.NewOsFs(),
 		props.WithAssets(props.NewAssets(props.AssetMap{"root": &assets})),
 		props.WithVersion(version.Get()),

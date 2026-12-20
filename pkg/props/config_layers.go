@@ -38,6 +38,12 @@ type ConfigSpec struct {
 	// key. Files, flags and sources still set them. A variable the framework
 	// reads by name, such as TELEMETRY_ENABLED, is ignored too (spec 0214 D11).
 	FileOnly []string `json:"file_only,omitempty" yaml:"file_only,omitempty"`
+
+	// NotFromProject are patterns, in FileOnly's grammar, for keys no
+	// project-local file may set, trusted or not: accounts.** for a section.
+	// The user's config, sources, flags and the environment still set them
+	// (spec 0231).
+	NotFromProject []string `json:"not_from_project,omitempty" yaml:"not_from_project,omitempty"`
 }
 
 // ConfigDir is the style of a tool's user directory, which holds its config
@@ -311,7 +317,7 @@ func ValidateConfigSpec(spec ConfigSpec) error {
 		return err
 	}
 
-	if err := validateFileOnly(spec.FileOnly); err != nil {
+	if err := validateKeyLists(spec); err != nil {
 		return err
 	}
 

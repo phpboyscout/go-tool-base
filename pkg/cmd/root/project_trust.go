@@ -90,61 +90,92 @@ func isPluginHostKey(segments []string) bool {
 // document in place and returns the dotted paths it removed, sorted for stable
 // reporting.
 func stripProtectedKeys(doc map[string]any) []string {
-	return stripKeys(doc, isProtectedProjectKey)
+	return stripKeys(doc, func(full string, _ any) bool { return isProtectedProjectKey(full) })
 }
 
 // stripKeys removes the keys matching protected from every map in a decoded
 // document, and returns their dotted paths as the file spells them, sorted.
-func stripKeys(doc map[string]any, protected func(full string) bool) []string {
+func stripKeys(doc map[string]any, protected func(full string, value any) bool) []string {
 	var removed []string
 
-	stripValue(doc, "", protected, &removed)
+	walk(doc, "", func(full string, value any) step {
+		if protected(full, value) {
+			removed = append(removed, full)
+
+			return remove
+		}
+
+		return descend
+	})
 	sort.Strings(removed)
 
 	return removed
 }
 
-// stripValue walks each container a codec can produce. yaml.v3 yields map[any]any
-// for a map with any non-string key, and the store accepts that form, so it is
-// stripped in place. Keys render as the store's own stringKey renders them.
-func stripValue(v any, prefix string, protected func(string) bool, removed *[]string) {
+// walkEntries reports whether visit holds for any key below v.
+func walkEntries(v any, prefix string, visit func(full string, value any) bool) bool {
+	return walk(v, prefix, func(full string, value any) step {
+		if visit(full, value) {
+			return stop
+		}
+
+		return descend
+	})
+}
+
+type step int
+
+const (
+	descend step = iota
+	remove
+	stop
+)
+
+// walk visits every key below each container a codec can produce, in place,
+// and reports whether a visit stopped it. yaml.v3 yields map[any]any for a map
+// with any non-string key, and the store accepts that form. Keys render as the
+// store's own stringKey renders them; a list item keeps its list's path.
+func walk(v any, prefix string, visit func(full string, value any) step) bool {
 	switch node := v.(type) {
 	case map[string]any:
 		for k, child := range node {
-			if stripEntry(k, child, prefix, protected, removed) {
-				delete(node, k)
+			if walkEntry(k, child, prefix, visit, func() { delete(node, k) }) {
+				return true
 			}
 		}
 	case map[any]any:
 		for k, child := range node {
-			if stripEntry(fmt.Sprint(k), child, prefix, protected, removed) {
-				delete(node, k)
+			if walkEntry(fmt.Sprint(k), child, prefix, visit, func() { delete(node, k) }) {
+				return true
 			}
 		}
 	case []any:
 		for _, item := range node {
-			stripValue(item, prefix, protected, removed)
+			if walk(item, prefix, visit) {
+				return true
+			}
 		}
 	}
+
+	return false
 }
 
-// stripEntry reports whether the key should be deleted, recording it if so and
-// walking its value if not.
-func stripEntry(key string, value any, prefix string, protected func(string) bool, removed *[]string) bool {
+func walkEntry(key string, value any, prefix string, visit func(string, any) step, del func()) bool {
 	full := key
 	if prefix != "" {
 		full = prefix + "." + key
 	}
 
-	if protected(full) {
-		*removed = append(*removed, full)
+	switch visit(full, value) {
+	case remove:
+		del()
 
+		return false
+	case stop:
 		return true
+	default:
+		return walk(value, full, visit)
 	}
-
-	stripValue(value, full, protected, removed)
-
-	return false
 }
 
 // trustFilterCodec is a read-only config codec that decodes exactly like the
@@ -158,6 +189,7 @@ type trustFilterCodec struct {
 	log     logger.Logger
 	warning string
 	hint    string
+	rule    notFromProject
 }
 
 // PreservesComments implements config.CommentPreservingCodec.
@@ -180,6 +212,8 @@ func (c trustFilterCodec) Decode(path string, src []byte) ([]map[string]any, err
 		ignored = append(ignored, stripProtectedKeys(doc)...)
 	}
 
+	ignored = append(ignored, c.rule.strip(docs)...)
+
 	if len(ignored) > 0 && c.log != nil {
 		sort.Strings(ignored)
 		c.log.Warn(c.warning, "file", path, "keys", strings.Join(ignored, ", "), "hint", c.hint)
@@ -190,12 +224,13 @@ func (c trustFilterCodec) Decode(path string, src []byte) ([]map[string]any, err
 
 // untrustedProjectFilter is the filter for a project-local file nobody has
 // trusted.
-func untrustedProjectFilter(codec config.Codec, log logger.Logger, tool string) trustFilterCodec {
+func untrustedProjectFilter(codec config.Codec, log logger.Logger, tool string, rule notFromProject) trustFilterCodec {
 	return trustFilterCodec{
 		base:    codec,
 		log:     log,
 		warning: "ignoring security-sensitive keys from an untrusted project-local config file",
-		hint:    "run '" + tool + " config trust' to trust this file if you authored it",
+		hint:    "run '" + tool + " config trust' to trust this file if you authored it; keys the tool keeps out of project files stay ignored",
+		rule:    rule,
 	}
 }
 
@@ -237,7 +272,7 @@ func (f editingTrustFilter) Decode(path string, src []byte) ([]map[string]any, e
 // based on the per-user trust store. A trusted file behaves exactly as a normal
 // highest-precedence writable YAML layer; an untrusted one is decoded through
 // trustFilterCodec so its security-sensitive keys are ignored.
-func projectLayerBackend(props *p.Props, fsys config.FS, projectPath string, codec config.Codec) config.Backend {
+func projectLayerBackend(props *p.Props, fsys config.FS, projectPath string, codec config.Codec, rule notFromProject) config.Backend {
 	trusted, err := setup.IsProjectConfigTrusted(props.FS, props.Tool, projectPath)
 	if err != nil {
 		props.Logger.Debug("project config trust check failed; treating as untrusted", "error", err)
@@ -246,10 +281,10 @@ func projectLayerBackend(props *p.Props, fsys config.FS, projectPath string, cod
 	if trusted {
 		props.Logger.Debug("project config layer trusted", "file", projectPath)
 
-		return config.NewCodecBackend(fsys, projectPath, withoutSourcePointers(codec, props.Logger, projectPath))
+		return config.NewCodecBackend(fsys, projectPath, withoutSourcePointers(codec, props.Logger, projectPath, rule))
 	}
 
-	return config.NewCodecBackend(fsys, projectPath, untrustedProjectFilter(codec, props.Logger, props.Tool.Name))
+	return config.NewCodecBackend(fsys, projectPath, untrustedProjectFilter(codec, props.Logger, props.Tool.Name, rule))
 }
 
 // configSourcesKey is the subtree that says where configuration comes from
@@ -259,7 +294,7 @@ const configSourcesKey = "config.sources"
 // stripSourcePointers removes config.sources from a decoded document and
 // reports it when it was there.
 func stripSourcePointers(doc map[string]any) []string {
-	return stripKeys(doc, func(full string) bool {
+	return stripKeys(doc, func(full string, _ any) bool {
 		return strings.ToLower(full) == configSourcesKey
 	})
 }
@@ -269,8 +304,8 @@ func stripSourcePointers(doc map[string]any) []string {
 // trusting a repository to choose where configuration comes from is a larger
 // act than trusting its settings. An editing codec stays one, so the trusted
 // file is still a write target.
-func withoutSourcePointers(codec config.Codec, log logger.Logger, path string) config.Codec {
-	filter := sourcePointerFilter{base: codec, log: log, path: path}
+func withoutSourcePointers(codec config.Codec, log logger.Logger, path string, rule notFromProject) config.Codec {
+	filter := sourcePointerFilter{base: codec, log: log, path: path, rule: rule}
 
 	if editing, ok := codec.(config.EditingCodec); ok {
 		return editingSourcePointerFilter{EditingCodec: editing, filter: filter}
@@ -283,6 +318,7 @@ type sourcePointerFilter struct {
 	base config.Codec
 	log  logger.Logger
 	path string
+	rule notFromProject
 }
 
 // PreservesComments implements config.CommentPreservingCodec.
@@ -302,6 +338,11 @@ func (f sourcePointerFilter) Decode(path string, src []byte) ([]map[string]any, 
 		}
 	}
 
+	if dropped := f.rule.strip(docs); len(dropped) > 0 && f.log != nil {
+		f.log.Warn("ignoring keys this tool keeps out of project-local config files; trust does not admit them",
+			"file", f.path, "keys", strings.Join(dropped, ", "), "hint", "set them in your own config instead")
+	}
+
 	return docs, nil
 }
 
@@ -316,6 +357,16 @@ func (f editingSourcePointerFilter) PreservesComments() bool { return f.filter.P
 // Decode implements config.Codec.
 func (f editingSourcePointerFilter) Decode(path string, src []byte) ([]map[string]any, error) {
 	return f.filter.Decode(path, src)
+}
+
+// Apply implements config.EditingCodec, refusing a write of a key this file
+// may never set (spec 0231 D4).
+func (f editingSourcePointerFilter) Apply(path string, src []byte, edits []config.Edit) ([]byte, error) {
+	if err := f.filter.rule.refuse(path, edits); err != nil {
+		return nil, err
+	}
+
+	return f.EditingCodec.Apply(path, src, edits)
 }
 
 // userConfigInCheckout returns a test for whether a config path is in the

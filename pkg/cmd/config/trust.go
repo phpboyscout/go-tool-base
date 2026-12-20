@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -70,6 +71,11 @@ until you run this again.`,
 
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(),
 				"trusted %s — its security-sensitive keys now apply\n", target)
+
+			if denied := props.Tool.Config.NotFromProject; len(denied) > 0 {
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(),
+					"%s never reads these from a project file, trusted or not: %s\n", props.Tool.Name, strings.Join(denied, ", "))
+			}
 
 			return nil
 		},

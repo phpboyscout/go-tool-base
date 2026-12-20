@@ -102,3 +102,29 @@ func TestCmdTrust_NoProjectFile(t *testing.T) {
 	// Trusting a missing file surfaces the read error.
 	require.Error(t, cmd.Execute())
 }
+
+// Spec 0231 D2: trusting a file says which keys it still may not set.
+func TestCmdTrust_NamesTheKeysTrustDoesNotAdmit(t *testing.T) {
+	p := trustProps(t, props.ConfigDirHome)
+
+	path := filepath.Join(t.TempDir(), ".mytool.yaml")
+	require.NoError(t, afero.WriteFile(p.FS, path, []byte("log:\n  level: info\n"), 0o600))
+
+	for name, patterns := range map[string][]string{"none declared": nil, "declared": {"accounts.**", "vault.token"}} {
+		p.Tool.Config.NotFromProject = patterns
+
+		cmd := config.NewCmdTrust(p)
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{path})
+		require.NoError(t, cmd.Execute(), name)
+
+		if patterns == nil {
+			assert.NotContains(t, out.String(), "never", name)
+
+			continue
+		}
+
+		assert.Contains(t, out.String(), "accounts.**, vault.token", name)
+	}
+}

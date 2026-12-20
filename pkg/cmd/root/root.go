@@ -172,6 +172,12 @@ type ConfigLoadOptions struct {
 	// BoundFlags maps config keys to author-declared flags whose names do
 	// not follow the hyphen-to-dot convention (WithBoundFlags).
 	BoundFlags map[string]*pflag.Flag
+
+	droppedProject *droppedKeys
+}
+
+func (opts ConfigLoadOptions) notFromProject() notFromProject {
+	return notFromProject{spec: opts.Props.Tool.Config, dropped: opts.droppedProject}
 }
 
 // extractFlags extracts and validates command-line flags from cobra command.
@@ -252,6 +258,8 @@ func buildConfigStore(ctx context.Context, opts ConfigLoadOptions) (*config.Stor
 		return nil, err
 	}
 
+	opts.droppedProject = &droppedKeys{}
+
 	byLayer, env, err := configLayerOpts(opts)
 	if err != nil {
 		return nil, err
@@ -274,6 +282,7 @@ func buildConfigStore(ctx context.Context, opts ConfigLoadOptions) (*config.Stor
 	}
 
 	reportWithheldEnv(opts.Props, slices.Sorted(slices.Values(append(env.withheld(store.Snapshot()), withheldByNameEnv(opts.Props)...))))
+	opts.Props.DroppedProjectKeys = opts.droppedProject.list()
 
 	return store, nil
 }
@@ -368,7 +377,7 @@ func fileLayerOpts(fsys config.FS, opts ConfigLoadOptions, codecs []setup.Config
 			return err
 		}
 
-		byLayer[p.LayerProject] = []config.StoreOption{config.WithBackend(projectLayerBackend(opts.Props, fsys, opts.ProjectConfigPath, opts.documentWarning(codec)))}
+		byLayer[p.LayerProject] = []config.StoreOption{config.WithBackend(projectLayerBackend(opts.Props, fsys, opts.ProjectConfigPath, opts.documentWarning(codec), opts.notFromProject()))}
 	}
 
 	return nil

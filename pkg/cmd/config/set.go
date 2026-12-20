@@ -46,6 +46,11 @@ their native types; everything else is stored as a string.`,
 
 			change := cfg.Set(key, coerceValue(rawVal))
 
+			if target := routeAroundProjectFile(props, key, &change); target != "" {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "writing %s to %s: %s keeps it out of project-local config files\n",
+					key, target, props.Tool.Name)
+			}
+
 			// Writing a recognised credential into a project-local config file
 			// risks committing the secret to version control. Warn — and, when
 			// interactive, ask to confirm — but never block: a project-local
@@ -171,6 +176,32 @@ func confirmSensitiveProjectLocalWrite(cmd *cobra.Command, props *p.Props, key, 
 	}
 
 	return confirmed, nil
+}
+
+// routeAroundProjectFile pins the write of a key no project file may set to
+// the highest writable layer that is not one, when routing would otherwise put
+// it in a project file (spec 0231 D4). It returns the file it pinned to, or ""
+// when the change is left to routing.
+func routeAroundProjectFile(props *p.Props, key string, change *cfg.Change) string {
+	if !props.Tool.Config.DeniesFromProject(key, change.Value) {
+		return ""
+	}
+
+	if !isProjectLocalConfig(plannedWriteTarget(props, *change), props.Tool.Name) {
+		return ""
+	}
+
+	targets := props.Config.WritableTargets()
+	for i := len(targets) - 1; i >= 0; i-- {
+		if !isProjectLocalConfig(targets[i].Name, props.Tool.Name) {
+			target := targets[i]
+			change.Target = &target
+
+			return target.Name
+		}
+	}
+
+	return ""
 }
 
 // plannedWriteTarget returns the file a change would be routed to, or "" when

@@ -186,6 +186,7 @@ func DefaultChecks(_ *p.Props) []CheckFunc {
 		checkConfig,
 		checkStrayEnvVariables,
 		checkFileOnlyKeys,
+		checkNotFromProjectKeys,
 		checkConfigStack,
 		checkURLValues,
 		checkNoLiteralCredentials,

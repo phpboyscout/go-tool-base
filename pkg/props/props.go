@@ -65,6 +65,10 @@ type Props struct {
 	// built the store, because each aimed at a file-only key (spec 0214 D8).
 	// Names only, sorted; never a value.
 	WithheldEnv []string
+	// DroppedProjectKeys names the keys the project-local config file set
+	// that NotFromProject withheld on this run (spec 0231 D5). Dotted paths
+	// as the file spells them, sorted; never a value.
+	DroppedProjectKeys []string
 	// ForceQuit runs before a second signal ends the process at once. The
 	// root runs it; ApplyDefaults fills it.
 	ForceQuit *ForceQuit

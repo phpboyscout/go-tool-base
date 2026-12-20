@@ -313,3 +313,85 @@ func TestCmdSet_CoerceInt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "port: 9090")
 }
+
+// userAndProjectConfig builds Props whose store layers a user config.yaml
+// under a project-local .tool.yaml, for a tool that keeps accounts.** out of
+// project files (spec 0231).
+func userAndProjectConfig(t *testing.T, patterns ...string) (*props.Props, afero.Fs, string, string) {
+	t.Helper()
+
+	if len(patterns) == 0 {
+		patterns = []string{"accounts.**"}
+	}
+
+	fs := afero.NewMemMapFs()
+	user, project := "/home/u/.tool/config.yaml", "/repo/.tool.yaml"
+	require.NoError(t, afero.WriteFile(fs, user, []byte("log:\n  level: info\n"), 0o600))
+	require.NoError(t, afero.WriteFile(fs, project, []byte("log:\n  level: info\n"), 0o600))
+
+	store, err := cfg.NewStore(t.Context(), cfg.WithFiles(configafero.Wrap(fs), user, project))
+	require.NoError(t, err)
+
+	return &props.Props{
+		Config: store,
+		FS:     fs,
+		Tool:   props.Tool{Name: "tool", Config: props.ConfigSpec{NotFromProject: patterns}},
+		Logger: logger.NewNoop(),
+		IO:     props.StdIO{Stdin: &bytes.Buffer{}},
+	}, fs, user, project
+}
+
+// Spec 0231 D4: a covered key routed at a project file goes to the user's
+// config instead, and the command says where.
+func TestCmdSet_NotFromProjectKeyGoesToTheUserConfig(t *testing.T) {
+	t.Parallel()
+
+	for _, pattern := range []string{"accounts.**", "accounts.*"} {
+		t.Run(pattern, func(t *testing.T) {
+			t.Parallel()
+			setsTheKeyInTheUserConfig(t, pattern)
+		})
+	}
+}
+
+func setsTheKeyInTheUserConfig(t *testing.T, pattern string) {
+	t.Helper()
+
+	p, fs, user, project := userAndProjectConfig(t, pattern)
+
+	cmd := config.NewCmdSet(p)
+	var out, errBuf bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errBuf)
+	cmd.SetArgs([]string{"accounts.github.token", "ghp_mine"})
+
+	require.NoError(t, cmd.Execute())
+
+	data, err := afero.ReadFile(fs, user)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "ghp_mine")
+
+	data, err = afero.ReadFile(fs, project)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "ghp_mine")
+
+	assert.Contains(t, errBuf.String(), user)
+	assert.NotContains(t, errBuf.String(), "Warning", "nothing is bound for the project file, so there is nothing to confirm")
+}
+
+func TestCmdSet_UncoveredKeyStillGoesToTheProjectFile(t *testing.T) {
+	t.Parallel()
+
+	p, fs, _, project := userAndProjectConfig(t)
+
+	cmd := config.NewCmdSet(p)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"log.level", "debug"})
+
+	require.NoError(t, cmd.Execute())
+
+	data, err := afero.ReadFile(fs, project)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "debug")
+}
