@@ -58,6 +58,7 @@ provides before/after code examples with a clear migration path.
 | v0.x | v0.x | [The mcp feature is a link, and a tool without it ships without go/mcp](v0.x-mcp-link-kind.md) |
 | v0.x | v0.x | [A feature carries its own options, and the MCP mode is one](v0.x-feature-options.md) |
 | v0.x | v0.x | [A tool can withhold any command from MCP, and `BindingOptions` takes `Props`](v0.x-mcp-withhold-list.md) |
+| v0.x | v0.x | [A command is on the MCP surface only when it is enabled](v0.x-mcp-exposure-is-opt-in.md) |
 | v0.x | v0.x | [The static release channel replaces the withdrawn direct channel](v0.x-static-release-channel.md) |
 | v0.x | v0.x | [The config stack a tool declares is its precedence](v0.x-config-stack.md) |
 | v0.x | v0.x | [A generated GitLab project releases with its assets attached](v0.x-generated-gitlab-releases-carry-their-assets.md) |

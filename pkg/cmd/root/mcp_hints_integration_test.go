@@ -78,3 +78,34 @@ func TestBuiltinCommands_DeclareMCPHints(t *testing.T) {
 
 	assert.True(t, setup.MCPHintsOf(findCommand(t, rootCmd.Command, "mcp")).IsZero(), "the mcp subtree is off the surface and states nothing")
 }
+
+// TestBuiltinCommands_DefaultMCPSet is spec 0232 D2: the framework enables
+// exactly these built-ins, and every one it enables only reads. A built-in
+// whose hints become a write fails here until someone decides about it.
+func TestBuiltinCommands_DefaultMCPSet(t *testing.T) {
+	t.Parallel()
+
+	testutil.SkipIfNotIntegration(t, "cmd")
+
+	props := newTestProps(p.Enable(p.ConfigCmd), p.Enable(p.TelemetryCmd), p.Enable(p.AiCmd))
+	rootCmd := root.NewCmdRoot(props)
+
+	var enabled []string
+
+	var walk func(cmd *cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		for _, child := range cmd.Commands() {
+			if setup.IsExposedToMCP(child) {
+				enabled = append(enabled, strings.TrimPrefix(child.CommandPath(), rootCmd.Name()+" "))
+				assert.Equal(t, setup.MCPReadOnly(), setup.MCPHintsOf(child), "%s is enabled by default, so it must only read", child.CommandPath())
+			}
+
+			walk(child)
+		}
+	}
+	walk(rootCmd.Command)
+
+	assert.ElementsMatch(t, []string{
+		"version", "doctor", "changelog", "config get", "config list", "config validate", "telemetry status",
+	}, enabled)
+}

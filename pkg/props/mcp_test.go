@@ -49,3 +49,26 @@ func TestNew_ChecksEachWithheldMCPPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"sign", "config/trust", "keys/wkd/publish"}, p.Tool.MCP.Withhold)
 }
+
+func TestNew_ChecksEachEnabledMCPPath(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{"", "/sign", "config//set", "config /set"} {
+		_, err := props.New(props.Tool{Name: "t", MCP: props.MCPConfig{Enable: []string{"config/set", path}}}, logger.NewNoop(), afero.NewMemMapFs())
+		require.Error(t, err, "%q", path)
+		assert.Contains(t, err.Error(), "Enable", "%q", path)
+	}
+
+	p, err := props.New(props.Tool{Name: "t", MCP: props.MCPConfig{Enable: []string{"config/set", "update"}}}, logger.NewNoop(), afero.NewMemMapFs())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"config/set", "update"}, p.Tool.MCP.Enable)
+}
+
+func TestNew_RefusesAPathBothEnabledAndWithheld(t *testing.T) {
+	t.Parallel()
+
+	_, err := props.New(props.Tool{Name: "t", MCP: props.MCPConfig{Enable: []string{"update", "config/set"}, Withhold: []string{"config/set"}}},
+		logger.NewNoop(), afero.NewMemMapFs())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"config/set" is on both`)
+}

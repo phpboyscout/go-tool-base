@@ -14,6 +14,11 @@ import (
 // names no command, so it guards nothing (spec 0213 D8).
 var ErrWithheldPathNotFound = errors.NewSentinel("gtb.mcp.withheld_path_not_found", "a withheld MCP path names no command")
 
+// ErrEnabledPathNotFound reports a path on the tool's MCP enable list that
+// names no command, so the command its author meant to expose is not
+// (spec 0232 D4).
+var ErrEnabledPathNotFound = errors.NewSentinel("gtb.mcp.enabled_path_not_found", "an enabled MCP path names no command")
+
 // servingCommands are the go/mcp subcommands that bind the tree.
 var servingCommands = map[string]bool{"start": true, "stream": true, "tools": true}
 
@@ -25,6 +30,14 @@ func withholding(list []string) func(*cobra.Command) bool {
 		return slices.ContainsFunc(list, func(listed string) bool {
 			return path == listed || strings.HasPrefix(path, listed+"/")
 		})
+	}
+}
+
+// enabling reports whether a command's own path is listed. Unlike withholding,
+// it covers no subcommand.
+func enabling(list []string) func(*cobra.Command) bool {
+	return func(cmd *cobra.Command) bool {
+		return slices.Contains(list, pathFromRoot(cmd))
 	}
 }
 
@@ -64,26 +77,33 @@ func guardServing(p *props.Props, sub *cobra.Command) {
 
 func refusingStalePaths(p *props.Props, serve func(*cobra.Command, []string) error) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		if stale := stalePaths(cmd.Root(), p); len(stale) > 0 {
+		if stale := stalePaths(cmd.Root(), p, p.Tool.MCP.Withhold); len(stale) > 0 {
 			return errors.WithHintf(errors.Wrapf(ErrWithheldPathNotFound, "%s", strings.Join(stale, ", ")),
 				"%s is built to withhold these from MCP, and a path that names no command withholds nothing. "+
-					"Correct a mistyped path, or take it off with `gtb enable mcp <path>`, then rebuild. "+
+					"Correct a mistyped path in properties.mcp.withhold, or remove it, then rebuild. "+
 					"If a feature that is off adds the command, as ai adds docs/ask, keep the path and turn the feature on: "+
-					"taking it off would expose the command once the feature is on.", p.Tool.Name)
+					"removing it would let the command be exposed once the feature is on.", p.Tool.Name)
+		}
+
+		if stale := stalePaths(cmd.Root(), p, p.Tool.MCP.Enable); len(stale) > 0 {
+			return errors.WithHintf(errors.Wrapf(ErrEnabledPathNotFound, "%s", strings.Join(stale, ", ")),
+				"%s is built to expose these over MCP, and a path that names no command exposes nothing. "+
+					"Correct a mistyped path in properties.mcp.enable, or take it off with `gtb disable mcp <path>`, then rebuild.",
+				p.Tool.Name)
 		}
 
 		return serve(cmd, args)
 	}
 }
 
-// stalePaths returns the listed paths that name no command under root. A path
+// stalePaths returns the paths on list that name no command under root. A path
 // whose first segment is absent because its feature is off is left out: the
 // root registers nothing for it. A deeper command a feature adds cannot be
 // traced to it, so it is reported (spec 0213 D8).
-func stalePaths(root *cobra.Command, p *props.Props) []string {
+func stalePaths(root *cobra.Command, p *props.Props, list []string) []string {
 	var stale []string
 
-	for _, path := range p.Tool.MCP.Withhold {
+	for _, path := range list {
 		segments := strings.Split(path, "/")
 
 		if namesACommand(root, segments) {

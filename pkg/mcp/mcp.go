@@ -46,7 +46,7 @@ func init() {
 var withheldFlags = map[string]bool{"config": true, "debug": true, "ci": true, "accessible": true, "unmask": true}
 
 // NewCmdMCP builds the `mcp` command for a tool: exposure from the command
-// tree's own markers less the author's withhold list, the framework's global
+// tree's own enables and the author's enable list, less the withhold list, the framework's global
 // flags withheld, operations grouped by feature, the publication mode from
 // props.Tool.MCP, the tool's identity, and logs on the invocation's error
 // stream at the level the root's --debug also moves (stdout carries the
@@ -80,14 +80,18 @@ func NewCmdMCP(p *props.Props, level *slog.LevelVar, extra ...cli.Option) *setup
 	return setup.Wrap(props.McpCmd, cmd)
 }
 
-// BindingOptions are GTB's conventions for the Cobra binding: exposure by the
-// tree's own markers (spec 0089) less the tool's withhold list (spec 0213),
-// the global flags withheld, and the wrapper's feature as the search group.
+// BindingOptions are GTB's conventions for the Cobra binding: a command is
+// exposed when it carries its own enable or is on the tool's enable list, and
+// neither it nor an ancestor is on the withhold list (spec 0232 D1); the global
+// flags withheld; and the wrapper's feature as the search group.
 func BindingOptions(p *props.Props) []mcpcobra.BindingOption {
 	withheld := withholding(p.Tool.MCP.Withhold)
+	listed := enabling(p.Tool.MCP.Enable)
 
 	return []mcpcobra.BindingOption{
-		mcpcobra.WithExposure(func(cmd *cobra.Command) bool { return exposed(cmd) && !withheld(cmd) }),
+		mcpcobra.WithExposure(func(cmd *cobra.Command) bool {
+			return (setup.IsExposedToMCP(cmd) || listed(cmd)) && !setup.IsGroup(cmd) && !withheld(cmd)
+		}),
 		mcpcobra.WithFlagFilter(func(_ *cobra.Command, flag *pflag.Flag) bool { return !withheldFlags[flag.Name] }),
 		mcpcobra.WithGroup(featureGroup),
 	}
@@ -101,12 +105,6 @@ func ServerOptions(p *props.Props) []server.Option {
 	}
 
 	return options
-}
-
-// exposed is the tree's own exposure decision (spec 0089), minus the pure
-// groups cobra counts as runnable.
-func exposed(cmd *cobra.Command) bool {
-	return setup.IsExposedToMCP(cmd) && !setup.IsGroup(cmd)
 }
 
 // featureGroup names the operation's group after the feature its command was

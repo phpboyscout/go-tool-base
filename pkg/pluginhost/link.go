@@ -95,7 +95,7 @@ func pluginCommand(host *Host, name string) *setup.Command {
 		return host.complete(name, args, toComplete), cobra.ShellCompDirectiveNoFileComp
 	}
 
-	return setup.ExcludeFromMCP(setup.Wrap(Feature, cmd))
+	return setup.Wrap(Feature, cmd)
 }
 
 // defaultHelpFlags are the arguments that ask for help under a command whose

@@ -97,59 +97,60 @@ command fails; pass `--config-path`, or `--workspace` for Cursor and VS Code.
 Claude Desktop and VS Code need none where `XDG_CONFIG_HOME` (Linux) or
 `APPDATA` (Windows) is an absolute path. A relative one is ignored.
 
-## Gating sensitive commands
+## Choosing what an agent can run
 
-Every command in the tree is on the MCP tool surface by default. A command that
-should stay runnable on the CLI but *not* be callable by an agent is excluded at
-build time:
+A command is on the MCP tool surface only when it is enabled. With nothing
+enabled, a tool serves the framework's default set, the built-ins that only
+read: `version`, `doctor`, `changelog`, `config get`, `config list`,
+`config validate` and `telemetry status`. A command that is not on the surface
+still runs on the CLI.
 
-```go
-setup.ExcludeFromMCP(mycmd.NewCmdDeploy(props))
-```
-
-Exclusion is inherited: descendants of an excluded command are excluded too,
-unless one of them opts back in.
+Enable one of the tool's own commands where it is built:
 
 ```go
-setup.IncludeInMCP(mycmd.NewCmdDeployStatus(props))
+setup.IncludeInMCP(mycmd.NewCmdDeploy(props))
 ```
 
-`IsExposedToMCP` walks a command and its ancestors and takes the nearest
-explicit decision: exposed wins for that command, excluded hides the subtree,
-and a tree with no decision anywhere is exposed.
+An enable covers that command alone. `deploy status` under an enabled `deploy`
+is off until it is enabled too. `setup.ExcludeFromMCP` is deprecated and does
+nothing, because off is the default.
 
-The generator carries the same tri-state through `.gtb/manifest.yaml`:
+The generator records the same decision in `.gtb/manifest.yaml`:
 
 ```bash
-gtb generate command -n post --mcp-enabled=false
+gtb generate command -n post --mcp-enabled
 ```
 
-Omitting the flag leaves the decision unset (inherit); `--mcp-enabled=true`
-records an explicit exposure, which is how you re-expose one subcommand of an
-excluded parent.
-
-### Withholding a built-in or attached command
+### Built-in and attached commands
 
 A command the project did not generate has no `cmd.go` to mark. Name it by its
-path from the root in `props.Tool.MCP.Withhold`:
+path from the root in `props.Tool.MCP`:
 
 ```go
 Tool: props.Tool{
-    MCP: props.MCPConfig{Withhold: []string{"config/trust", "sign"}},
+    MCP: props.MCPConfig{
+        Enable:   []string{"config/set", "update"},
+        Withhold: []string{"doctor"},
+    },
 },
 ```
 
-A listed path covers its whole subtree and wins over every marker,
-`setup.IncludeInMCP` included. A generated project writes the list with
-`gtb disable mcp <path>` and `gtb enable mcp <path>`, which record it as
-`properties.mcp.withhold` and re-render the root; see
-[enable and disable](enable-disable.md#mcp).
+- **`Enable`** puts each listed command on the surface. A path covers that
+  command alone.
+- **`Withhold`** takes each listed command, and everything beneath it, off the
+  surface. It wins over every enable, `setup.IncludeInMCP` and `Enable`
+  included, which is how a tool takes a default built-in off.
 
-A listed path that names no command stops `mcp start`, `mcp stream` and
-`mcp tools` with an error naming it (`mcp.ErrWithheldPathNotFound`), because a
-path that names nothing withholds nothing. The one exception is a path whose
-first segment is a feature the tool has turned off: that command is absent on
-purpose. A deeper command a feature adds, such as `docs/ask` while ai is off,
+A path may not be on both lists. A generated project writes them with
+`gtb enable mcp <path>` and `gtb disable mcp <path>`, which record them as
+`properties.mcp.enable` and `properties.mcp.withhold` and re-render the root.
+See [enable and disable](enable-disable.md#mcp).
+
+A path on either list that names no command stops `mcp start`, `mcp stream`
+and `mcp tools` with an error naming it (`mcp.ErrEnabledPathNotFound` or
+`mcp.ErrWithheldPathNotFound`), because a mistyped path does nothing it was
+meant to. The one exception is a path whose first segment is a feature the
+tool has turned off: that command is absent on purpose. A deeper command a feature adds, such as `docs/ask` while ai is off,
 is still reported, because it cannot be told from a typo. Keep such a path on
 the list and turn the feature on.
 
@@ -157,7 +158,7 @@ the list and turn the feature on.
 
 There is no configuration key or flag that changes the MCP surface at runtime.
 The decision is baked into the binary, as a cobra annotation
-(`gtb.mcp.exposure`) or the compiled-in withhold list, so the surface a shipped
+(`gtb.mcp.exposure`) or the compiled-in enable and withhold lists, so the surface a shipped
 binary presents is fixed and
 auditable. An operator cannot widen it, and a compromised config file cannot
 either.

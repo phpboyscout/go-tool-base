@@ -51,7 +51,7 @@ func (h *Host) Command() *setup.Command {
 
 	cmd.AddCommand(setup.SkipConfigCheck(newCmdTrust(h)))
 
-	return setup.ExcludeFromMCP(setup.Wrap(Feature, cmd))
+	return setup.Wrap(Feature, cmd)
 }
 
 func newCmdTrust(h *Host) *cobra.Command {

@@ -29,6 +29,11 @@ type MCPConfig struct {
 	// slash-separated path from the root such as "config/trust". A path
 	// covers its subtree, and no annotation overrules it (spec 0213).
 	Withhold []string `json:"withhold,omitempty" yaml:"withhold,omitempty"`
+	// Enable lists commands put on the MCP surface beside those that carry
+	// their own enable, each a slash-separated path from the root such as
+	// "config/set". A path covers that command alone, and Withhold beats it
+	// (spec 0232).
+	Enable []string `json:"enable,omitempty" yaml:"enable,omitempty"`
 }
 
 // Direct reports whether the tool publishes native per-command tools.
@@ -41,9 +46,20 @@ func (c MCPConfig) validate() error {
 		return errors.Newf("props: Tool.MCP.Mode %q is not compact or direct", string(c.Mode))
 	}
 
-	for _, path := range c.Withhold {
-		if slices.ContainsFunc(strings.Split(path, "/"), notACommandName) {
-			return errors.Newf("props: Tool.MCP.Withhold path %q is not command names separated by /", path)
+	for _, list := range []struct {
+		name  string
+		paths []string
+	}{{"Withhold", c.Withhold}, {"Enable", c.Enable}} {
+		for _, path := range list.paths {
+			if slices.ContainsFunc(strings.Split(path, "/"), notACommandName) {
+				return errors.Newf("props: Tool.MCP.%s path %q is not command names separated by /", list.name, path)
+			}
+		}
+	}
+
+	for _, path := range c.Enable {
+		if slices.Contains(c.Withhold, path) {
+			return errors.Newf("props: Tool.MCP path %q is on both Enable and Withhold", path)
 		}
 	}
 

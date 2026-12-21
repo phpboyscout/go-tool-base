@@ -61,32 +61,48 @@ To use your tool as an agent, you simply configure your preferred AI client (lik
     To see how to configure specific AI clients (like Cursor or Claude Desktop) to use your tool as an agent, refer to the [MCP CLI Guide](../../reference/cli/mcp.md).
 
 
-## Gating sensitive commands
+## Choosing what an agent can run
 
-By default **every runnable command is exposed as an MCP tool**. For tools with
-commands that publish, spend irreversibly, or touch secrets (`post`, `approve`,
-`auth`, `deploy`, …), you usually want those **off the MCP surface** so an
-assistant cannot invoke them unprompted, while keeping them fully usable on the
-CLI. GTB provides per-command, **build-time** exposure control for exactly this.
+A command is an MCP tool **only when it is enabled**. A tool that links `mcp`
+serves the framework's read-only built-ins and nothing else until its author
+enables more, so a command that publishes, spends or touches secrets never
+reaches an assistant because someone forgot to withhold it. Every command stays
+fully usable on the CLI whatever its exposure.
 
 ### The model
 
-- **Exposed by default.** A command with no decision is an MCP tool, exactly as
-  before. Tools that gate nothing behave identically to earlier versions.
-- **Explicitly excluded per command.** The decision is a property of the
-  command's own manifest entry (`mcp_enabled`), tri-state:
-  `true` = exposed, `false` = excluded, absent = inherit.
-- **Subtree inheritance with override.** Excluding a parent withholds its whole
-  subtree; a descendant may set itself back to exposed to override an excluded
-  ancestor (and that descendant's own subtree follows it, until some deeper
-  command excludes again). Resolution takes the **nearest explicit decision**
-  walking up the command tree, defaulting to exposed.
-- **Build-time only: no runtime toggle.** Exposure is baked into the binary as
-  a command annotation; no config file, env var, or flag can re-expose an
-  excluded command at runtime. The MCP tool surface is therefore **fixed and
-  auditable in the shipped binary**, a deliberate security property, not an
-  oversight. Changing it requires re-generating from an updated manifest (or the
-  `gtb enable/disable mcp` verbs below) and shipping a new build.
+- **Off unless enabled.** A command is on the surface when it carries its own
+  enable (`setup.IncludeInMCP`, which a generated command gets from
+  `mcp_enabled: true`) or its path is on `props.Tool.MCP.Enable`.
+- **Each command on its own.** Enabling `deploy` exposes `deploy` and nothing
+  beneath it. `deploy status` needs its own enable, so a subcommand added later
+  never lands on the surface without someone deciding it should.
+- **The framework's default set.** These built-ins are enabled out of the box,
+  because they only read: `version`, `doctor`, `changelog`, `config get`,
+  `config list`, `config validate` and `telemetry status`. `docs` only reads
+  too, but it opens an interactive viewer that an MCP client has no terminal
+  for, so it is off. Every other built-in (`update`, `init`, `config set`,
+  `config unset`, `config migrate`, `telemetry enable`, `telemetry disable`) is
+  off until the author enables it.
+- **Withholding beats enabling.** A path on `props.Tool.MCP.Withhold` takes that
+  command and everything beneath it off the surface, whatever enables it. That
+  is how a tool takes a default built-in off.
+- **Build-time only: no runtime toggle.** Exposure is baked into the binary, as
+  a command annotation and the root's `props.Tool.MCP`. No config file,
+  environment variable or flag changes it at run time, so the MCP surface is
+  **fixed and auditable in the shipped binary**. Changing it is a regenerate
+  (or the `gtb enable/disable mcp` verbs below) and a new build.
+
+A hand-written tool does the same in code:
+
+```go
+deploy := setup.IncludeInMCP(setup.Wrap("deploy", newDeployCmd(props)))
+
+tool.MCP = props.MCPConfig{
+    Enable:   []string{"config/set"}, // a built-in beyond the default set
+    Withhold: []string{"doctor"},     // a default built-in taken off
+}
+```
 
 ### Turning exposure on and off
 
@@ -166,21 +182,20 @@ wizard's MCP page lists generated commands only and never writes the list.
 
 ### How it works
 
-GTB stamps a `setup.ExcludeFromMCP(cmd)` or `setup.IncludeInMCP(cmd)` marker
-into the generated command constructor (`pkg/setup`, `MCPExposure` enum), and
-hands `setup.IsExposedToMCP` (the nearest-ancestor walk) to the go/mcp Cobra
-binding as its exposure policy, so a command resolving to excluded is never
-bound. The marker round-trips through both `regenerate project` (manifest → code)
-and `regenerate manifest` (code → manifest), so the gating is never silently lost.
+`setup.IncludeInMCP` stamps an annotation on the command, and
+`setup.IsExposedToMCP` reports whether a command carries it, with no walk up the
+tree. `pkg/mcp.BindingOptions` hands the go/mcp Cobra binding one exposure
+policy: a command is bound when it carries its own enable or its path is on
+`props.Tool.MCP.Enable`, it is not a pure group, and neither its path nor an
+ancestor's is on `props.Tool.MCP.Withhold`.
 
-The withhold list is a second test on the same binding. `pkg/mcp.BindingOptions`
-drops a command when its path, or an ancestor's, is on
-`props.Tool.MCP.Withhold`, whatever `IsExposedToMCP` says, and the list
-round-trips through both regenerate directions as well.
+Both lists are checked where serving starts. If a path on either names no
+command, `mcp start`, `mcp stream` and `mcp tools` refuse to run and name it, so
+a typo fails your first run rather than shipping a surface you did not mean.
 
-See the [generated command exposure
-spec](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0089-mcp-command-exposure-gating) for the
-full design, and `setup.IsExposedToMCP` / `setup.ExcludeFromMCP` for the API.
+See the [opt-in exposure
+spec](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0232-mcp-exposure-is-opt-in) for the full
+design, and `setup.IncludeInMCP` / `setup.IsExposedToMCP` for the API.
 
 ## Telling a client what a command does
 

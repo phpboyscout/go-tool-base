@@ -55,12 +55,12 @@ func toolFor(t *testing.T, author props.Tool, extra ...cli.Option) (*cobra.Comma
 
 	config := setup.Wrap(props.ConfigCmd, &cobra.Command{Use: "config", Short: "c", RunE: setup.GroupRunE})
 	// The real config get, so a test sees the flags it really declares (#297).
-	config.Register(setup.Wrap(props.ConfigCmd, configcmd.NewCmdGet(p, configcmd.NewMasker())))
+	config.Register(setup.IncludeInMCP(setup.Wrap(props.ConfigCmd, configcmd.NewCmdGet(p, configcmd.NewMasker()))))
 
-	post := setup.Wrap("post", &cobra.Command{Use: "post", Short: "publish", Run: func(*cobra.Command, []string) {}})
+	post := setup.IncludeInMCP(setup.Wrap("post", &cobra.Command{Use: "post", Short: "publish", Run: func(*cobra.Command, []string) {}}))
 	post.Flags().String("channel", "", "target")
 
-	secret := setup.ExcludeFromMCP(setup.Wrap("secret", &cobra.Command{Use: "secret", Short: "s", Run: func(*cobra.Command, []string) {}}))
+	secret := setup.Wrap("secret", &cobra.Command{Use: "secret", Short: "s", Run: func(*cobra.Command, []string) {}})
 
 	level := &slog.LevelVar{}
 	options := append([]cli.Option{cli.WithBinding(mcpcobra.WithExecutable(os.Args[0])), cli.WithLogger(slog.New(slog.DiscardHandler))}, extra...)

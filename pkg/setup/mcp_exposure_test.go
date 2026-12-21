@@ -32,21 +32,23 @@ func TestMCPExposureFromBool(t *testing.T) {
 	}
 }
 
-func TestExcludeFromMCP_StampsExcluded(t *testing.T) {
+func TestExcludeFromMCP_ChangesNothing(t *testing.T) {
 	t.Parallel()
 
-	raw := &cobra.Command{Use: "post"}
+	raw := &cobra.Command{Use: "post", Annotations: map[string]string{FeatureAnnotation: "post"}}
 	got := ExcludeFromMCP(&Command{Command: raw})
 
-	assert.Equal(t, mcpExposureValueExcluded, raw.Annotations[MCPExposureAnnotation])
 	assert.Same(t, raw, got.Command, "helper returns the same command for chaining")
-	assert.Equal(t, MCPExposureExcluded, MCPExposureOf(raw))
+	assert.Equal(t, map[string]string{FeatureAnnotation: "post"}, raw.Annotations)
+	assert.False(t, IsExposedToMCP(raw))
 }
 
 func TestIncludeInMCP_StampsExposed(t *testing.T) {
 	t.Parallel()
 
 	raw := &cobra.Command{Use: "status"}
+	require.Nil(t, raw.Annotations)
+
 	got := IncludeInMCP(&Command{Command: raw})
 
 	assert.Equal(t, mcpExposureValueExposed, raw.Annotations[MCPExposureAnnotation])
@@ -54,27 +56,15 @@ func TestIncludeInMCP_StampsExposed(t *testing.T) {
 	assert.Equal(t, MCPExposureExposed, MCPExposureOf(raw))
 }
 
-func TestExposureHelpers_InitialiseNilAnnotationMap(t *testing.T) {
-	t.Parallel()
-
-	raw := &cobra.Command{Use: "post"}
-	require.Nil(t, raw.Annotations)
-
-	ExcludeFromMCP(&Command{Command: raw})
-
-	require.NotNil(t, raw.Annotations)
-	assert.Equal(t, mcpExposureValueExcluded, raw.Annotations[MCPExposureAnnotation])
-}
-
-func TestExposureHelpers_PreserveExistingAnnotations(t *testing.T) {
+func TestIncludeInMCP_PreservesExistingAnnotations(t *testing.T) {
 	t.Parallel()
 
 	raw := &cobra.Command{Use: "post", Annotations: map[string]string{FeatureAnnotation: "post"}}
 
-	ExcludeFromMCP(&Command{Command: raw})
+	IncludeInMCP(&Command{Command: raw})
 
 	assert.Equal(t, "post", raw.Annotations[FeatureAnnotation], "must not clobber other annotations")
-	assert.Equal(t, mcpExposureValueExcluded, raw.Annotations[MCPExposureAnnotation])
+	assert.Equal(t, mcpExposureValueExposed, raw.Annotations[MCPExposureAnnotation])
 }
 
 func TestExposureHelpers_NilSafe(t *testing.T) {
@@ -82,7 +72,7 @@ func TestExposureHelpers_NilSafe(t *testing.T) {
 
 	assert.NotPanics(t, func() { ExcludeFromMCP(nil) })
 	assert.NotPanics(t, func() { IncludeInMCP(nil) })
-	assert.NotPanics(t, func() { ExcludeFromMCP(&Command{Command: nil}) })
+	assert.NotPanics(t, func() { IncludeInMCP(&Command{Command: nil}) })
 }
 
 func TestMCPExposureOf(t *testing.T) {
@@ -94,29 +84,24 @@ func TestMCPExposureOf(t *testing.T) {
 		want MCPExposure
 	}{
 		{
-			name: "exposed annotation",
+			name: "enabled",
 			cmd:  func() *cobra.Command { return IncludeInMCP(&Command{Command: &cobra.Command{Use: "a"}}).Command },
 			want: MCPExposureExposed,
 		},
 		{
-			name: "excluded annotation",
-			cmd:  func() *cobra.Command { return ExcludeFromMCP(&Command{Command: &cobra.Command{Use: "a"}}).Command },
-			want: MCPExposureExcluded,
-		},
-		{
-			name: "no annotation is inherit",
+			name: "no annotation",
 			cmd:  func() *cobra.Command { return &cobra.Command{Use: "a"} },
 			want: MCPExposureInherit,
 		},
 		{
-			name: "unrelated annotation is inherit",
+			name: "a value from before spec 0232",
 			cmd: func() *cobra.Command {
-				return &cobra.Command{Use: "a", Annotations: map[string]string{FeatureAnnotation: "a"}}
+				return &cobra.Command{Use: "a", Annotations: map[string]string{MCPExposureAnnotation: "excluded"}}
 			},
 			want: MCPExposureInherit,
 		},
 		{
-			name: "nil command is inherit",
+			name: "nil command",
 			cmd:  func() *cobra.Command { return nil },
 			want: MCPExposureInherit,
 		},
@@ -131,66 +116,25 @@ func TestMCPExposureOf(t *testing.T) {
 	}
 }
 
-func TestIsExposedToMCP_SingleCommand(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		cmd  func() *cobra.Command
-		want bool
-	}{
-		{"default (no marker) is exposed", func() *cobra.Command { return &cobra.Command{Use: "a"} }, true},
-		{"explicit exposed", func() *cobra.Command { return IncludeInMCP(&Command{Command: &cobra.Command{Use: "a"}}).Command }, true},
-		{"explicit excluded", func() *cobra.Command { return ExcludeFromMCP(&Command{Command: &cobra.Command{Use: "a"}}).Command }, false},
-		{"nil command defaults exposed", func() *cobra.Command { return nil }, true},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			assert.Equal(t, tc.want, IsExposedToMCP(tc.cmd()))
-		})
-	}
-}
-
-// TestIsExposedToMCP_SubtreeAndOverride builds the spec's canonical tree:
-//
-//	post              excluded
-//	  post due        inherit  -> excluded
-//	  post status     exposed  -> override
-//	    post status watch inherit -> exposed (inherits the override)
-//	      ... deep excluded re-gate
-func TestIsExposedToMCP_SubtreeAndOverride(t *testing.T) {
-	t.Parallel()
-
-	post := ExcludeFromMCP(&Command{Command: &cobra.Command{Use: "post"}}).Command
-	due := &cobra.Command{Use: "due"}
-	status := IncludeInMCP(&Command{Command: &cobra.Command{Use: "status"}}).Command
-	watch := &cobra.Command{Use: "watch"}
-	deepGate := ExcludeFromMCP(&Command{Command: &cobra.Command{Use: "secret"}}).Command
-
-	post.AddCommand(due, status)
-	status.AddCommand(watch)
-	watch.AddCommand(deepGate)
-
-	assert.False(t, IsExposedToMCP(post), "explicitly excluded parent is withheld")
-	assert.False(t, IsExposedToMCP(due), "child inherits excluded from parent")
-	assert.True(t, IsExposedToMCP(status), "explicit exposed overrides excluded ancestor")
-	assert.True(t, IsExposedToMCP(watch), "descendant inherits the exposed override")
-	assert.False(t, IsExposedToMCP(deepGate), "a deeper explicit exclude re-gates the subtree")
-}
-
-func TestIsExposedToMCP_AllInheritChainDefaultsExposed(t *testing.T) {
+// TestIsExposedToMCP_NothingIsInherited is spec 0232 D1: an enable covers its
+// own command and nothing beneath it, and no command is on by default.
+func TestIsExposedToMCP_NothingIsInherited(t *testing.T) {
 	t.Parallel()
 
 	root := &cobra.Command{Use: "root"}
-	mid := &cobra.Command{Use: "mid"}
-	leaf := &cobra.Command{Use: "leaf"}
-	root.AddCommand(mid)
-	mid.AddCommand(leaf)
+	deploy := IncludeInMCP(&Command{Command: &cobra.Command{Use: "deploy"}}).Command
+	status := &cobra.Command{Use: "status"}
+	watch := IncludeInMCP(&Command{Command: &cobra.Command{Use: "watch"}}).Command
 
-	assert.True(t, IsExposedToMCP(leaf), "no explicit decision anywhere -> default exposed")
+	root.AddCommand(deploy)
+	deploy.AddCommand(status)
+	status.AddCommand(watch)
+
+	assert.False(t, IsExposedToMCP(root), "no decision is off")
+	assert.True(t, IsExposedToMCP(deploy))
+	assert.False(t, IsExposedToMCP(status), "an enabled parent enables no child")
+	assert.True(t, IsExposedToMCP(watch), "a child is enabled under a parent that is off")
+	assert.False(t, IsExposedToMCP(nil))
 }
 
 func TestIsGroup_RecognisesGroupRunEOnly(t *testing.T) {

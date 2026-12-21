@@ -25,8 +25,8 @@ func leaf(use string) *cobra.Command {
 
 // surface binds a tree holding a built-in with two subcommands, a command
 // attached from another module, and a group whose one child is stamped as
-// included, and returns the names of the operations the list leaves.
-func surface(t *testing.T, withhold ...string) []string {
+// included, and returns the names of the operations the tool's lists leave.
+func surface(t *testing.T, lists props.MCPConfig) []string {
 	t.Helper()
 
 	root := &cobra.Command{Use: "tool"}
@@ -39,7 +39,7 @@ func surface(t *testing.T, withhold ...string) []string {
 
 	root.AddCommand(config.Command, keys.Command, setup.Wrap("", leaf("sign")).Command, leaf("post"))
 
-	p := &props.Props{Tool: props.Tool{Name: "tool", MCP: props.MCPConfig{Withhold: withhold}}, Logger: logger.NewNoop()}
+	p := &props.Props{Tool: props.Tool{Name: "tool", MCP: lists}, Logger: logger.NewNoop()}
 
 	binding, err := mcpcobra.Bind(root, append(mcp.BindingOptions(p), mcpcobra.WithExecutable(os.Args[0]))...)
 	require.NoError(t, err)
@@ -55,7 +55,11 @@ func surface(t *testing.T, withhold ...string) []string {
 	return names
 }
 
-// Spec 0213 D2: a listed path covers its subtree and no annotation overrules it.
+// unstamped are surface's commands that carry no enable of their own.
+var unstamped = []string{"config/get", "config/trust", "keys/mint", "post", "sign"}
+
+// Spec 0213 D2: a listed path covers its subtree and no annotation overrules
+// it. Spec 0232 D1: nor does the enable list.
 func TestBindingOptions_WithholdsListedCommands(t *testing.T) {
 	t.Parallel()
 
@@ -79,7 +83,29 @@ func TestBindingOptions_WithholdsListedCommands(t *testing.T) {
 			t.Parallel()
 
 			want := slices.DeleteFunc(slices.Clone(everything), func(operation string) bool { return slices.Contains(tc.gone, operation) })
-			assert.Equal(t, want, surface(t, tc.withhold...))
+			assert.Equal(t, want, surface(t, props.MCPConfig{Enable: unstamped, Withhold: tc.withhold}))
+		})
+	}
+}
+
+// Spec 0232 D1: only a command that is itself enabled is on the surface.
+func TestBindingOptions_ExposesOnlyWhatIsEnabled(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		enable []string
+		want   []string
+	}{
+		"nothing listed leaves the stamped command": {want: []string{"tool_keys_publish"}},
+		"a listed command":                          {enable: []string{"config/get", "post"}, want: []string{"tool_config_get", "tool_keys_publish", "tool_post"}},
+		"a listed parent enables no child":          {enable: []string{"config", "keys"}, want: []string{"tool_keys_publish"}},
+		"a path is anchored at the root":            {enable: []string{"get", "mint"}, want: []string{"tool_keys_publish"}},
+		"a path is whole segments, not a prefix":    {enable: []string{"config/ge", "pos"}, want: []string{"tool_keys_publish"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tc.want, surface(t, props.MCPConfig{Enable: tc.enable}))
 		})
 	}
 }
@@ -100,6 +126,21 @@ func TestNewCmdMCP_RefusesToServeOnAStalePath(t *testing.T) {
 			assert.NotContains(t, err.Error(), "config/get", "a path that names a command is not reported")
 		})
 	}
+}
+
+// Spec 0232 D4: a mistyped enable fails the author's first run rather than
+// leaving the command quietly off.
+func TestNewCmdMCP_RefusesToServeOnAStaleEnabledPath(t *testing.T) {
+	t.Parallel()
+
+	err := runMCP(t, props.Tool{Name: "tool", MCP: props.MCPConfig{Enable: []string{"secret", "pots"}}}, "tools")
+	require.ErrorIs(t, err, mcp.ErrEnabledPathNotFound)
+	assert.Contains(t, err.Error(), "pots")
+	assert.NotContains(t, err.Error(), "secret", "a path that names a command is not reported")
+
+	names, err := exportedNames(t, props.Tool{Name: "tool", MCP: props.MCPConfig{Enable: []string{"secret"}}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tool_config_get", "tool_post", "tool_secret"}, names)
 }
 
 func runMCP(t *testing.T, author props.Tool, args ...string) error {
