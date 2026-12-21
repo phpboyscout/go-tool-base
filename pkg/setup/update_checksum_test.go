@@ -224,6 +224,26 @@ func TestVerifyAssetChecksum_NoManifest_FailClosed(t *testing.T) {
 	assert.Contains(t, err.Error(), "no checksums manifest found")
 }
 
+// A signature is over the manifest, so requiring one refuses a release with no
+// manifest even when checksums are not required.
+func TestVerifyAssetChecksum_NoManifest_RequireSignatureFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	rel := &fakeRelease{
+		name: "v1",
+		assets: []forge.ReleaseAsset{
+			&fakeAsset{name: "bin.tar.gz"},
+		},
+	}
+
+	s := newTestUpdater(t, &fakeProvider{rel: rel}, false)
+	s.requireSignature = true
+
+	err := s.verifyAssetChecksum(t.Context(), rel, rel.assets[0], []byte("binary"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no checksums manifest found")
+}
+
 func TestVerifyAssetChecksum_ChecksumProviderPreferred(t *testing.T) {
 	t.Parallel()
 
