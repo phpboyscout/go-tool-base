@@ -40,7 +40,10 @@ Deletes a command's implementation (`pkg/cmd/<name>`) and registration, and remo
 De-registration removes **both** the parent's import and its registration of the
 command: whether that registration is a standalone `cmd.Register(child…)` /
 `AddCommand(child)` statement (a subcommand parent) or a variadic argument inside
-the root's `NewCmdRoot(p, child…)` call (a top-level command). Removing only one
+the root's `NewCmdRoot(p, child…)` call (a top-level command). With the external
+command adapter attached, the root's own commands sit in the slice literal of
+`append([]*setup.Command{child…}, external.Commands(p)...)`, and the child comes
+out of that literal. Removing only one
 of the two would leave the project uncompilable; both go together.
 
 **Help (`remove command --help`):**

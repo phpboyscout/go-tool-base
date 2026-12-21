@@ -934,4 +934,20 @@ func TestRootCall_SpreadForm(t *testing.T) {
 		assert.Contains(t, out.String(), "append([]*setup.Command{hello.NewCmdHello(p), world.NewCmdWorld(p)}, external.Commands(p)...)...)")
 		assert.Equal(t, 1, strings.Count(out.String(), "world.NewCmdWorld(p)"))
 	})
+
+	t.Run("a removed command comes out of the literal (#303)", func(t *testing.T) {
+		t.Parallel()
+
+		f, fn := spreadRootFunc(t)
+		g := &Generator{}
+		ctx := &subcommandContext{pkgName: "hello", funcNameToBeCalled: "NewCmdHello"}
+
+		g.removeSubcommandRegistration(fn, ctx)
+
+		var out bytes.Buffer
+		require.NoError(t, decorator.Fprint(&out, f))
+
+		assert.Contains(t, out.String(), "append([]*setup.Command{}, external.Commands(p)...)...)")
+		assert.NotContains(t, out.String(), "hello.")
+	})
 }

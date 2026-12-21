@@ -1176,9 +1176,9 @@ func (g *Generator) removeSubcommandRegistration(fn *dst.FuncDecl, ctx *subcomma
 }
 
 // stripSubcommandRegistrationArg removes the `<pkg>.NewCmd<Name>(...)` argument
-// from any call on a kept statement's right-hand side (the variadic
-// NewCmdRoot(p, child1, child2) registration), preserving the statement and its
-// other arguments.
+// from any call on a kept statement's right-hand side, preserving the statement
+// and its other arguments. That is the variadic NewCmdRoot(p, child1, child2)
+// registration, or the literal inside an adapter root's spread.
 func (g *Generator) stripSubcommandRegistrationArg(stmt dst.Stmt, ctx *subcommandContext) {
 	as, ok := stmt.(*dst.AssignStmt)
 	if !ok {
@@ -1191,18 +1191,16 @@ func (g *Generator) stripSubcommandRegistrationArg(stmt dst.Stmt, ctx *subcomman
 			continue
 		}
 
-		filtered := make([]dst.Expr, 0, len(call.Args))
-
-		for _, arg := range call.Args {
-			if g.isSubcommandConstructorCall(arg, ctx) {
-				continue
-			}
-
-			filtered = append(filtered, arg)
+		if lit := rootCommandLiteral(call); lit != nil {
+			lit.Elts = g.withoutSubcommandCall(lit.Elts, ctx)
 		}
 
-		call.Args = filtered
+		call.Args = g.withoutSubcommandCall(call.Args, ctx)
 	}
+}
+
+func (g *Generator) withoutSubcommandCall(exprs []dst.Expr, ctx *subcommandContext) []dst.Expr {
+	return slices.DeleteFunc(exprs, func(expr dst.Expr) bool { return g.isSubcommandConstructorCall(expr, ctx) })
 }
 
 // isSubcommandConstructorCall reports whether expr is the constructor call for

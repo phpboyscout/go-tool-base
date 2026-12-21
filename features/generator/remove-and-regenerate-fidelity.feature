@@ -15,6 +15,18 @@ Feature: remove command and regenerate preserve a buildable, faithful project
     And the generated "pkg/cmd/root/cmd.go" file does not contain "foo.NewCmdFoo"
     And the generated "pkg/cmd/root/cmd.go" file does not contain "pkg/cmd/foo"
 
+  Scenario: remove command takes a top-level command out of an adapter root
+    Given a freshly generated gtb project
+    When I run gtb in the project with "attach adapter"
+    And I run gtb in the project with "generate command --name foo --short widget"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/root/cmd.go" file contains "foo.NewCmdFoo"
+    When I run gtb in the project with "remove command --name foo"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/root/cmd.go" file does not contain "foo.NewCmdFoo"
+    And the generated "pkg/cmd/root/cmd.go" file does not contain "pkg/cmd/foo"
+    And the generated "pkg/cmd/root/cmd.go" file contains "external.Commands(p)"
+
   Scenario: removing a parent's last child reshapes it back to a leaf
     Given a freshly generated gtb project
     When I run gtb in the project with "generate command --name serve --short serve-it"

@@ -50,7 +50,8 @@ the registration, stays unrecorded, and is kept when its last child goes.
 
 `remove` takes out a registration written as its own statement,
 `cmd.Register(pkg.NewCmdX(props))`, or through a variable bound alone to the
-constructor. When the parent still uses the command's package any other way,
+constructor. A top-level command comes out of the root's `NewCmdRoot` call,
+including the slice literal an adapter root spreads into it. When the parent still uses the command's package any other way,
 such as a registration inside an `if`, `defer` or function literal, a dot
 import, a variable bound beside another, or a registration call that also
 registers another command, `remove` stops without changing
