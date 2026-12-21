@@ -99,33 +99,33 @@ setting `LOG_LEVEL` would reconfigure every tool on the box. **A tool with no
 `EnvPrefix` has no environment layer at all**. The whole layer is empty rather
 than swallowing the entire environment.
 
-### Why `MYTOOL_UPDATE_CHECK_INTERVAL` may do nothing
+### Why `MYTOOL_CACHE_DIR` may do nothing
 
 The mapping back from an environment variable to a dotted key is genuinely
-ambiguous: `MYTOOL_UPDATE_CHECK_INTERVAL` could mean `update.check_interval` or
-`update.check.interval`, and the variable name does not say which. The store
-resolves it against the keys the **lower layers already define**. A key defined
-nowhere else falls back to treating every underscore as a separator.
+ambiguous: `MYTOOL_CACHE_DIR` could mean `cache_dir` or `cache.dir`, and the
+variable name does not say which. The store resolves it against the keys the
+**lower layers already define**. A key defined nowhere else falls back to
+treating every underscore as a separator.
 
 So a key whose name contains an underscore is only reachable from the
 environment once something below has defined it:
 
 ```bash
 # ~/.mytool/config.yaml contains only  log.level
-MYTOOL_UPDATE_CHECK_INTERVAL=1h mytool config list
-# KEY                     VALUE
-# log.level               info
-# update.check.interval   1h        <- not update.check_interval; ignored
+MYTOOL_CACHE_DIR=/tmp/c mytool config list
+# KEY         VALUE
+# cache.dir   /tmp/c    <- not cache_dir; ignored
+# log.level   info
 
-# ~/.mytool/config.yaml also declares  update.check_interval: ""
-MYTOOL_UPDATE_CHECK_INTERVAL=1h mytool config get update.check_interval
-# 1h
+# assets/config.yaml declares  cache_dir: ""
+MYTOOL_CACHE_DIR=/tmp/c mytool config get cache_dir
+# /tmp/c
 ```
 
 The fix is to declare the key, with an empty or default value, in the tool's
-embedded `assets/config.yaml` or its `assets/init/config.yaml` template. Projects
-scaffolded by `gtb generate project` already do this for `update.policy` and
-`update.check_interval`.
+embedded `assets/config.yaml`. The framework does this for its own `update.*`
+keys, where an empty value means unset, so `MYTOOL_UPDATE_REQUIRE_SIGNATURE`
+and its siblings reach their keys whatever the config file holds.
 
 ### A variable you did not mean as configuration
 
@@ -522,7 +522,7 @@ set, does **not** trigger CI behaviour. Pass `--ci` instead.
   accepted without a warning, because the base schema cannot enumerate every
   valid key.
 - **Snake-case keys are unreachable from the environment** unless a lower layer
-  already defines them. See [the mapping rule above](#why-mytool_update_check_interval-may-do-nothing).
+  already defines them. See [the mapping rule above](#why-mytool_cache_dir-may-do-nothing).
 - **`--config` is not additive.** It replaces the default file list *and*
   suppresses the project-local layer.
 - **Defaults belong in `assets/config.yaml` only.** `default:` struct tags are

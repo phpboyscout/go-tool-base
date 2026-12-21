@@ -132,8 +132,8 @@ You didn't register that variable anywhere. The prefix is what keeps it from
 colliding with another tool's settings on the same machine.
 
 One limit to know about: a key whose own name contains an underscore, such as
-`update.check_interval`, is only reachable from the environment once something
-below it declares the key. The [configuration reference](../reference/config/index.md)
+`hello.cache_dir`, is only reachable from the environment once something below
+it declares the key. The framework declares its own `update.*` keys for you. The [configuration reference](../reference/config/index.md)
 explains why.
 
 ## Layer files with --config

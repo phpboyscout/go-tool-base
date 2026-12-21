@@ -69,9 +69,10 @@ const (
 )
 
 // resolveBool returns key from cfg when it is set, then the tool's baseline.
-// Every signing requirement is off by default, so neither set is false.
+// Blank counts as unset, as the shipped default is blank. Every signing
+// requirement is off by default, so neither set is false.
 func resolveBool(cfg config.Reader, key string, toolDefault *bool) bool {
-	if cfg != nil && cfg.IsSet(key) {
+	if cfg != nil && cfg.IsSet(key) && strings.TrimSpace(cfg.GetString(key)) != "" {
 		return cfg.GetBool(key)
 	}
 

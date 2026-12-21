@@ -1,2 +1,15 @@
 log:
   level: info
+# Blank is unset: each resolves to the tool's baseline, then the framework's.
+# They are listed so a MYTOOL_UPDATE_REQUIRE_SIGNATURE-style variable reaches
+# the key; with no key to match, its underscores would read as separators.
+update:
+  policy: ""
+  check_interval: ""
+  require_signature: ""
+  require_checksum: ""
+  require_external_crosscheck: ""
+  key_source: ""
+  external_key_email: ""
+  checksum_asset_name: ""
+  signature_asset_name: ""

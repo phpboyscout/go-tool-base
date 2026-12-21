@@ -34,8 +34,9 @@ type AssetMap map[string]fs.FS
 const FrameworkBundle = "framework"
 
 // frameworkAssets carries the framework's own baseline: assets/config.yaml
-// (the log.* defaults layer) and assets/init/config.yaml (the framework's
-// init-template stanzas). See the segregated-default-config spec.
+// (the log.* defaults, and blank update.* keys so their variables resolve) and
+// assets/init/config.yaml (the framework's init-template stanzas). See the
+// segregated-default-config spec.
 //
 //go:embed assets/*
 var frameworkAssets embed.FS
