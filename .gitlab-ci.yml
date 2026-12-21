@@ -77,7 +77,7 @@ include:
   # Pinned to a full commit, unlike the other includes, because this job signs
   # as the project. Renovate's weekly `release-signing pins` MR moves it, and
   # matches only the 40-character form.
-  - component: gitlab.com/phpboyscout/cicd/goreleaser@c4502ba8b9fea3a25d38ba0a6b23d9bbaae69526
+  - component: gitlab.com/phpboyscout/cicd/goreleaser@3a90a4c518f5d9a84600509ec40d17012d6d94d1
     inputs:
       args: "release --clean --parallelism=1"
       pro: true
