@@ -168,6 +168,7 @@ func TestGeneratedProjectCompiles(t *testing.T) {
 	assertLinksOnlyWhatItDeclares(t, bin)
 	assertDoctorReportsTheStack(t, bin)
 	assertInitialiserIsWired(t, bin)
+	assertManifestMatchesTheBuiltTree(t, New(p, &Config{Path: path}), path, bin)
 }
 
 // assertInitialiserIsWired runs the built scaffold (#145): the generated
