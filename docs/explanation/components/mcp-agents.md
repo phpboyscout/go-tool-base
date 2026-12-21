@@ -129,18 +129,27 @@ gtb disable mcp
 Or decide at scaffold time:
 
 ```bash
-# Generate a command kept off the MCP surface (still runnable on the CLI)
-gtb generate command -n post --mcp-enabled=false
+# Generate a command assistants can run (it stays runnable on the CLI either way)
+gtb generate command -n status --mcp-enabled
+
+# Start a project with a writable built-in on, and a default one off
+gtb generate project --mcp-enable update --mcp-withhold doctor
 ```
 
-The interactive `gtb generate command` wizard asks **"Expose to MCP?"** as a
-dedicated step (defaulting to expose), so the decision is a conscious one. On
-an existing project, [`gtb wizard`](../../reference/cli/wizard.md) lists every
-command on its MCP page with its current exposure ticked; each tick you change
-is the same `enable mcp`/`disable mcp` call.
+The interactive `gtb generate command` prompt asks **"Expose to MCP?"** and
+defaults to leaving the command off. `gtb generate project` and
+`gtb regenerate project` take `--mcp-enable` and `--mcp-withhold`, repeatable,
+for generated commands and built-ins alike.
 
-A protected command is refused by `enable/disable mcp`. gtb never rewrites it,
-so add or remove `setup.IncludeInMCP` in its `cmd.go` by hand.
+Whenever `mcp` is selected, the project wizard's MCP page lists every generated
+command and every built-in of the selected features, with what is on today
+ticked: on a new project that is the read-only built-ins. On an existing project,
+[`gtb wizard`](../../reference/cli/wizard.md) applies each tick you change as the
+same `enable mcp`/`disable mcp` call.
+
+A protected command is refused by `enable/disable mcp`, and the wizard lists it
+without a tick box. gtb never rewrites it, so add or remove `setup.IncludeInMCP`
+in its `cmd.go` by hand.
 
 ### Built-in and attached commands
 

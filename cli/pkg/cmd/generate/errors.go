@@ -29,6 +29,7 @@ var (
 	ErrReleaseBaseURLNotStatic  = errors.NewSentinel("gtb.generate.release_base_url_not_static", "--release-base-url is read only with --release-channel static")
 	ErrHelpChannelRequired      = errors.NewSentinel("gtb.generate.help_channel_required", "a help channel type needs its channel: --slack-channel for slack, --teams-channel for teams")
 	ErrSigningKeyWithoutSigning = errors.NewSentinel("gtb.generate.signing_key_without_signing", "--signing-key-id wires the release pipeline's signs block, which needs --signing (or --signing-email)")
+	ErrMCPPageLoading           = errors.NewSentinel("gtb.generate.mcp_page_loading", "the list is catching up with the features you chose: press Enter again")
 )
 
 // usageError marks what ValidateOrPrompt refused as a usage error, so the

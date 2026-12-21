@@ -11,21 +11,21 @@ import (
 
 // -- applyMCPExposureChoice (interactive confirm -> tri-state) -----------------
 
-func TestApplyMCPExposureChoice_Expose_LeavesNil(t *testing.T) {
+func TestApplyMCPExposureChoice_Expose_RecordsTrue(t *testing.T) {
 	t.Parallel()
 
 	o := &CommandOptions{ExposeToMCP: true}
 	o.applyMCPExposureChoice()
-	assert.Nil(t, o.MCPEnabled, "expose is the default; no explicit value recorded")
+	require.NotNil(t, o.MCPEnabled)
+	assert.True(t, *o.MCPEnabled, "expose records mcp_enabled=true")
 }
 
-func TestApplyMCPExposureChoice_Exclude_RecordsFalse(t *testing.T) {
+func TestApplyMCPExposureChoice_LeaveOff_LeavesNil(t *testing.T) {
 	t.Parallel()
 
 	o := &CommandOptions{ExposeToMCP: false}
 	o.applyMCPExposureChoice()
-	require.NotNil(t, o.MCPEnabled)
-	assert.False(t, *o.MCPEnabled, "exclude records mcp_enabled=false")
+	assert.Nil(t, o.MCPEnabled, "off is the default; no explicit value recorded")
 }
 
 // -- --mcp-enabled flag (non-interactive tri-state) ---------------------------
@@ -39,7 +39,7 @@ func TestMCPEnabledFlag_DefaultAndTriState(t *testing.T) {
 		wantChanged bool
 		wantValue   bool
 	}{
-		{"omitted -> not changed, default true", nil, false, true},
+		{"omitted -> not changed, default false", nil, false, false},
 		{"--mcp-enabled=false -> changed false", []string{"--mcp-enabled=false"}, true, false},
 		{"--mcp-enabled -> changed true", []string{"--mcp-enabled"}, true, true},
 	}

@@ -23,11 +23,9 @@ type AuthorSetting struct {
 	Field string
 	Kind  SettingKind
 	// Flag is the generate project flag; empty for a run option or a field
-	// the wizard and gtb set alone write. Four settings have no flag, each
+	// the wizard and gtb set alone write. Three settings have no flag, each
 	// an exception to spec 0197 D4: Generator.AI, because --ai on generate is
-	// the run's own ask (spec 0211 D5), MCPWithhold and MCPEnable, which only
-	// gtb disable mcp and gtb enable mcp write (spec 0213 D6, spec 0232 D5),
-	// and ConfigFileOnly and
+	// the run's own ask (spec 0211 D5), and ConfigFileOnly and
 	// ConfigNotFromProject, which are edited in the manifest alone (spec 0214
 	// D9, spec 0231 D6).
 	Flag string
@@ -53,8 +51,8 @@ var authorSettings = []AuthorSetting{
 	{Field: "ConfigFileOnly", Kind: KindSetting, Manifest: "properties.config.file_only"},
 	{Field: "ConfigNotFromProject", Kind: KindSetting, Manifest: "properties.config.not_from_project"},
 	{Field: "UpdatePolicy", Kind: KindSetting, Flag: "update-policy", Wizard: "update-policy", Manifest: "properties.update_policy"},
-	{Field: "MCPWithhold", Kind: KindSetting, Manifest: "properties.mcp.withhold"},
-	{Field: "MCPEnable", Kind: KindSetting, Manifest: "properties.mcp.enable"},
+	{Field: "MCPWithhold", Kind: KindSetting, Flag: "mcp-withhold", Wizard: "mcp-surface", Manifest: "properties.mcp.withhold"},
+	{Field: "MCPEnable", Kind: KindSetting, Flag: "mcp-enable", Wizard: "mcp-surface", Manifest: "properties.mcp.enable"},
 	{Field: "UpdateCheckInterval", Kind: KindSetting, Flag: "update-check-interval", Wizard: "update-check-interval", Manifest: "properties.update_check_interval"},
 	{Field: "HelpType", Kind: KindSetting, Flag: "help-type", Wizard: "help-type", Manifest: "properties.help.type"},
 	{Field: "SlackChannel", Kind: KindSetting, Flag: "slack-channel", Wizard: "slack-channel", Manifest: "properties.help.slack_channel"},

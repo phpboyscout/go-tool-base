@@ -38,10 +38,10 @@ func TestCommandRegistration_MCPExposureMarker(t *testing.T) {
 		wantAbsent  string
 	}{
 		{
-			name:        "excluded emits ExcludeFromMCP",
+			name:        "excluded emits no marker, since off is the default",
 			exposure:    setup.MCPExposureExcluded,
-			wantPresent: "setup.ExcludeFromMCP(cmd)",
-			wantAbsent:  "setup.IncludeInMCP(cmd)",
+			wantPresent: "\treturn cmd\n",
+			wantAbsent:  "MCP(cmd)",
 		},
 		{
 			name:        "exposed emits IncludeInMCP",

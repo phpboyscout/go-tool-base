@@ -63,9 +63,8 @@ type CommandData struct {
 	// was kept rather than written, so its child registrations are the
 	// author's and are left alone.
 	RegistrationKept bool
-	// MCPExposure controls whether the generated command stamps a
-	// setup.ExcludeFromMCP / setup.IncludeInMCP marker. The zero value
-	// (Inherit) emits nothing.
+	// MCPExposure stamps setup.IncludeInMCP on the generated command when it
+	// is Exposed, and nothing otherwise.
 	MCPExposure setup.MCPExposure
 	// MCPHints are rendered as one setup.AnnotateMCP call after the exposure
 	// marker, listing only the fields that are set. Zero emits nothing.
@@ -333,23 +332,16 @@ func generateFlagsHookCall(g *jen.Group, data CommandData) {
 	g.Line()
 }
 
-// generateMCPExposure emits the MCP-exposure marker for the command, if any:
-// setup.ExcludeFromMCP(cmd) for an excluded command, setup.IncludeInMCP(cmd)
-// for an explicitly exposed one (which overrides an excluded ancestor), and
-// nothing for the inherit/default case.
+// generateMCPExposure emits setup.IncludeInMCP(cmd) for a command enabled on
+// the MCP surface. Off is the default, so a command decided off carries
+// nothing (spec 0232 D6).
 func generateMCPExposure(g *jen.Group, exposure setup.MCPExposure) {
-	const setupPkg = "gitlab.com/phpboyscout/go-tool-base/pkg/setup"
-
-	switch exposure {
-	case setup.MCPExposureExcluded:
-		g.Qual(setupPkg, "ExcludeFromMCP").Call(jen.Id("cmd"))
-		g.Line()
-	case setup.MCPExposureExposed:
-		g.Qual(setupPkg, "IncludeInMCP").Call(jen.Id("cmd"))
-		g.Line()
-	case setup.MCPExposureInherit:
-		// No explicit decision — emit nothing; the command inherits.
+	if exposure != setup.MCPExposureExposed {
+		return
 	}
+
+	g.Qual("gitlab.com/phpboyscout/go-tool-base/pkg/setup", "IncludeInMCP").Call(jen.Id("cmd"))
+	g.Line()
 }
 
 // generateMCPHints emits setup.AnnotateMCP(cmd, setup.MCPHints{...}) with only

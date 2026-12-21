@@ -43,5 +43,6 @@ func TestDisableMCP_WithholdsCommand(t *testing.T) {
 
 	cmdGo, err := afero.ReadFile(fs, "/work/pkg/cmd/post/cmd.go")
 	require.NoError(t, err)
-	assert.Contains(t, string(cmdGo), "setup.ExcludeFromMCP(cmd)")
+	assert.Contains(t, string(cmdGo), "func NewCmdPost(")
+	assert.NotContains(t, string(cmdGo), "MCP(cmd)")
 }

@@ -43,6 +43,8 @@ Persistent flags:
 | `--overwrite` | `ask` | Conflict handling: `allow`, `deny`, or `ask`. Applies to every generated file: skeleton assets and per-command `cmd.go`/`init.go`/`main_test.go` alike. |
 | `--update-docs` | `false` | Rewrite the command documentation with a model. It is an explicit ask, so it holds under `--ci` too. Without it or `--ai` a regenerate never consults a chat provider: a missing page gets boilerplate and an existing one is left alone, whatever the manifest or config says ([#35](https://gitlab.com/phpboyscout/go-tool-base/-/issues/35), [spec 0211](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0211-ai-generation-is-an-explicit-choice)). |
 | `--no-verify` | `false` | Skip `go mod tidy` and `golangci-lint` afterwards; exit 0 unverified (see exit codes). |
+| `--mcp-enable` | — | Put the command at this slash path on the MCP surface before regenerating, as `gtb enable mcp <path>` does; repeatable. Refused with `--dry-run`, since it writes the manifest. |
+| `--mcp-withhold` | — | Take the command at this slash path off the MCP surface before regenerating, as `gtb disable mcp <path>` does; repeatable. Withholds are applied first. Refused with `--dry-run`. With either flag, a `cmd.go` that is kept (edited by hand under `--overwrite deny`, or covered by `.gtb/ignore`) fails the run once the rest is regenerated, as it fails those verbs. |
 | `--dry-run` | `false` | Preview changes without writing. |
 
 #### What it rewrites
@@ -243,7 +245,7 @@ or `cmd.Register(...)` on the command the constructor returns, anywhere in the
 constructor, including inside an `if`, a loop, a `switch` or a `select`. The
 constructor has to return that command as a variable, as `return cmd`, a
 generated root's `return rootCmd, p, nil`, or through a helper handed that one
-variable, as `return setup.ExcludeFromMCP(cmd)`. The registration's receiver
+variable, as `return setup.IncludeInMCP(cmd)`. The registration's receiver
 has to be that variable or the cobra command it embeds (`cmd.Command`), never a
 field such as `s.kid`. A constructor whose return names no variable, or
 several, has none of its registrations followed. A parameter counts as one

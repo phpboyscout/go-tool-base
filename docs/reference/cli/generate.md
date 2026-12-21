@@ -89,6 +89,8 @@ manifest.
 | `--env-prefix` | — | Env-var prefix for config overrides (e.g. `MY_APP`). |
 | `--update-policy` | *(framework default: disabled)* | Self-update posture: `disabled`, `prompt`, or `enabled`. |
 | `--update-check-interval` | *(framework default: 24h)* | Interval between self-update checks, as a Go duration (e.g. `24h`, `168h`). |
+| `--mcp-enable` | — | Put the command at this slash path on the MCP surface, such as `update` or `config/set`; repeatable. Read-only built-ins are on without it. A built-in of a feature the run does not select is refused. Recorded as `properties.mcp.enable`. |
+| `--mcp-withhold` | — | Keep the command at this slash path, and everything beneath it, off the MCP surface; repeatable. Recorded as `properties.mcp.withhold`. The wizard's MCP page starts from both flags, and its ticks win for every command it lists. |
 | `--ci-component-source` | *(gitlab.com/phpboyscout/cicd)* | Override the `phpboyscout/cicd` component include base in the scaffolded GitLab pipeline. |
 | `--template` | — | Custom template overlay source `<src>@<ref>` (local path or forge repo); repeatable, layered in order. |
 
@@ -256,7 +258,7 @@ Generate a new command or subcommand (optionally AI-converted from a script).
 | `--with-config-validation` | `false` | Generate a config-validation stub for this command. |
 | `--force` | `false` | Overwrite the command's existing files. A parent that gains its first child is still checked for your edits. |
 | `--protected` | `false` | Mark the command as protected from regeneration (tri-state: `--protected`, `--protected=false`, or omitted for nil). |
-| `--mcp-enabled` | `true` | Expose this command as an MCP tool (tri-state: `--mcp-enabled=false` withholds it from the MCP surface; it stays runnable on the CLI). |
+| `--mcp-enabled` | `false` | Put this command on the MCP tool surface: records `mcp_enabled: true` and adds `setup.IncludeInMCP(cmd)`. Without it the command is off the surface and its `cmd.go` carries no marker. It stays runnable on the CLI either way. |
 | `--path, -p` | `.` | Filesystem project root (not a command path). |
 
 A command with `--parent` is registered in the parent's `cmd.go` even when you

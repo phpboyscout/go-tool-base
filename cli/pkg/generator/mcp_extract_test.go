@@ -43,12 +43,11 @@ func TestDetectMCPExposure_RoundTrip(t *testing.T) {
 		assert   func(t *testing.T, got *bool)
 	}{
 		{
-			name:     "excluded marker -> mcp_enabled false",
+			name:     "a command decided off renders no marker -> mcp_enabled nil",
 			exposure: setup.MCPExposureExcluded,
 			assert: func(t *testing.T, got *bool) {
 				t.Helper()
-				require.NotNil(t, got)
-				assert.False(t, *got)
+				assert.Nil(t, got)
 			},
 		},
 		{

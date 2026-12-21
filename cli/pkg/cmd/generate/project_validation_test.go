@@ -3,6 +3,7 @@ package generate
 import (
 	"bytes"
 	"context"
+	"slices"
 	"testing"
 
 	"charm.land/huh/v2"
@@ -239,17 +240,15 @@ func TestWizardRevisit_Failures(t *testing.T) {
 		require.Error(t, o.Run(context.Background(), p, &bytes.Buffer{}))
 	})
 
-	t.Run("an mcp surface change to an unknown command fails", func(t *testing.T) {
+	t.Run("an mcp surface change gtb enable mcp would refuse fails", func(t *testing.T) {
 		t.Parallel()
 
 		p, _ := revisitProject(t)
 		o := &WizardOptions{Path: "/work", runForm: func(so *SkeletonOptions) error {
-			so.Features = append(so.Features, string(props.McpCmd))
-			so.mcpCommands = []mcpCommandChoice{{Path: "ghost", Exposed: true}}
-			so.MCPExposed = nil
+			so.MCPExposed = append(slices.DeleteFunc(so.MCPExposed, func(path string) bool { return path == "doctor" }), "doctor/report")
 
 			return nil
 		}}
-		require.Error(t, o.Run(context.Background(), p, &bytes.Buffer{}))
+		require.ErrorIs(t, o.Run(context.Background(), p, &bytes.Buffer{}), generator.ErrMCPPathStillWithheld)
 	})
 }

@@ -68,12 +68,14 @@ func RunMCPCommand(cmd *cobra.Command, p *props.Props, opts MCPCommandOptions, c
 		return err
 	}
 
-	reportMCPExposure(p, report, enable)
+	ReportMCPExposure(p, report, enable)
 
 	return err
 }
 
-func reportMCPExposure(p *props.Props, report generator.MCPExposureReport, enable bool) {
+// ReportMCPExposure logs what a change to the MCP surface did, as gtb enable
+// mcp and gtb disable mcp report it.
+func ReportMCPExposure(p *props.Props, report generator.MCPExposureReport, enable bool) {
 	surface, unchanged := "taken off", "Already off"
 	if enable {
 		surface, unchanged = "put on", "Already on, nothing to change"

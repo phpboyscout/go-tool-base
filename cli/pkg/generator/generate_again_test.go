@@ -48,7 +48,7 @@ func TestGenerate_AgainKeepsWhatItLeavesOut(t *testing.T) {
 				return cmd
 			}
 
-			excluded, readOnly := false, true
+			enabled, readOnly := true, true
 			g := New(p, &Config{Path: path, Name: "deploy", Parent: tc.parent})
 			m, err := g.loadManifest()
 			require.NoError(t, err)
@@ -58,7 +58,7 @@ func TestGenerate_AgainKeepsWhatItLeavesOut(t *testing.T) {
 			recorded.Args = "ExactArgs(1)"
 			recorded.Hidden = true
 			recorded.LongDescription = "Ships it."
-			recorded.MCPEnabled = &excluded
+			recorded.MCPEnabled = &enabled
 			recorded.MCPHints = &ManifestMCPHints{ReadOnly: &readOnly}
 			require.NoError(t, g.marshalManifestFile(ManifestPathFor(path), m))
 
@@ -72,7 +72,7 @@ func TestGenerate_AgainKeepsWhatItLeavesOut(t *testing.T) {
 			assert.Equal(t, []string{"ship"}, got.Aliases)
 			assert.Equal(t, "ExactArgs(1)", got.Args)
 			assert.True(t, got.Hidden)
-			assert.Equal(t, &excluded, got.MCPEnabled)
+			assert.Equal(t, &enabled, got.MCPEnabled)
 			assert.Equal(t, &ManifestMCPHints{ReadOnly: &readOnly}, got.MCPHints)
 
 			src, err := afero.ReadFile(p.FS, filepath.Join(path, "pkg", "cmd", tc.dir, "cmd.go"))
@@ -80,7 +80,7 @@ func TestGenerate_AgainKeepsWhatItLeavesOut(t *testing.T) {
 
 			for _, want := range []string{
 				`"deploy command"`, `"Ships it."`, `Aliases: []string{"ship"}`, "cobra.ExactArgs(1)",
-				"Hidden:", "ExcludeFromMCP", "AnnotateMCP",
+				"Hidden:", "IncludeInMCP", "AnnotateMCP",
 			} {
 				assert.Contains(t, string(src), want)
 			}
@@ -103,8 +103,8 @@ func TestGenerate_AgainTakesWhatItStates(t *testing.T) {
 	exposed, excluded := true, false
 
 	for _, c := range []Config{
-		{Short: "one", Long: "Long one.", Aliases: []string{"a"}, Args: "ExactArgs(1)", MCPEnabled: &exposed, MCPHints: setup.MCPHints{Title: "One"}},
-		{Short: "two", Long: "Long two.", Aliases: []string{"b"}, Args: "ExactArgs(2)", MCPEnabled: &excluded, MCPHints: setup.MCPHints{Title: "Two"}, Hidden: true},
+		{Short: "one", Long: "Long one.", Aliases: []string{"a"}, Args: "ExactArgs(1)", MCPEnabled: &excluded, MCPHints: setup.MCPHints{Title: "One"}},
+		{Short: "two", Long: "Long two.", Aliases: []string{"b"}, Args: "ExactArgs(2)", MCPEnabled: &exposed, MCPHints: setup.MCPHints{Title: "Two"}, Hidden: true},
 	} {
 		c.Path, c.Name, c.Parent, c.Force = path, "deploy", "root", true
 		require.NoError(t, New(p, &c).Generate(context.Background()))
@@ -117,13 +117,13 @@ func TestGenerate_AgainTakesWhatItStates(t *testing.T) {
 	assert.Equal(t, "Long two.", string(got.LongDescription))
 	assert.Equal(t, []string{"b"}, got.Aliases)
 	assert.Equal(t, "ExactArgs(2)", got.Args)
-	assert.Equal(t, &excluded, got.MCPEnabled)
+	assert.Equal(t, &exposed, got.MCPEnabled)
 	assert.Equal(t, "Two", got.MCPHints.Title)
 	assert.True(t, got.Hidden)
 
 	src, err := afero.ReadFile(p.FS, path+"/pkg/cmd/deploy/cmd.go")
 	require.NoError(t, err)
-	assert.Contains(t, string(src), "setup.ExcludeFromMCP")
+	assert.Contains(t, string(src), "setup.IncludeInMCP")
 }
 
 func TestGenerate_AgainLongDescription(t *testing.T) {

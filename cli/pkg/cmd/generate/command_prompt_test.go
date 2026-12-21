@@ -214,7 +214,7 @@ func TestCommandPrompt_Accessible(t *testing.T) {
 	p := &props.Props{IO: formtest.AccessibleTTY(formtest.Answers(
 		"deploy", "Deploy things", "", "d, dep", "", "ExactArgs(1)",
 		"1", "3", "4", "0", // options: assets, pre-run, flags hook, done
-		"n", "y", "y", // exclude from MCP, add flags, add prompt
+		"y", "y", "y", // expose to MCP, add flags, add prompt
 		"do the deploy",
 		"env", "1", "Target", "e", "prod", "n", "y", "y",
 		"count", "3", "How many", "", "", "y", "n", "n",
@@ -233,7 +233,7 @@ func TestCommandPrompt_Accessible(t *testing.T) {
 	assert.True(t, o.FlagsHook)
 	assert.False(t, o.PersistentPreRun)
 	require.NotNil(t, o.MCPEnabled)
-	assert.False(t, *o.MCPEnabled)
+	assert.True(t, *o.MCPEnabled)
 	assert.Equal(t, "do the deploy", o.Prompt)
 	assert.Equal(t, []string{
 		"env:string:Target:false:e:true:prod:false",
@@ -254,7 +254,7 @@ func TestCommandPrompt_AccessibleValidatorsReprompt(t *testing.T) {
 		"../etc", "root",
 		"",
 		"0",
-		"y", "y", "n",
+		"n", "y", "n",
 		"do it",
 		"", "Bad Flag", "env", "1", "bad\x00desc", "Target", "toolong", "e", "", "n", "n", "n",
 	))}
@@ -265,6 +265,6 @@ func TestCommandPrompt_AccessibleValidatorsReprompt(t *testing.T) {
 	assert.Equal(t, "deploy", o.Name)
 	assert.Equal(t, "Deploy things", o.Short)
 	assert.Equal(t, "root", o.Parent)
-	assert.Nil(t, o.MCPEnabled, "exposed is the default and is not recorded")
+	assert.Nil(t, o.MCPEnabled, "off is the default and is not recorded")
 	assert.Equal(t, []string{"env:string:Target:false:e:false::false"}, o.Flags)
 }

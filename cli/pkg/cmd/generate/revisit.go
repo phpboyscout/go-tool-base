@@ -52,9 +52,11 @@ func optionsFromManifest(m generator.Manifest) *SkeletonOptions {
 
 	o.ConfigSources, o.ConfigSourcesOptional, o.ConfigSourcesWritable, o.readOnlySources = sourceFlags(cfg.ConfigSources)
 
-	o.mcpCommands = mcpCommandChoices(m.Commands)
-	for _, c := range o.mcpCommands {
-		if c.Exposed {
+	o.MCPWithhold, o.MCPEnable = m.Properties.MCP.Withhold, m.Properties.MCP.Enable
+	o.mcpCommands = mcpCommandChoices(m.Commands, o.MCPWithhold)
+
+	for _, c := range o.mcpOffered() {
+		if c.On {
 			o.MCPExposed = append(o.MCPExposed, c.Path)
 		}
 	}

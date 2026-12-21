@@ -58,12 +58,15 @@ gtb set features.mcp.mode compact
 ```
 
 The mode is the `mcp` feature's option. `gtb wizard` asks it on its feature
-options page, and its MCP page lists the project's commands so you can tick
-which stay on the surface; an unticked command is `gtb disable mcp <path>`.
+options page. Its MCP page lists the project's commands and the built-ins of
+its selected features, so you can tick which are on the surface. A changed tick
+is `gtb enable mcp <path>` or `gtb disable mcp <path>`.
 
-A built-in or attached command is not on that page. `gtb disable mcp <path>`
-withholds it by path, on a list (`mcp.withhold`) that `gtb set` refuses and
-only that verb and `gtb enable mcp <path>` write.
+A built-in is decided by path, on two lists (`mcp.enable` and `mcp.withhold`)
+that `gtb set` refuses. Only those two verbs, the wizard, and the
+`--mcp-enable`/`--mcp-withhold` flags of `generate project` and
+`regenerate project` write them. An attached command is not on the page, and
+those verbs decide it by path too.
 
 ```sh
 ```

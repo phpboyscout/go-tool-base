@@ -217,8 +217,8 @@ func (g *Generator) SetProtection(ctx context.Context, commandName string, prote
 }
 
 // SetMCPEnabled records a command's MCP-exposure decision in the manifest and
-// re-renders that single command's cmd.go so the generated
-// setup.ExcludeFromMCP / setup.IncludeInMCP marker matches. It is the engine
+// re-renders that single command's cmd.go so its setup.IncludeInMCP marker
+// matches. It is the engine
 // behind `gtb enable mcp` (enabled=true) and `gtb disable mcp` (enabled=false).
 // A cmd.go that is kept leaves the decision recorded, and is ErrCommandFileKept.
 func (g *Generator) SetMCPEnabled(ctx context.Context, commandPath string, enabled bool) error {

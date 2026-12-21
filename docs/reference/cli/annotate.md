@@ -70,8 +70,8 @@ manifest).
 ## Rules
 
 - **Hints do not inherit.** A hint describes one executable command; a group
-  says nothing about its children. Exposure (`enable`/`disable mcp`) inherits,
-  hints do not.
+  says nothing about its children. Exposure does not inherit either, except
+  that a withheld path covers everything beneath it.
 - **A protected command is refused.** Unprotect it first.
 - **A kept `cmd.go` fails the run.** The manifest records the annotations, the
   file does not change, and a warning gives the command to run to apply them.

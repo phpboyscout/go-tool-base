@@ -176,3 +176,22 @@ func TestWizard_SigningPageAsksChecksumOnFirstRun(t *testing.T) {
 	driveUntilKey(f, m, revisit, "signing-require-signature")
 	assert.Equal(t, "signing-require-signature", f.GetFocusedField().GetKey(), "a revisit asks both")
 }
+
+// TestSkeletonOptions_MCPFlagsReachTheConfig: --mcp-enable and --mcp-withhold
+// are settled into the manifest's lists when the fields are validated.
+func TestSkeletonOptions_MCPFlagsReachTheConfig(t *testing.T) {
+	t.Parallel()
+
+	o := &SkeletonOptions{Name: "tool", Repo: "org/tool", ForgeBackend: "github",
+		Features:  generator.DefaultSelectedFeatures,
+		MCPEnable: []string{"update"}, MCPWithhold: []string{"doctor"}}
+
+	require.NoError(t, o.validateFields())
+
+	cfg := o.skeletonConfig(nil)
+	assert.Equal(t, []string{"update"}, cfg.MCPEnable)
+	assert.Equal(t, []string{"doctor"}, cfg.MCPWithhold)
+
+	o.MCPEnable = []string{"doctor/report"}
+	require.ErrorIs(t, o.validateFields(), generator.ErrMCPPathStillWithheld, "a refusal of gtb enable mcp is refused at the flag")
+}

@@ -226,8 +226,8 @@ Examples:
   # Temporarily unprotect a command to allow overwrite
   gtb generate command -n sensible --protected=false --force
 
-  # Generate a command kept off the MCP tool surface (still runnable on the CLI)
-  gtb generate command -n post --mcp-enabled=false
+  # Generate a command that AI assistants can run as an MCP tool
+  gtb generate command -n status --mcp-enabled
 
 Usage:
   gtb generate command [flags]
@@ -245,7 +245,7 @@ Flags:
       --force                Overwrite existing files
   -h, --help                 help for command
       --long string          Long description
-      --mcp-enabled          Expose this command as an MCP tool (tri-state: --mcp-enabled=false excludes it from the MCP surface, omitted for default-exposed). The command stays runnable on the CLI either way (default true)
+      --mcp-enabled          Put this command on the MCP tool surface, so AI assistants can run it. Commands are off it by default, and stay runnable on the CLI either way
   -n, --name string          Command name (kebab-case)
       --parent string        Parent command to nest under; use a slash path (parent/child) for deep nesting (default "root")
   -p, --path string          Filesystem project root directory (not a command path) (default ".")

@@ -115,8 +115,8 @@ gtb set features.mcp.mode direct
 ```
 
 The wizard asks the same on its feature options page (`gtb generate project` in
-a terminal, or `gtb wizard` on an existing project, whose MCP page also lists
-which commands stay on the surface).
+a terminal, or `gtb wizard` on an existing project). Its MCP page lists which
+commands are on the surface.
 
 ## Choosing what assistants can run
 

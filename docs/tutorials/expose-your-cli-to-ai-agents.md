@@ -1,6 +1,6 @@
 ---
 title: Expose your CLI to AI agents
-description: Serve a generated CLI's commands to an AI assistant over the Model Context Protocol, see exactly what an agent can reach, and keep a command off that surface.
+description: Serve a generated CLI's commands to an AI assistant over the Model Context Protocol, choose which commands an agent can run, and see exactly what it can reach.
 date: 2026-10-30
 tags: [tutorial, mcp, ai, agents, cli]
 authors: [Matt Cockayne <matt@phpboyscout.com>]
@@ -20,7 +20,7 @@ Allow about fifteen minutes.
 - **The `mytool` project** from [Build your first CLI](build-your-first-cli.md),
   with its `hello` command. [Configure your CLI](configure-your-cli.md) also adds
   `greet`, which this page uses in the last step. Any second command will do.
-- **The same gtb release.** Everything below is verified against **v0.58.0**.
+- **gtb v0.59.0 or later.** MCP exposure became opt-in in v0.59.0, and the steps below rely on it.
 - **An MCP-capable assistant** (Claude Desktop, Cursor or VS Code) if you want to
   try the last step for real. The rest runs without one.
 
@@ -53,7 +53,21 @@ Export the tool definitions:
 ```
 
 That writes `mcp-tools.json` in the current directory: one entry per command an
-agent can call. Here's `hello`, trimmed:
+agent can call. Right now that is only the framework's read-only built-ins,
+`version`, `doctor` and `changelog`. `hello` is not there. A command is off the
+MCP surface until you enable it, so nothing you write reaches an agent by
+accident.
+
+Put `hello` on the surface, rebuild, and export again:
+
+```bash
+gtb enable mcp hello
+just build
+./bin/mytool mcp tools
+```
+
+`gtb enable mcp` records `mcp_enabled: true` in the manifest and adds
+`setup.IncludeInMCP(cmd)` to `hello`'s `cmd.go`. Here's its entry now, trimmed:
 
 ```json
 {
@@ -73,9 +87,10 @@ description is the `--short` text you gave the command. The flags are the
 command's own, with their types and help. There's no second schema to keep in
 step, because the command tree is the schema.
 
-Hidden and deprecated commands, pure command groups, and the `mcp`, `help` and
-`completion` plumbing are left out. So the file is a complete audit: it lists
-everything an agent can reach and nothing else.
+Commands you haven't enabled, hidden and deprecated commands, pure command
+groups, and the `mcp`, `help` and `completion` plumbing are left out. So the
+file is a complete audit: it lists everything an agent can reach and nothing
+else.
 
 ## Start the server
 
@@ -132,32 +147,39 @@ hand. Restart the assistant, ask it to say hello, and it calls `mytool_hello`.
 The binary path is absolute. If you move or rebuild the tool somewhere else, run
 `enable` again.
 
-## Keep a command off the surface
+## Choose what an agent can run
 
-An agent can call the commands you shipped, with the flags you defined, and
-nothing more. Exposing the tool over MCP doesn't widen what it can do. But you
-may still want a command left out. Regenerate `greet` with exposure turned off:
+An agent can call the commands you enabled, with the flags you defined, and
+nothing more. Exposing the tool over MCP doesn't widen what it can do. `greet`
+has stayed off the whole time, and still runs on the command line:
 
 ```bash
-gtb generate command --name greet --short "Greet someone" --with-initializer --mcp-enabled=false
+./bin/mytool greet
+```
+
+To take `hello` back off the surface, or a built-in such as `doctor`, disable it
+and rebuild:
+
+```bash
+gtb disable mcp hello doctor
 just build
 ./bin/mytool mcp tools
 ```
 
-`mytool_greet` is gone from `mcp-tools.json`, and `./bin/mytool greet` still
-runs on the command line. Pass the same flags the command was generated with:
-an option you leave off is removed, so dropping `--with-initializer` here would
-delete its `init.go`. Its setup step, `mytool_init_greet`, is still listed,
-because that's a separate command.
+Both are gone from `mcp-tools.json`. A built-in has no `cmd.go` of yours to
+mark, so `doctor` goes on `properties.mcp.withhold` in the manifest instead.
+A built-in that changes something, such as `update`, is off until you run
+`gtb enable mcp update`.
 
 To tell an assistant how a command behaves, for example that it only reads or
 that it reaches the network, see `gtb annotate --help`.
 
 ## Where this leaves you
 
-Your CLI is an agent-callable tool, with no AI code of your own. Every command
-you add from here is a new tool the agent gets, and `mcp tools` shows you the
-full list whenever you want to check it.
+Your CLI is an agent-callable tool, with no AI code of your own. A command you
+add from here is off the surface until you enable it, with `gtb enable mcp` or
+`gtb generate command --mcp-enabled`, and `mcp tools` shows you the full list
+whenever you want to check it.
 
 ## What to read next
 

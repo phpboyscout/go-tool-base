@@ -115,13 +115,26 @@ func (o *WizardOptions) Run(ctx context.Context, p *props.Props, out io.Writer) 
 		return err
 	}
 
-	// The surface is per command, not an author setting: each changed tick is
-	// the same call gtb enable mcp <path> / gtb disable mcp <path> makes.
-	// A kept cmd.go costs that command its change and no other.
+	return applyMCPSurface(ctx, g, so.mcpSurfaceChanges())
+}
+
+// applyMCPSurface turns the changed ticks off, then on, the way gtb disable mcp
+// and gtb enable mcp do. A kept cmd.go costs that command its change and no
+// other.
+func applyMCPSurface(ctx context.Context, g *generator.Generator, changes []mcpSurfaceChange) error {
+	on, off := mcpTurned(changes)
+
 	var kept error
 
-	for _, change := range so.mcpSurfaceChanges() {
-		err := g.SetMCPEnabled(ctx, change.Path, change.Exposed)
+	for _, step := range []struct {
+		paths   []string
+		exposed bool
+	}{{off, false}, {on, true}} {
+		if len(step.paths) == 0 {
+			continue
+		}
+
+		_, err := g.SetMCPExposure(ctx, step.paths, step.exposed, generator.MCPExposureOptions{})
 		if err != nil && !errors.Is(err, generator.ErrCommandFileKept) {
 			return err
 		}

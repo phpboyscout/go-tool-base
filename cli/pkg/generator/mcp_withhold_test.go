@@ -305,7 +305,7 @@ func TestSetMCPExposure(t *testing.T) {
 
 		cmdGo, err := afero.ReadFile(fs, "/work/pkg/cmd/hello/cmd.go")
 		require.NoError(t, err)
-		assert.Contains(t, string(cmdGo), "setup.ExcludeFromMCP(cmd)")
+		assert.NotContains(t, string(cmdGo), "setup.IncludeInMCP(cmd)")
 
 		report, err = g.SetMCPExposure(context.Background(), []string{"hello"}, true, MCPExposureOptions{})
 		require.NoError(t, err)

@@ -305,8 +305,10 @@ one `huh` group, so **shift+tab** goes back a page and **ctrl+c** cancels.
 
 **MCP** *(the `mcp` feature selected)*
 : The publication mode, compact (three discovery tools, the default) or direct
-  (one native tool per command). On `gtb wizard` the page also lists the
-  project's commands, ticked when they are on the MCP surface.
+  (one native tool per command). The page also lists the built-ins of the
+  selected features, and on `gtb wizard` the project's commands, ticked when
+  they are on the MCP surface. On a new project only the read-only built-ins
+  start ticked.
 
 **Help channel** *(Slack or Teams chosen)*
 : Slack channel and team, or Teams channel and team.
@@ -326,7 +328,7 @@ one `huh` group, so **shift+tab** goes back a page and **ctrl+c** cancels.
 The same wizard runs again on an existing project as
 [`gtb wizard`](../../reference/cli/wizard.md), pre-filled from the manifest;
 there the name is shown rather than asked, there is no destination page, the
-MCP page also asks which commands stay on the surface, and the signing page
+MCP page also lists the project's own commands, and the signing page
 also asks whether to require a signature.
 
 ### Available Flags

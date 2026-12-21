@@ -40,7 +40,8 @@ func TestSetMCPEnabled_DisableThenEnable(t *testing.T) {
 	p, root, fs := newSetEnabledFixture(t)
 	g := New(p, &Config{Path: root})
 
-	// Disable -> manifest records false and cmd.go stamps ExcludeFromMCP.
+	// Disable -> manifest records false and cmd.go carries no marker, since off
+	// is the default.
 	require.NoError(t, g.SetMCPEnabled(context.Background(), "post", false))
 
 	manifest, _ := afero.ReadFile(fs, root+"/.gtb/manifest.yaml")
@@ -48,8 +49,7 @@ func TestSetMCPEnabled_DisableThenEnable(t *testing.T) {
 
 	cmdGo, err := afero.ReadFile(fs, root+"/pkg/cmd/post/cmd.go")
 	require.NoError(t, err)
-	assert.Contains(t, string(cmdGo), "setup.ExcludeFromMCP(cmd)")
-	assert.NotContains(t, string(cmdGo), "setup.IncludeInMCP(cmd)")
+	assert.NotContains(t, string(cmdGo), "MCP(cmd)")
 
 	// Enable -> manifest records true and cmd.go swaps to IncludeInMCP.
 	require.NoError(t, g.SetMCPEnabled(context.Background(), "post", true))
@@ -248,7 +248,7 @@ func TestSetMCPEnabled_KeptFileDoesNotCostLaterCommandsTheirChildren(t *testing.
 
 	worklist, err := afero.ReadFile(fs, root+"/pkg/cmd/worklist/cmd.go")
 	require.NoError(t, err)
-	assert.Contains(t, string(worklist), "setup.ExcludeFromMCP(cmd)")
+	assert.NotContains(t, string(worklist), "setup.IncludeInMCP(cmd)")
 	assert.Contains(t, string(worklist), `"example.com/tool/pkg/cmd/worklist/list"`)
 	assert.Contains(t, string(worklist), "list.NewCmdList(")
 }

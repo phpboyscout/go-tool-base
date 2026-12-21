@@ -188,6 +188,63 @@ func TestRegenerateProject_DryRunWritesNothing(t *testing.T) {
 	assert.Equal(t, projectManifest, readFile(t, fs, "/.gtb/manifest.yaml"))
 }
 
+func TestRegenerateProject_MCPFlags(t *testing.T) {
+	t.Parallel()
+
+	t.Run("turn commands on and off before regenerating", func(t *testing.T) {
+		t.Parallel()
+
+		p, fs := newProject(t)
+
+		require.NoError(t, execute(p, "project", "--path", projectRoot, "--overwrite", "allow", "--no-verify",
+			"--mcp-enable", "alpha", "--mcp-enable", "update", "--mcp-withhold", "doctor"))
+
+		assert.Contains(t, readFile(t, fs, "/pkg/cmd/alpha/cmd.go"), "setup.IncludeInMCP(cmd)")
+
+		m, err := generator.New(p, &generator.Config{Path: projectRoot}).LoadManifest()
+		require.NoError(t, err)
+		require.NotNil(t, m.Commands[0].MCPEnabled)
+		assert.True(t, *m.Commands[0].MCPEnabled)
+		assert.Equal(t, []string{"doctor"}, m.Properties.MCP.Withhold)
+		assert.Equal(t, []string{"update"}, m.Properties.MCP.Enable)
+	})
+
+	t.Run("a path both on and off is refused", func(t *testing.T) {
+		t.Parallel()
+
+		p, fs := newProject(t)
+
+		err := execute(p, "project", "--path", projectRoot, "--no-verify", "--mcp-enable", "alpha", "--mcp-withhold", "alpha")
+		require.ErrorIs(t, err, generator.ErrMCPPathOnAndOff)
+		assert.Equal(t, projectManifest, readFile(t, fs, "/.gtb/manifest.yaml"))
+	})
+
+	t.Run("a kept cmd.go fails the run once the rest is regenerated, as gtb enable mcp does", func(t *testing.T) {
+		t.Parallel()
+
+		p, fs := newProject(t)
+		require.NoError(t, afero.WriteFile(fs, projectRoot+"/.gtb/ignore", []byte("pkg/cmd/alpha/cmd.go\n"), 0o644))
+
+		err := execute(p, "project", "--path", projectRoot, "--overwrite", "allow", "--no-verify", "--mcp-enable", "alpha")
+		require.ErrorIs(t, err, generator.ErrCommandFileKept)
+
+		m, err := generator.New(p, &generator.Config{Path: projectRoot}).LoadManifest()
+		require.NoError(t, err)
+		require.NotNil(t, m.Commands[0].MCPEnabled, "the manifest records the decision")
+		assert.True(t, *m.Commands[0].MCPEnabled)
+	})
+
+	t.Run("a dry run is refused, since the flags write the manifest", func(t *testing.T) {
+		t.Parallel()
+
+		p, fs := newProject(t)
+
+		err := execute(p, "project", "--path", projectRoot, "--no-verify", "--dry-run", "--mcp-enable", "alpha")
+		require.ErrorIs(t, err, ErrMCPFlagsWithDryRun)
+		assert.Equal(t, projectManifest, readFile(t, fs, "/.gtb/manifest.yaml"))
+	})
+}
+
 func TestRegenerateProject_OverwriteValues(t *testing.T) {
 	t.Parallel()
 

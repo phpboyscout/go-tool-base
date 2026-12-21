@@ -50,8 +50,8 @@ type CommandOptions struct {
 	WithInitializer      bool
 	WithConfigValidation bool
 	Protected            *bool
-	MCPEnabled           *bool    // tri-state MCP exposure; nil = default (exposed)
-	ExposeToMCP          bool     // interactive-form value; true = exposed (default)
+	MCPEnabled           *bool    // tri-state MCP exposure; nil = default (off)
+	ExposeToMCP          bool     // interactive-form value; true = exposed
 	Options              []string // For MultiSelect
 	AddFlags             bool     // Whether to show the flag entry stage
 	AddPrompt            bool     // Whether to show the AI prompt stage
@@ -138,8 +138,8 @@ Examples:
   # Temporarily unprotect a command to allow overwrite
   gtb generate command -n sensible --protected=false --force
 
-  # Generate a command kept off the MCP tool surface (still runnable on the CLI)
-  gtb generate command -n post --mcp-enabled=false
+  # Generate a command that AI assistants can run as an MCP tool
+  gtb generate command -n status --mcp-enabled
 `,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := opts.ValidateOrPrompt(cmd.Context(), p); err != nil {
@@ -151,7 +151,7 @@ Examples:
 				opts.Protected = &protectedFlag
 			}
 
-			// Handle tri-state mcp-enabled flag (omitted = nil = default exposed)
+			// Handle tri-state mcp-enabled flag (omitted = nil = default off)
 			if cmd.Flags().Changed("mcp-enabled") {
 				opts.MCPEnabled = &mcpEnabledFlag
 			}
@@ -180,7 +180,7 @@ Examples:
 	cmd.Flags().BoolVar(&opts.WithInitializer, "with-initializer", false, "Generate an Initializer for this command")
 	cmd.Flags().BoolVar(&opts.WithConfigValidation, "with-config-validation", false, "Generate a config validation stub for this command")
 	cmd.Flags().BoolVar(&protectedFlag, "protected", false, "Mark the command as protected (tri-state: --protected for true, --protected=false for false, omitted for nil)")
-	cmd.Flags().BoolVar(&mcpEnabledFlag, "mcp-enabled", true, "Expose this command as an MCP tool (tri-state: --mcp-enabled=false excludes it from the MCP surface, omitted for default-exposed). The command stays runnable on the CLI either way")
+	cmd.Flags().BoolVar(&mcpEnabledFlag, "mcp-enabled", false, "Put this command on the MCP tool surface, so AI assistants can run it. Commands are off it by default, and stay runnable on the CLI either way")
 
 	cmd.MarkFlagsMutuallyExclusive("prompt", "script")
 
@@ -363,10 +363,6 @@ func (o *CommandOptions) runInteractivePrompt(ctx context.Context, p *props.Prop
 		o.AliasesInput = strings.Join(o.Aliases, ", ")
 	}
 
-	// Exposed is the default; pre-set so a user who tabs past the confirm
-	// keeps today's behaviour.
-	o.ExposeToMCP = true
-
 	// The core fields and the (conditionally shown) AI-prompt group are one
 	// wizard: the prompt page shows when the "Set AI Prompt" confirm is
 	// checked. The flag stage stays an imperative loop below because huh has
@@ -448,11 +444,11 @@ func (o *CommandOptions) buildMainGroup() *huh.Group {
 			Value(&o.Options),
 		huh.NewConfirm().
 			Title("Expose to MCP?").
-			Description("If exposed, AI assistants can invoke this command as an MCP tool.\n"+
-				"Exclude publish/spend/secret commands — it stays runnable on the CLI,\n"+
-				"but is withheld from `mcp tools` / `mcp start`.").
+			Description("If exposed, AI assistants can run this command as an MCP tool.\n"+
+				"Commands are off the MCP surface unless you expose them. Leave off\n"+
+				"anything that publishes, spends or reveals a secret. It stays runnable on the CLI.").
 			Affirmative("Expose").
-			Negative("Exclude").
+			Negative("Leave off").
 			Value(&o.ExposeToMCP),
 		huh.NewConfirm().
 			Title("Add Flags").
@@ -589,14 +585,13 @@ func (o *CommandOptions) promptHidden() bool {
 	return !o.AddPrompt
 }
 
-// applyMCPExposureChoice translates the interactive ExposeToMCP confirm into the
-// tri-state MCPEnabled pointer. Only the exclude choice is recorded; expose
-// leaves nil (the default), matching the non-interactive flag's behaviour — an
-// author never needs to assert explicit "exposed" at creation time.
+// applyMCPExposureChoice records the interactive ExposeToMCP confirm in the
+// tri-state MCPEnabled pointer. Only expose is recorded, since off is the
+// default (spec 0232).
 func (o *CommandOptions) applyMCPExposureChoice() {
-	if !o.ExposeToMCP {
-		excluded := false
-		o.MCPEnabled = &excluded
+	if o.ExposeToMCP {
+		exposed := true
+		o.MCPEnabled = &exposed
 	}
 }
 

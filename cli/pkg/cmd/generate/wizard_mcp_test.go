@@ -3,9 +3,11 @@ package generate
 import (
 	"bytes"
 	"context"
+	"io"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
@@ -55,6 +57,7 @@ func TestWizard_MCPPage(t *testing.T) {
 		assert.Contains(t, o.Features, "mcp")
 
 		m = typeAnswer(m, "↓")
+		refreshMCPOptions(o)
 		finishWizard(t, f, m)
 		require.NoError(t, o.afterWizard())
 		assert.Equal(t, map[string]map[string]string{"mcp": {"mode": string(props.MCPDirect)}}, o.FeatureOptions)
@@ -131,70 +134,192 @@ func TestWizard_MCPPage(t *testing.T) {
 		assert.Empty(t, o.MCPExposed)
 	})
 
-	t.Run("the surface is asked on a revisit only", func(t *testing.T) {
+	t.Run("the surface is asked on a first run, with the default built-ins ticked", func(t *testing.T) {
 		t.Parallel()
 
-		choices := []mcpCommandChoice{{Path: "post", Exposed: true}, {Path: "post/due", Exposed: false}}
-
-		first := &SkeletonOptions{Features: []string{"update", "mcp"}, mcpCommands: choices}
+		first := &SkeletonOptions{Features: []string{"update", "mcp"}}
 		f, m := startWizard(first)
-		driveUntilKey(f, m, first, "mcp-surface")
-		assert.NotEqual(t, "mcp-surface", f.GetFocusedField().GetKey(), "no command exists on a first run")
-
-		again := &SkeletonOptions{Name: "tool", Repo: "org/tool", ForgeBackend: "github", hosted: true,
-			Features: []string{"update", "mcp"}, revisit: true, mcpCommands: choices, MCPExposed: []string{"post"}}
-		f, m = startWizard(again)
-		m = driveUntilKey(f, m, again, modeKey)
+		m = driveUntilKey(f, m, first, modeKey)
 		m, ok := advance(f, m)
 		require.True(t, ok)
 		require.Equal(t, "mcp-surface", f.GetFocusedField().GetKey())
 
 		_, ok = advance(f, m)
 		require.True(t, ok)
-		assert.Equal(t, []string{"post"}, again.MCPExposed, "the pre-ticked surface is kept when accepted")
-		assert.Empty(t, again.mcpSurfaceChanges())
+		assert.Contains(t, first.MCPExposed, "version")
+		assert.NotContains(t, first.MCPExposed, "update", "a built-in that changes something is off by default")
+		require.NoError(t, first.afterWizard())
+		require.NoError(t, first.settleMCPLists())
+		assert.Empty(t, first.mcpWithholdList)
+		assert.Empty(t, first.mcpEnableList)
+	})
+
+	t.Run("an answer before the page catches up with the features is refused", func(t *testing.T) {
+		t.Parallel()
+
+		o := &SkeletonOptions{Features: []string{"update", "mcp"}}
+		f, m := startWizard(o)
+		m = driveUntilKey(f, m, o, "features")
+		require.Equal(t, "features", f.GetFocusedField().GetKey())
+
+		m, _ = m.Update(keypress('g'))
+		for range slices.Index(generator.SelectableFeatures, "telemetry") {
+			m, _ = m.Update(keypress('j'))
+		}
+
+		m, _ = m.Update(keypress('x'))
+		m = driveUntilKey(f, m, o, "mcp-surface")
+		require.Equal(t, "mcp-surface", f.GetFocusedField().GetKey())
+
+		_, ok := advance(f, m)
+		assert.False(t, ok)
+		assert.ErrorIs(t, f.GetFocusedField().Error(), ErrMCPPageLoading)
 	})
 }
 
-// TestMCPCommandChoices: the walk resolves each command's effective exposure
-// the way the generated markers do, joins slash paths, and leaves a protected
-// command out.
+// TestWizard_MCPPageTypedAhead runs the page in a real bubbletea program,
+// which the drive above cannot: huh refreshes the options in a command. Every
+// key arrives in one read, so the first Enter on the page lands before the
+// refresh, as type-ahead does.
+func TestWizard_MCPPageTypedAhead(t *testing.T) {
+	t.Parallel()
+
+	o := &SkeletonOptions{Features: []string{"update", "mcp"}}
+	features := huh.NewMultiSelect[string]().Key("features").
+		Options(huh.NewOption("update", "update"), huh.NewOption("mcp", "mcp"), huh.NewOption("telemetry", "telemetry")).
+		Value(&o.Features)
+	form := huh.NewForm(huh.NewGroup(features), o.mcpGroup()).
+		WithInput(&pacedInput{reads: []string{"jjx\r\r", "\r"}, gap: 300 * time.Millisecond}).
+		WithOutput(io.Discard)
+
+	done := make(chan error, 1)
+	go func() { done <- form.Run() }()
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the form did not complete")
+	}
+
+	assert.Contains(t, o.MCPExposed, "telemetry/status", "a default offered after the features changed is ticked")
+	assert.Contains(t, o.MCPExposed, "version")
+}
+
+// refreshMCPOptions stands in for huh's options refresh, a command the drive
+// does not run, so the page accepts an answer after the features changed.
+func refreshMCPOptions(o *SkeletonOptions) {
+	o.mcpOptions()
+}
+
+// pacedInput hands each read to huh after gap, then blocks, so the form ends on
+// its last Enter rather than on EOF.
+type pacedInput struct {
+	reads []string
+	gap   time.Duration
+}
+
+func (p *pacedInput) Read(b []byte) (int, error) {
+	if len(p.reads) == 0 {
+		select {}
+	}
+
+	time.Sleep(p.gap)
+	n := copy(b, p.reads[0])
+	p.reads = p.reads[1:]
+
+	return n, nil
+}
+
+// TestMCPCommandChoices: a generated command is on only when its own entry
+// enables it and no withheld path covers it, and a protected one is listed as
+// protected.
 func TestMCPCommandChoices(t *testing.T) {
 	t.Parallel()
 
 	off, on := false, true
 	commands := []generator.ManifestCommand{
-		{Name: "post", MCPEnabled: &off, Commands: []generator.ManifestCommand{
+		{Name: "post", MCPEnabled: &on, Commands: []generator.ManifestCommand{
 			{Name: "due"},
 			{Name: "now", MCPEnabled: &on},
 		}},
-		{Name: "status"},
-		{Name: "danger", Protected: &on},
+		{Name: "status", MCPEnabled: &off},
+		{Name: "vault", MCPEnabled: &on, Commands: []generator.ManifestCommand{{Name: "seal", MCPEnabled: &on}}},
+		{Name: "danger", Protected: &on, MCPEnabled: &on},
 	}
 
 	assert.Equal(t, []mcpCommandChoice{
-		{Path: "post", Exposed: false},
-		{Path: "post/due", Exposed: false},
-		{Path: "post/now", Exposed: true},
-		{Path: "status", Exposed: true},
-	}, mcpCommandChoices(commands))
+		{Path: "post", On: true},
+		{Path: "post/due"},
+		{Path: "post/now", On: true},
+		{Path: "status"},
+		{Path: "vault"},
+		{Path: "vault/seal"},
+		{Path: "danger", On: true, Protected: true},
+	}, mcpCommandChoices(commands, []string{"vault"}))
 }
 
-// TestMCPSurfaceChanges: only a changed tick becomes a change, and nothing
-// changes when the feature is off.
+// TestMCPSurfaceChanges: only a changed tick becomes a change, a protected
+// command is never one, and nothing changes when the feature is off.
 func TestMCPSurfaceChanges(t *testing.T) {
 	t.Parallel()
 
-	o := &SkeletonOptions{Features: []string{"mcp"},
-		mcpCommands: []mcpCommandChoice{{Path: "post", Exposed: true}, {Path: "status", Exposed: false}, {Path: "same", Exposed: true}},
-		MCPExposed:  []string{"status", "same"}}
+	o := &SkeletonOptions{Features: []string{"mcp", "update", "doctor"},
+		mcpCommands: []mcpCommandChoice{{Path: "post", On: true}, {Path: "status"}, {Path: "same", On: true}, {Path: "kept", Protected: true}},
+		MCPWithhold: []string{"doctor"}, MCPEnable: []string{"update"}}
 
-	assert.Equal(t, []mcpSurfaceChange{{Path: "post", Exposed: false}, {Path: "status", Exposed: true}}, o.mcpSurfaceChanges())
+	for _, c := range o.mcpOffered() {
+		if c.On {
+			o.MCPExposed = append(o.MCPExposed, c.Path)
+		}
+	}
+
+	assert.Contains(t, o.MCPExposed, "update")
+	assert.NotContains(t, o.MCPExposed, "doctor")
+	assert.Empty(t, o.mcpSurfaceChanges(), "the ticks as loaded change nothing")
+
+	o.MCPExposed = append(slices.DeleteFunc(o.MCPExposed, func(p string) bool { return p == "post" || p == "update" }), "status", "kept", "doctor")
+
+	assert.ElementsMatch(t, []mcpSurfaceChange{
+		{Path: "post"}, {Path: "status", Exposed: true}, {Path: "doctor", Exposed: true}, {Path: "update"},
+	}, o.mcpSurfaceChanges())
 	assert.Equal(t, "mcp surface: post withheld", mcpSurfaceChange{Path: "post"}.describe())
 	assert.Equal(t, "mcp surface: status exposed", mcpSurfaceChange{Path: "status", Exposed: true}.describe())
 
 	o.Features = nil
 	assert.Empty(t, o.mcpSurfaceChanges())
+}
+
+// TestSettleMCPLists: the page decides what it offered, and a flag decides
+// the rest.
+func TestSettleMCPLists(t *testing.T) {
+	t.Parallel()
+
+	t.Run("without the page, the flags decide", func(t *testing.T) {
+		t.Parallel()
+
+		o := &SkeletonOptions{Features: []string{"mcp", "update", "doctor"}, MCPEnable: []string{"update", "vault/seal"}, MCPWithhold: []string{"doctor"}}
+		require.NoError(t, o.settleMCPLists())
+		assert.Equal(t, []string{"doctor"}, o.mcpWithholdList)
+		assert.Equal(t, []string{"update", "vault/seal"}, o.mcpEnableList)
+	})
+
+	t.Run("with the page, a tick beats the flag and the flag keeps what was not offered", func(t *testing.T) {
+		t.Parallel()
+
+		o := &SkeletonOptions{Features: []string{"mcp", "update", "doctor"}, MCPEnable: []string{"update", "vault/seal"}, mcpAsked: true,
+			MCPExposed: []string{"version"}}
+		require.NoError(t, o.settleMCPLists())
+		assert.Equal(t, []string{"doctor"}, o.mcpWithholdList)
+		assert.Equal(t, []string{"vault/seal"}, o.mcpEnableList)
+	})
+
+	t.Run("a built-in of an unselected feature is refused", func(t *testing.T) {
+		t.Parallel()
+
+		o := &SkeletonOptions{Features: []string{"mcp"}, MCPEnable: []string{"plugin"}}
+		require.ErrorIs(t, o.settleMCPLists(), generator.ErrMCPBuiltinFeatureOff)
+	})
 }
 
 const revisitManifestWithCommands = revisitManifestHead +
@@ -206,9 +331,9 @@ func revisitProjectWithCommands(t *testing.T) (*props.Props, afero.Fs) {
 	return revisitProjectFrom(t, revisitManifestWithCommands)
 }
 
-// TestWizardRun_Surface: a revisit that unticks a command records mcp_enabled
-// false through the same setter as gtb disable mcp <path>, and a dry run
-// names the change and writes nothing (spec 0202 D9).
+// TestWizardRun_Surface: a revisit's changed ticks go through the same setter
+// as gtb enable mcp and gtb disable mcp, and a dry run names the change and
+// writes nothing (spec 0232 D6).
 func TestWizardRun_Surface(t *testing.T) {
 	t.Parallel()
 
@@ -217,8 +342,9 @@ func TestWizardRun_Surface(t *testing.T) {
 
 		p, _ := revisitProjectWithCommands(t)
 		o := &WizardOptions{Path: "/work", runForm: func(so *SkeletonOptions) error {
-			require.Equal(t, []string{"post", "status"}, so.MCPExposed, "both exposed before")
-			so.MCPExposed = []string{"status"}
+			assert.NotContains(t, so.MCPExposed, "post", "a generated command is off until enabled")
+			assert.Contains(t, so.MCPExposed, "doctor", "a read-only built-in is on by default")
+			so.MCPExposed = append(slices.DeleteFunc(so.MCPExposed, func(path string) bool { return path == "doctor" }), "post", "update")
 
 			return so.afterWizard()
 		}}
@@ -228,8 +354,10 @@ func TestWizardRun_Surface(t *testing.T) {
 		m, err := generator.New(p, &generator.Config{Path: "/work"}).LoadManifest()
 		require.NoError(t, err)
 		require.NotNil(t, m.Commands[0].MCPEnabled)
-		assert.False(t, *m.Commands[0].MCPEnabled, "post is withheld")
+		assert.True(t, *m.Commands[0].MCPEnabled, "post is enabled")
 		assert.Nil(t, m.Commands[1].MCPEnabled, "status is untouched")
+		assert.Equal(t, []string{"doctor"}, m.Properties.MCP.Withhold)
+		assert.Equal(t, []string{"update"}, m.Properties.MCP.Enable)
 	})
 
 	t.Run("a kept cmd.go fails the run and stops no other change", func(t *testing.T) {
@@ -242,7 +370,7 @@ func TestWizardRun_Surface(t *testing.T) {
 		require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte("pkg/cmd/post/cmd.go\n"), 0o644))
 
 		o := &WizardOptions{Path: "/work", runForm: func(so *SkeletonOptions) error {
-			so.MCPExposed = nil
+			so.MCPExposed = append(so.MCPExposed, "post", "status")
 
 			return so.afterWizard()
 		}}
@@ -253,12 +381,12 @@ func TestWizardRun_Surface(t *testing.T) {
 
 		status, err := afero.ReadFile(fs, "/work/pkg/cmd/status/cmd.go")
 		require.NoError(t, err)
-		assert.Contains(t, string(status), "setup.ExcludeFromMCP(cmd)")
+		assert.Contains(t, string(status), "setup.IncludeInMCP(cmd)")
 
 		m, err := generator.New(p, &generator.Config{Path: "/work"}).LoadManifest()
 		require.NoError(t, err)
 		require.NotNil(t, m.Commands[0].MCPEnabled)
-		assert.False(t, *m.Commands[0].MCPEnabled, "the decision is recorded")
+		assert.True(t, *m.Commands[0].MCPEnabled, "the decision is recorded")
 	})
 
 	t.Run("dry run names the change and writes nothing", func(t *testing.T) {
@@ -266,7 +394,7 @@ func TestWizardRun_Surface(t *testing.T) {
 
 		p, _ := revisitProjectWithCommands(t)
 		o := &WizardOptions{Path: "/work", DryRun: true, runForm: func(so *SkeletonOptions) error {
-			so.MCPExposed = []string{"status"}
+			so.MCPExposed = append(so.MCPExposed, "post")
 			so.FeatureOptions = map[string]map[string]string{"mcp": {"mode": string(props.MCPDirect)}}
 
 			return so.afterWizard()
@@ -274,7 +402,7 @@ func TestWizardRun_Surface(t *testing.T) {
 
 		var out bytes.Buffer
 		require.NoError(t, o.Run(context.Background(), p, &out))
-		assert.Contains(t, out.String(), "mcp surface: post withheld")
+		assert.Contains(t, out.String(), "mcp surface: post exposed")
 		assert.Contains(t, out.String(), "features.mcp.mode: compact -> direct")
 
 		m, err := generator.New(p, &generator.Config{Path: "/work"}).LoadManifest()

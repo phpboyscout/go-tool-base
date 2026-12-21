@@ -55,6 +55,60 @@ type MCPExposureOptions struct {
 	Subtree bool
 }
 
+// ErrMCPPathOnAndOff is returned when one run asks to turn the same command both
+// on and off the MCP surface.
+var ErrMCPPathOnAndOff = errors.NewSentinel("gtb.generator.mcp_path_on_and_off",
+	"a command cannot be turned both on and off the MCP surface")
+
+// CheckMCPOnAndOff refuses a path asked to be turned both on and off.
+func CheckMCPOnAndOff(on, off []string) error {
+	if both := slices.DeleteFunc(slices.Clone(on), func(p string) bool { return !slices.Contains(off, p) }); len(both) > 0 {
+		return errors.WithHint(errors.Wrapf(ErrMCPPathOnAndOff, "%s", strings.Join(both, ", ")),
+			"Name each command once, with --mcp-enable or with --mcp-withhold.")
+	}
+
+	return nil
+}
+
+// MCPListsFor works out the withhold and enable lists a new project with
+// features starts with, when its author turns the commands at on onto the MCP
+// surface and those at off away from it. It refuses what gtb enable mcp and gtb
+// disable mcp would refuse on the generated project.
+func MCPListsFor(features []ManifestFeature, on, off []string) (withhold, enable []string, err error) {
+	if err := CheckMCPOnAndOff(on, off); err != nil {
+		return nil, nil, err
+	}
+
+	m := &Manifest{}
+	m.Properties.Features = features
+
+	for _, step := range []struct {
+		paths   []string
+		exposed bool
+	}{{off, false}, {on, true}} {
+		if err := validateMCPWithholdPaths(step.paths); err != nil {
+			return nil, nil, err
+		}
+
+		plan, err := planMCPExposure(m, step.paths, step.exposed)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		m.Properties.MCP.Withhold, m.Properties.MCP.Enable = plan.withhold, plan.enable
+	}
+
+	return nilIfEmpty(m.Properties.MCP.Withhold), nilIfEmpty(m.Properties.MCP.Enable), nil
+}
+
+func nilIfEmpty(paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+
+	return paths
+}
+
 // SetMCPExposure puts the commands at paths on the tool's MCP surface, or
 // takes them off (spec 0232 D5). A generated command keeps its own
 // mcp_enabled entry. Any other path goes on properties.mcp.enable or

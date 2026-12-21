@@ -304,14 +304,14 @@ func TestRunMCPCommand(t *testing.T) {
 
 		cmdGo, err := afero.ReadFile(fs, projectRoot+"/pkg/cmd/post/cmd.go")
 		require.NoError(t, err)
-		assert.Contains(t, string(cmdGo), "setup.ExcludeFromMCP(cmd)")
+		assert.NotContains(t, string(cmdGo), "setup.IncludeInMCP(cmd)")
 		assert.True(t, buf.Contains("1 command(s) taken off the MCP tool surface"))
 
 		require.NoError(t, enableMCP(p, "post"))
 
 		cmdGo, err = afero.ReadFile(fs, projectRoot+"/pkg/cmd/post/cmd.go")
 		require.NoError(t, err)
-		assert.NotContains(t, string(cmdGo), "setup.ExcludeFromMCP(cmd)")
+		assert.Contains(t, string(cmdGo), "setup.IncludeInMCP(cmd)")
 		assert.True(t, buf.Contains("1 command(s) put on the MCP tool surface"))
 	})
 
@@ -462,14 +462,13 @@ func TestRunMCPCommand(t *testing.T) {
 
 		worklist, err := afero.ReadFile(fs, projectRoot+"/pkg/cmd/worklist/cmd.go")
 		require.NoError(t, err)
-		assert.Contains(t, string(worklist), "setup.ExcludeFromMCP(cmd)")
 		assert.Contains(t, string(worklist), "list.NewCmdList(")
 
 		require.NoError(t, run("allow"))
 
 		replaced, err := afero.ReadFile(fs, projectRoot+"/pkg/cmd/hook/cmd.go")
 		require.NoError(t, err)
-		assert.Contains(t, string(replaced), "setup.ExcludeFromMCP(cmd)")
+		assert.Contains(t, string(replaced), "func NewCmdHook(")
 		assert.True(t, log.Contains("2 command(s) taken off"))
 	})
 
@@ -477,7 +476,7 @@ func TestRunMCPCommand(t *testing.T) {
 		t.Parallel()
 
 		log := logger.NewBuffer()
-		reportMCPExposure(&props.Props{Logger: log}, generator.MCPExposureReport{Kept: []string{"hook"}}, false)
+		ReportMCPExposure(&props.Props{Logger: log}, generator.MCPExposureReport{Kept: []string{"hook"}}, false)
 		assert.Empty(t, log.Entries())
 	})
 

@@ -70,11 +70,21 @@ type SkeletonOptions struct {
 	// optionAnswers are the feature options pages' answers until afterWizard
 	// records them.
 	optionAnswers []*featureOptionAnswer
-	// MCPExposed are the command paths ticked on the revisit wizard's surface
-	// page; mcpCommands is what the page offers, loaded from the manifest
-	// (spec 0202 D9).
+	// MCPExposed are the command paths ticked on the wizard's MCP page;
+	// mcpCommands are the generated commands it offers, loaded from the
+	// manifest, beside the built-ins of the selected features (spec 0232 D6).
 	MCPExposed  []string
 	mcpCommands []mcpCommandChoice
+	// MCPEnable and MCPWithhold are the --mcp-enable and --mcp-withhold paths,
+	// or on a revisit the manifest's lists, which decide what the page ticks.
+	MCPEnable, MCPWithhold []string
+	// mcpAsked is set when the MCP page was shown, so its ticks decide what it
+	// offered.
+	mcpAsked    bool
+	mcpBuiltFor *mcpOptionsBuiltFor
+	// mcpWithholdList and mcpEnableList are a new project's lists, settled
+	// from the page and the flags.
+	mcpWithholdList, mcpEnableList []string
 
 	// UpdateCheckInterval is the generated tool's baseline self-update-check
 	// throttle as a Go duration string (e.g. "24h"). Empty leaves it unset so
@@ -306,6 +316,8 @@ otherwise supply the flags directly.`,
 	cmd.Flags().StringVar(&opts.TeamsTeam, "teams-team", "", "Microsoft Teams team name")
 	cmd.Flags().StringVar(&opts.EnvPrefix, "env-prefix", "", "Environment variable prefix for config overrides (e.g. MY_APP)")
 	cmd.Flags().StringVar(&opts.UpdatePolicy, "update-policy", "", "Self-update posture for the generated tool: disabled, prompt, or enabled (empty = framework default disabled)")
+	cmd.Flags().StringArrayVar(&opts.MCPEnable, "mcp-enable", nil, "Put the command at this slash path on the MCP tool surface, such as update or config/set (repeatable). Read-only built-ins are on by default")
+	cmd.Flags().StringArrayVar(&opts.MCPWithhold, "mcp-withhold", nil, "Keep the command at this slash path, and everything beneath it, off the MCP tool surface (repeatable)")
 	cmd.Flags().StringVar(&opts.UpdateCheckInterval, "update-check-interval", "", "Baseline interval between self-update checks as a Go duration, e.g. 24h or 168h (empty = framework default 24h)")
 	cmd.Flags().StringVar(&opts.CIComponentSource, "ci-component-source", "", "Override the phpboyscout/cicd component include base in the scaffolded GitLab pipeline (default gitlab.com/phpboyscout/cicd)")
 	cmd.Flags().BoolVar(&opts.Signing, "signing", false, "Enable consumer-side release-signing verification (scaffolds internal/trustkeys and wires props.Signing)")
@@ -383,6 +395,12 @@ func (o *SkeletonOptions) validateFields() error {
 	features := o.resolveFeatures()
 	if err := generator.ValidateChatProviders(o.ChatProviders, features); err != nil {
 		return err
+	}
+
+	if !o.revisit {
+		if err := o.settleMCPLists(); err != nil {
+			return err
+		}
 	}
 
 	return generator.ValidateChatDefault(o.ChatDefault, o.ChatProviders, features)
@@ -1117,6 +1135,7 @@ func (o *SkeletonOptions) afterWizard() error {
 	}
 
 	o.clearFeaturePages()
+	o.mcpAsked = o.mcpSelected()
 
 	if o.HelpType != "slack" {
 		o.SlackChannel, o.SlackTeam = "", ""
@@ -2125,6 +2144,8 @@ func (o *SkeletonOptions) skeletonConfig(templates []generator.TemplateSource) g
 		ConfigSources:         o.mustConfigSources(),
 		UpdatePolicy:          o.UpdatePolicy,
 		UpdateCheckInterval:   o.UpdateCheckInterval,
+		MCPWithhold:           o.mcpWithholdList,
+		MCPEnable:             o.mcpEnableList,
 		CIComponentSource:     o.CIComponentSource,
 		Signing:               o.resolveSigning(),
 		Templates:             templates,
