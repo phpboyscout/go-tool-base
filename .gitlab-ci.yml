@@ -361,6 +361,32 @@ gtb-embedded-assets:
     - go build -o /tmp/gtb ./cli/cmd/gtb
     - /tmp/gtb changelog --latest --output json | grep -q '"version"' || { echo "gtb changelog returned no release"; exit 1; }
 
+# .checksum-db-cache — the checksum database state for jobs that build
+# generated projects. Those projects need modules gtb does not, so each job
+# asked sum.golang.org for them on every pipeline, and a stream reset there
+# failed the job (#299). Each job keeps the database's answers
+# (cache/download/sumdb) and its verified tree head ($GOPATH/pkg/sumdb) under
+# its own key; with both, go makes no lookup. Only those, not the module tree:
+# at about 170,000 files the tree is too big to archive on the runner's disk.
+# The shared cache is still pulled for modules and the build cache.
+.checksum-db-cache:
+  cache:
+    - key: "${CI_PROJECT_PATH_SLUG}-go"
+      paths:
+        - .go/pkg/mod/
+        - .go/cache/
+      policy: pull
+    - key: "${CI_PROJECT_PATH_SLUG}-sumdb-${CI_JOB_NAME_SLUG}"
+      paths:
+        - .go/pkg/mod/cache/download/sumdb/
+        - .go/pkg/sumdb/
+      policy: pull-push
+
+# Replaces the component's cache list, whose only entry today is the shared
+# pull above; recheck with glab ci config compile when the component moves.
+go-test-e2e:
+  cache: !reference [.checksum-db-cache, cache]
+
 # generated-project-builds — the compile gate on a scaffolded project. The
 # generator's tests assert file shapes; only this scaffolds a tree with
 # commands, points it at the checkout, and runs go build and golangci-lint
@@ -385,6 +411,9 @@ generated-project-builds:
   variables:
     GOTOOLCHAIN: auto
     INT_TEST_GENERATOR_BUILD: "1"
+    GOPATH: "$CI_PROJECT_DIR/.go"
+    GOCACHE: "$CI_PROJECT_DIR/.go/cache"
+  cache: !reference [.checksum-db-cache, cache]
   script:
     - go test ./cli/pkg/generator/ -run 'TestGenerated.*Compiles$|^TestGeneratedTrustKeysTest_RefusesAKeyInBothDirectories$|^TestPluginRevocationAccessorsAsBuilt$' -count=1 -v
     - go test ./cli/pkg/generator/templates/ -run 'AsBuilt$' -count=1 -v
