@@ -795,12 +795,25 @@ func (g *Generator) processFileEntry(dir string, entry os.FileInfo) ([]*commandE
 		return nil, unreadableSource(path, err)
 	}
 
+	if initialisersCommand(dir, name, cName) {
+		return nil, nil
+	}
+
 	return []*commandEntry{{
 		dir:             dir,
 		cmd:             cmd,
 		constructorName: cName,
 		subcommandFuncs: subFuncs,
 	}}, nil
+}
+
+// initialisersCommand reports whether constructor is the init subcommand an
+// initialiser's init.go declares, which setup.Register wires under init rather
+// than the command tree.
+func initialisersCommand(dir, file, constructor string) bool {
+	_, fn := splitConstructor(constructor)
+
+	return file == "init.go" && fn == "NewCmdInit"+PascalCase(filepath.Base(dir))
 }
 
 func (g *Generator) linkParentChild(allCommands []*commandEntry) map[*commandEntry]bool {
