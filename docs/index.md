@@ -1,6 +1,6 @@
 ---
 title: Go Tool Base (GTB)
-description: Overview of GTB, a framework for building Go applications, from command-line tools to long-running services and binaries with their own UI.
+description: GTB is a framework for building Go command-line tools and services. Built in are self-update that verifies checksums and release signatures, service lifecycle management and layered configuration.
 date: 2026-02-16
 tags: [overview, introduction]
 authors: [Matt Cockayne <matt@phpboyscout.com>]

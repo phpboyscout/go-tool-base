@@ -1,6 +1,6 @@
 [project]
 site_name = "Go Tool Base"
-site_description = "The intelligent lifecycle framework for building Go CLI tools and applications"
+site_description = "A framework for building Go CLI tools and services, with self-update that verifies checksums and release signatures, service lifecycle management and layered configuration"
 site_author = "Matt Cockayne"
 site_url = "https://gtb.phpboyscout.uk"
 repo_url = "https://gitlab.com/phpboyscout/go-tool-base"

@@ -142,8 +142,8 @@ Wire up `UpdateCmd` with GitHub, GitLab, Bitbucket, Gitea, Codeberg, or a direct
 ### [Add a Custom Release Source](custom-release-source.md)
 Implement and register a custom `release.Provider` so your tool can self-update from any backend: S3, Artifactory, Nexus, or a proprietary store.
 
-### [Secure Releases: Checksum Verification](secure-releases.md)
-Publish `checksums.txt` alongside release binaries so `Update()` rejects tampered or truncated downloads. Covers the fail-open library default, the `props.Tool.Signing.RequireChecksum` opt-in for fail-closed tools, and per-provider manifest retrieval (Bitbucket downloads, Direct's `checksum_url_template`).
+### [Verify Releases on Self-Update](secure-releases.md)
+Require checksums and signed manifests so `Update()` rejects tampered or truncated downloads. Covers the fail-open library default, the `props.Tool.Signing.RequireChecksum` opt-in for fail-closed tools, and per-provider manifest retrieval (Bitbucket downloads, Direct's `checksum_url_template`).
 
 ## Telemetry
 
@@ -200,8 +200,8 @@ Add gtb's apt or yum repository with the release key, then install and upgrade i
 ### [Publish Keys to WKD](publish-wkd.md)
 Export and publish your public keys to a Web Key Directory for automatic client discovery.
 
-### [Sign Releases](sign-releases.md)
-Automate the cryptographic signing of your build artifacts and manifests prior to distribution.
+### [Sign a Release Artefact (sigillum)](https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/)
+Signing is done by the separate sigillum CLI. This is its how-to; gtb only verifies the result, as described in [Verify Releases on Self-Update](secure-releases.md).
 
 ### [Generate a Rotation Key](generate-rotation-key.md)
 Securely rotate your cryptographic keys without breaking backwards compatibility for existing clients.

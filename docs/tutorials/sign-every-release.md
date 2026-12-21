@@ -262,6 +262,6 @@ one ever goes bad, without locking users out.
 
 ## What to read next
 
-- [Sign release artefacts](../how-to/sign-releases.md): every `sign` flag.
+- [Sign release artefacts](https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/): every `sign` flag.
 - [Release-binary signing](../explanation/concepts/release-binary-signing.md):
   how the signature, the trust anchors and the update fit together.

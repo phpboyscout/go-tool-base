@@ -35,7 +35,7 @@ worked examples live in the
 For the operator-facing recipes, see:
 
 - [How-to: mint a signing key](../../how-to/mint-signing-key.md)
-- [How-to: sign release artefacts](../../how-to/sign-releases.md)
+- [How-to: sign release artefacts](https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/)
 - [How-to: publish via WKD](../../how-to/publish-wkd.md)
 
 ## Related

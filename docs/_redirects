@@ -1,0 +1,14 @@
+# Redirects for pages that have moved, served by GitLab Pages from the site root.
+#
+# This file is copied verbatim into the built site, so every line here is a live
+# rule. Keep a rule for as long as anything might still link to the old path:
+# blog posts and other projects' documentation link here, and a rename without a
+# redirect turns each of those into a 404.
+#
+# Format: <from> <to> <status>
+
+# Signing a release is sigillum's job, so its how-to lives on sigillum's site (2026-12).
+# There is deliberately no docs/how-to/sign-releases.md: a real file wins over a
+# redirect rule, so the page had to be deleted for these to take effect.
+/how-to/sign-releases/ https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/ 301
+/how-to/sign-releases/index.html https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/ 301

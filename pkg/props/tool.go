@@ -140,9 +140,8 @@ type ReleaseSource struct {
 const ReleaseSourceStatic = "static"
 
 // SigningConfig holds tool-author configuration for self-update
-// signature verification (Phase 2 of the remote-update-checksum spec).
-// The zero value is safe: with no embedded keys, no external key email and
-// RequireSignature unset, signature verification stays dormant.
+// signature verification. The zero value is safe: with no embedded keys, no
+// external key email and RequireSignature unset, no signature is required.
 type SigningConfig struct {
 	// EmbeddedKeys are ASCII-armored public keys baked into the binary,
 	// typically via //go:embed in an internal trustkeys package. They are

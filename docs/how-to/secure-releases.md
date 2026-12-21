@@ -1,15 +1,50 @@
 ---
-title: Secure Releases, Checksum Verification
-description: How to publish and consume cryptographically-verifiable releases so self-updates reject tampered binaries. Phase 1 covers same-origin SHA-256 checksum verification; Phase 2 (GPG signature verification) is a planned extension.
-tags: [how-to, update, security, checksum, releases]
+title: Verify releases on self-update
+description: Turn on checksum and signature verification for a tool's self-update so it rejects tampered binaries, then publish releases the verifier accepts. Signing itself is done by sigillum.
+tags: [how-to, update, security, checksum, signature, releases]
 authors: [Matt Cockayne <matt@phpboyscout.com>]
 ---
 
-# Secure Releases: Checksum Verification
+# Verify releases on self-update
 
-GTB's self-update flow verifies every downloaded binary against a GoReleaser-produced `checksums.txt` manifest before installing it. A tampered or truncated binary is rejected; a passing check is logged at INFO (`"checksum verified"`) and the update proceeds.
+Set the baseline on `props.Tool.Signing` in your tool's root. Both requirements are off unless you turn them on:
 
-This is **Phase 1** of the release-integrity work from [`0056-remote-update-checksum-verification`](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0056-remote-update-checksum-verification). **Phase 2** adds a GPG signature over the manifest, closing the same-origin trust gap (an attacker who can replace the binary on the release platform can also replace `checksums.txt`, only a signature from an off-platform key defeats that). Phase 2's code is implemented and dormant; see [Phase 2 below](#phase-2-gpg-signed-manifests).
+```go
+Signing: props.SigningConfig{
+    EmbeddedKeys:     trustkeys.Keys(),      // release public keys, //go:embed
+    ExternalKeyEmail: "release@example.com", // WKD identity, cross-checks the embedded key
+    KeySource:        "both",                // "embedded" | "external" | "both" (the default)
+    RequireChecksum:  props.BoolPtr(true),   // refuse a release with no checksums.txt
+    RequireSignature: props.BoolPtr(true),   // refuse a release with no valid checksums.txt.sig
+},
+```
+
+Users and deployments can override each requirement in config, or in the environment under the tool's `EnvPrefix`:
+
+```yaml
+update:
+  require_checksum: true
+  require_signature: true
+```
+
+```bash
+export MYTOOL_UPDATE_REQUIRE_SIGNATURE=true
+```
+
+A generated project writes the `Signing` block from the manifest's `signing` entry, so for one of those run `gtb enable signing --require-signature` rather than editing it by hand.
+
+With both on, `Update()` downloads `checksums.txt` and its detached signature `checksums.txt.sig`, verifies the signature over the manifest bytes against the release key, then checks the binary's SHA-256 against the manifest. Any failure aborts before anything is installed. The full set of keys is under [Configuration surface](#configuration-surface).
+
+## What the updater does
+
+Self-update verifies a SHA-256 checksum manifest and, when the tool is set up for it, an OpenPGP signature over that manifest. Signature verification has been live in `gtb` since v0.12.2 and enforced since v0.13.0. For your own tool it stays off until you turn it on, because a tool that demanded a signature before its users held an embedded key would lock them out of the update that fixes it.
+
+- **Checksum**: a tampered or truncated binary is rejected, and a pass is logged at INFO (`"checksum verified"`). With `RequireChecksum` unset, a release with no manifest logs a warning and the update proceeds.
+- **Signature**: this closes the same-origin gap. An attacker who can replace the binary on the release platform can replace `checksums.txt` too, and only a signature from an off-platform key defeats that. Once the tool has a release key, embedded or by WKD, a present but invalid signature or a disagreement between the embedded and external key always aborts. With no key configured, no signature is checked, and requiring one refuses every update. An absent signature aborts only when `RequireSignature` is on. A pass is logged at INFO (`"signature verified"`).
+- **Requiring a signature implies a manifest**: with `require_signature` on, a release with no `checksums.txt` aborts too, because the signature is over the manifest.
+- **Offline updates**: the offline update path cannot verify signatures, so with `require_signature` on it refuses.
+
+Signing is not done by gtb. The separate [sigillum](https://sigillum.phpboyscout.uk) CLI produces the signature; see [sign a release artefact](https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/). gtb only verifies. The design is in [`0056-remote-update-checksum-verification`](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0056-remote-update-checksum-verification).
 
 ## How it fits together
 
@@ -94,26 +129,9 @@ The layout, field by field, is [the static release channel reference](../referen
 
 ### Pick a failure mode
 
-By default, a release without `checksums.txt` logs a warning and the update proceeds. This preserves backward compatibility for tools whose existing releases predate this feature. Once your tool has shipped at least one release with a manifest, flip the default to fail-closed:
-
-```go
-requireChecksum := true
-
-props := &props.Props{
-    Tool: props.Tool{
-        Signing: props.SigningConfig{
-            RequireChecksum: &requireChecksum,
-        },
-    },
-}
-```
-
-It is a pointer so "unset" stays distinguishable from "explicitly false": nil
-leaves the framework default (permissive).
+By default a release without `checksums.txt` logs a warning and the update proceeds, which keeps tools whose existing releases predate the manifest working. Once your tool has shipped at least one release with a manifest, set `RequireChecksum` as shown at the top. The fields are pointers so "unset" stays distinguishable from "explicitly false": nil leaves the framework default, which is off.
 
 ### Overriding at runtime
-
-End users can override via config file:
 
 ```yaml
 update:
@@ -121,15 +139,9 @@ update:
   checksum_asset_name: ""         # override default "checksums.txt" filename
 ```
 
-…or via env var (respects the tool's configured env prefix):
+The environment variable is `<PREFIX>_UPDATE_REQUIRE_CHECKSUM`, using the tool's configured env prefix. Precedence is the framework's usual one: a value set by an environment variable (or a changed flag) beats the config files, and any of those beats the tool-author baseline in `props.Tool.Signing.RequireChecksum`. See [the configuration reference](../reference/config/index.md#which-layer-wins-the-precedence-order).
 
-```bash
-export MYTOOL_UPDATE_REQUIRE_CHECKSUM=true
-```
-
-Config wins over env var; env var wins over the tool-author baseline in `props.Tool.Signing.RequireChecksum`.
-
-> **GTB itself** sets `Signing.RequireChecksum`: every `gtb update` verifies. Override with `GTB_UPDATE_REQUIRE_CHECKSUM=false` or `update.require_checksum: false` in config only if you need to update across a legacy release that predates the manifest (all GoReleaser-built releases have it, so this should rarely apply).
+> **GTB itself** sets both `Signing.RequireChecksum` and `Signing.RequireSignature`: every `gtb update` verifies. Updating across a legacy release that predates the manifest needs both turned off, `GTB_UPDATE_REQUIRE_CHECKSUM=false` and `GTB_UPDATE_REQUIRE_SIGNATURE=false` (or `update.require_checksum: false` and `update.require_signature: false`), because a required signature needs a manifest too. All GoReleaser-built releases have one, so this should rarely apply.
 
 ### Size bounds
 
@@ -142,23 +154,19 @@ raced under `t.Parallel()` and scoped a bound to the whole process). No tool
 has needed a different bound; one that ships larger artefacts asks for a
 `props.Tool` field rather than a per-updater option.
 
-## Phase 2: GPG-signed manifests
+## Signed manifests
 
-Phase 1 defends against accidental corruption and single-asset tampering, but a full VCS compromise can replace both the binary and `checksums.txt` on the release. Phase 2 closes that gap by signing the manifest with a project-controlled GPG key. An attacker who replaces the files on the VCS still cannot produce a valid `checksums.txt.sig` without access to the private key.
+A checksum defends against accidental corruption and single-asset tampering, but a full compromise of the release platform can replace both the binary and `checksums.txt`. Signing the manifest with a project-controlled key closes that gap: an attacker who replaces the files still cannot produce a valid `checksums.txt.sig` without the private key.
 
 !!! info "Verifier API extracted into the signing module"
     The verification primitives, `TrustSet`, the `KeyResolver` chain
     (embedded, WKD, composite), `LoadTrustSet` and the minimum-strength
-    policy, now live at **`gitlab.com/phpboyscout/go/signing-openpgp/verify`**.
-    The signing baseline is four fields on `props.Tool.Signing`
-    (`RequireSignature`, `KeySource`, `ExternalKeyEmail`,
-    `RequireExternalCrosscheck`). go-tool-base's
-    `SelfUpdater` (still in `pkg/setup`) consumes them, injecting an
-    `*slog.Logger` and a hardened `*http.Client`. Where the snippets
-    below show these symbols with a `setup.` prefix, read them as
-    `verify.`; `setup.NewUpdater` remains in `pkg/setup`, and the
-    checksum gate (Phase 1) is `props.Tool.Signing.RequireChecksum`.
-    See the [Signature Verification component reference][svdocs] and the
+    policy, live at **`gitlab.com/phpboyscout/go/signing-openpgp/verify`**.
+    go-tool-base's `SelfUpdater` (in `pkg/setup`) consumes the baseline on
+    `props.Tool.Signing`, injecting an `*slog.Logger` and a hardened
+    `*http.Client`. Where the snippets below show these symbols with a
+    `setup.` prefix, read them as `verify.`. See the
+    [Signature Verification component reference][svdocs] and the
     [signing module docs](https://signing.go.phpboyscout.uk).
 
 > **Status**: the rollout is complete for `gtb` itself. Every release carries a
@@ -167,12 +175,9 @@ Phase 1 defends against accidental corruption and single-asset tampering, but a 
 > `RequireSignature: props.BoolPtr(true)`, so `gtb update` refuses an unsigned
 > release rather than warning about one.
 >
-> **For a tool you build on GTB, the default is still off.** The framework ships
-> `RequireSignature` off by default deliberately: a tool that demanded a
-> signature before its users had received an embedded key in a prior release
-> would lock those users out of the very update that fixes it. Turn it on in your
+> **For a tool you build on GTB, the default is off.** Turn it on in your
 > root once a signed release is out and a key has shipped ahead of it. The
-> [Phase 2 Signing Prep](../development/phase2-signing-prep.md) checklist has the
+> [Signing Prep](../development/phase2-signing-prep.md) checklist has the
 > N+1 / N+2 / N+3 ordering, and the [Signature Verification component](../explanation/components/setup/signature-verification.md)
 > has the verifier API.
 >
@@ -185,7 +190,7 @@ Phase 1 defends against accidental corruption and single-asset tampering, but a 
 
 ### Producing signed releases
 
-GoReleaser signs `checksums.txt` via a `signs` block that shells out to `scripts/sign-release.sh`, producing an ASCII-armored detached `checksums.txt.sig` (the exact shape `TrustSet.VerifyManifestSignature` expects):
+The signature is produced by [sigillum](https://sigillum.phpboyscout.uk); its flags, backends and reproducible-signature options are in [Sign a release artefact](https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/), and the signature checks out under `gpg --verify` as well as the in-tool verifier. The rest of this section is gtb's own wiring. GoReleaser signs `checksums.txt` via a `signs` block that shells out to `scripts/sign-release.sh`, producing an ASCII-armored detached `checksums.txt.sig` (the exact shape `TrustSet.VerifyManifestSignature` expects):
 
 ```yaml
 # .goreleaser.yaml
@@ -276,7 +281,7 @@ path is never created either.
 
 ### Trust model at a glance
 
-A signature is only as trustworthy as the key used to verify it. Phase 2 uses a **composite trust set**: the verifier loads public keys from two independent sources and requires their fingerprints to agree before accepting a signature.
+A signature is only as trustworthy as the key used to verify it. The verifier uses a **composite trust set**: the verifier loads public keys from two independent sources and requires their fingerprints to agree before accepting a signature.
 
 ```
 ┌─────────────────────┐      ┌──────────────────────────────┐
@@ -385,7 +390,7 @@ For emergency rotation (compromise of the primary signing key), the design reser
 
 ## Testing
 
-Run the Phase 1 tests:
+Run the checksum tests:
 
 ```bash
 go test ./pkg/setup/ -run "TestVerifyChecksum|TestVerifyAssetChecksum|TestFindChecksumsAsset"
@@ -401,6 +406,7 @@ go test ./pkg/setup/ -run "^$" -fuzz=FuzzParseChecksumManifest -fuzztime=30s
 
 - [Setup Package Reference](../explanation/components/setup/index.md): `VerifyChecksumFromManifest`, `VerifyChecksumFromManifestReader`, and the updater options.
 - [VCS Release Providers](https://forge.go.phpboyscout.uk/reference/providers/): the `ChecksumProvider` optional interface and per-provider behaviour.
+- [Sign a release artefact](https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/): producing the signature with sigillum.
 - [Custom Release Source](custom-release-source.md): implementing a custom `release.Provider` (and optionally `release.ChecksumProvider`) for a proprietary release backend.
 - [Credential Storage Hardening Spec](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0054-credential-storage-hardening): the related defence-in-depth spec that covers credential storage during update and setup.
-- [Remote Update Integrity Spec](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0056-remote-update-checksum-verification): the full design including Phase 2 (GPG) and Phase 3 (cosign).
+- [Remote Update Integrity Spec](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0056-remote-update-checksum-verification): the full design.

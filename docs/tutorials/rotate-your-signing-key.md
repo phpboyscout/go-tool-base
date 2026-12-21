@@ -445,5 +445,5 @@ it changes without stranding anyone.
   the whole design in one place.
 - [Generate the rotation-authority key](../how-to/generate-rotation-key.md):
   storage and recovery for the break-glass key.
-- [Sign release artefacts](../how-to/sign-releases.md): `--append` and every
+- [Sign release artefacts](https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/): `--append` and every
   other `sign` flag.

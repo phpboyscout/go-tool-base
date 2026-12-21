@@ -228,7 +228,7 @@ all.
   the chain of trust from your release pipeline to the person running
   `mytool update`.
 - [Mint an OpenPGP signing key](../how-to/mint-signing-key.md) and
-  [Sign release artefacts](../how-to/sign-releases.md): the same two commands,
+  [Sign release artefacts](https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/): the same two commands,
   with every flag, for when you're doing it for real.
 - [Ship self-updates](ship-self-updates.md): where a signature gets checked,
   and what `update.require_signature` does.
