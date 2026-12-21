@@ -365,7 +365,7 @@ func TestSetMCPExposure_LeavesNothingForRegenerate(t *testing.T) {
 
 	g, fsys, _ := newSettingsSkeletonProject(t)
 
-	_, err := g.SetMCPExposure(context.Background(), []string{"update"}, false)
+	_, err := g.SetMCPExposure(context.Background(), []string{"update"}, false, MCPExposureOptions{})
 	require.NoError(t, err)
 
 	afterSet := projectFiles(t, fsys)

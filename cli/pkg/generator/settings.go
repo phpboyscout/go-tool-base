@@ -32,6 +32,7 @@ var readOnlyReasons = map[string]string{
 	"properties.templates":               "use gtb template add, update and remove",
 	"properties.docs_layout":             "recorded by the generator",
 	"properties.mcp.withhold":            "use gtb disable mcp <path> and gtb enable mcp <path>",
+	"properties.mcp.enable":              "use gtb enable mcp <path> and gtb disable mcp <path>",
 	"properties.config.sources":          "a list of slots: declare them with gtb generate --config-source, or edit .gtb/manifest.yaml and regenerate",
 	"properties.config.file_only":        "edit the list in .gtb/manifest.yaml and regenerate",
 	"properties.config.not_from_project": "edit the list in .gtb/manifest.yaml and regenerate",

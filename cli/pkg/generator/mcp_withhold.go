@@ -3,7 +3,6 @@ package generator
 import (
 	"context"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +14,17 @@ import (
 // under a command that stays on the withhold list.
 var ErrMCPPathStillWithheld = errors.NewSentinel("gtb.generator.mcp_path_still_withheld", "a withheld command still covers this path")
 
+// ErrMCPWithholdCoversEnabled is returned when turning a command off would put
+// it on the withhold list while a command beneath it is enabled: the list
+// covers a whole subtree, so the enabled command would go off with it.
+var ErrMCPWithholdCoversEnabled = errors.NewSentinel("gtb.generator.mcp_withhold_covers_enabled",
+	"withholding this command would also withhold enabled commands beneath it")
+
+// ErrMCPBuiltinFeatureOff is returned when a built-in command asked to be
+// exposed belongs to a feature the project does not select.
+var ErrMCPBuiltinFeatureOff = errors.NewSentinel("gtb.generator.mcp_builtin_feature_off",
+	"the built-in command's feature is not selected")
+
 // MCPExposureReport says what SetMCPExposure did with each path it was given.
 type MCPExposureReport struct {
 	// Tool is the project's tool name.
@@ -22,24 +32,38 @@ type MCPExposureReport struct {
 	// Commands are generated commands, changed through their own manifest
 	// entry and cmd.go.
 	Commands []string
-	// Listed are the paths put on, or taken off, properties.mcp.withhold.
+	// Listed are the paths put on, or taken off, properties.mcp.enable or
+	// properties.mcp.withhold.
 	Listed []string
 	// Unchanged are the paths already in the state asked for.
 	Unchanged []string
 	// Kept are the paths whose change is recorded in the manifest but not
 	// applied, because the cmd.go that carries it was kept.
 	Kept []string
+	// Groups are paths that name a group of built-in commands. A group is
+	// never served, so it takes no decision.
+	Groups []string
+	// StillExposed are the commands beneath a path turned off that stay on,
+	// because turning a command off leaves its children as they are.
+	StillExposed []string
 }
 
-// SetMCPExposure withholds the commands at paths from the tool's MCP surface,
-// or exposes them again. A generated command keeps its own mcp_enabled entry;
-// any other path goes on properties.mcp.withhold, which the root renders into
-// props.Tool.MCP (spec 0213 D3). Every path is checked before anything is
-// written. The whole withhold list is then written before any generated
-// command is re-rendered, so a render failure leaves the list and the earlier
-// commands changed. A kept cmd.go stops nothing: the rest are done, and the
-// report comes back with ErrCommandFileKept.
-func (g *Generator) SetMCPExposure(ctx context.Context, paths []string, exposed bool) (MCPExposureReport, error) {
+// MCPExposureOptions are the choices SetMCPExposure takes beside its paths.
+type MCPExposureOptions struct {
+	// Subtree applies the change to every command beneath each path, as the
+	// project has them now, as if each had been named.
+	Subtree bool
+}
+
+// SetMCPExposure puts the commands at paths on the tool's MCP surface, or
+// takes them off (spec 0232 D5). A generated command keeps its own
+// mcp_enabled entry. Any other path goes on properties.mcp.enable or
+// properties.mcp.withhold, which the root renders into props.Tool.MCP. Every
+// path is checked before anything is written. Both lists are then written
+// before any generated command is re-rendered, so a render failure leaves the
+// lists and the earlier commands changed. A kept cmd.go stops nothing: the rest
+// are done, and the report comes back with ErrCommandFileKept.
+func (g *Generator) SetMCPExposure(ctx context.Context, paths []string, exposed bool, opts MCPExposureOptions) (MCPExposureReport, error) {
 	if err := validateMCPWithholdPaths(paths); err != nil {
 		return MCPExposureReport{}, err
 	}
@@ -49,6 +73,10 @@ func (g *Generator) SetMCPExposure(ctx context.Context, paths []string, exposed 
 		return MCPExposureReport{}, err
 	}
 
+	if opts.Subtree {
+		paths = expandSubtrees(m, paths)
+	}
+
 	plan, err := planMCPExposure(m, paths, exposed)
 	if err != nil {
 		return MCPExposureReport{}, err
@@ -56,7 +84,7 @@ func (g *Generator) SetMCPExposure(ctx context.Context, paths []string, exposed 
 
 	report := plan.report
 
-	if err := g.applyMCPList(ctx, m, plan, &report, exposed); err != nil {
+	if err := g.applyMCPLists(ctx, m, plan, &report, exposed); err != nil {
 		return MCPExposureReport{}, err
 	}
 
@@ -71,14 +99,14 @@ func (g *Generator) SetMCPExposure(ctx context.Context, paths []string, exposed 
 	return report, nil
 }
 
-// applyMCPList writes the withhold list where it changes, or where the root
-// command does not carry it, and moves the paths an ignored root leaves as they
-// were to report.Kept.
-func (g *Generator) applyMCPList(ctx context.Context, m *Manifest, plan mcpExposurePlan, report *MCPExposureReport, exposed bool) error {
+// applyMCPLists writes both lists where they change, or where the root command
+// does not carry them, and moves the paths an ignored root leaves as they were
+// to report.Kept.
+func (g *Generator) applyMCPLists(ctx context.Context, m *Manifest, plan mcpExposurePlan, report *MCPExposureReport, exposed bool) error {
 	stale, known := g.rootDisagrees(plan, exposed)
 
 	if len(plan.listChanges) > 0 || (known && len(stale) > 0) {
-		if err := g.writeMCPWithhold(ctx, m, plan.withhold); err != nil {
+		if err := g.writeMCPLists(ctx, m, plan.withhold, plan.enable); err != nil {
 			return err
 		}
 	}
@@ -101,28 +129,32 @@ func (g *Generator) applyMCPList(ctx context.Context, m *Manifest, plan mcpExpos
 
 // rootDisagrees are the paths the root command on disk does not treat as asked,
 // which the manifest alone cannot say once a root has been ignored. It reports
-// false for a root it cannot read, where every path the list decides counts.
+// false for a root it cannot read, where every path the lists decide counts.
 func (g *Generator) rootDisagrees(plan mcpExposurePlan, exposed bool) ([]string, bool) {
 	properties, _, err := g.extractProjectProperties(filepath.Join(g.config.Path, rootCommandRelPath))
 	if err != nil {
-		return plan.listed, false
+		return plan.decided, false
 	}
 
-	withheld := make(map[string]bool, len(properties.MCP.Withhold))
-	for _, path := range properties.MCP.Withhold {
-		withheld[path] = true
-	}
+	withheld := pathSet(properties.MCP.Withhold)
+	enabled := pathSet(properties.MCP.Enable)
+	wantWithheld := pathSet(plan.withhold)
+	wantEnabled := pathSet(plan.enable)
 
 	// A root can withhold a generated command too, whatever its own entry says.
-	paths := plan.listed
+	paths := plan.decided
 	if exposed {
-		paths = plan.named
+		paths = append(slices.Clone(plan.decided), withoutPaths(plan.report.Commands, plan.decided)...)
 	}
 
 	return slices.DeleteFunc(slices.Clone(paths), func(path string) bool {
 		covered := withheld[path] || len(listedAncestors(withheld, path)) > 0
 
-		return covered != exposed
+		if slices.Contains(plan.report.Commands, path) && !slices.Contains(plan.decided, path) {
+			return !covered
+		}
+
+		return withheld[path] == wantWithheld[path] && enabled[path] == wantEnabled[path]
 	}), true
 }
 
@@ -154,12 +186,13 @@ func (g *Generator) exposeGenerated(ctx context.Context, report *MCPExposureRepo
 	return nil
 }
 
-func (g *Generator) writeMCPWithhold(ctx context.Context, m *Manifest, withhold []string) error {
+func (g *Generator) writeMCPLists(ctx context.Context, m *Manifest, withhold, enable []string) error {
 	if err := g.verifyProject(); err != nil {
 		return err
 	}
 
 	m.Properties.MCP.Withhold = withhold
+	m.Properties.MCP.Enable = enable
 
 	if err := ValidateManifest(m); err != nil {
 		return err
@@ -169,71 +202,146 @@ func (g *Generator) writeMCPWithhold(ctx context.Context, m *Manifest, withhold 
 }
 
 type mcpExposurePlan struct {
-	report      MCPExposureReport
-	withhold    []string
-	listChanges []string
-	// named are the paths asked for, once each, and listed those of them the
-	// withhold list decides.
-	named, listed []string
+	report           MCPExposureReport
+	withhold, enable []string
+	listChanges      []string
+	// named are the paths asked for, once each, and decided those of them the
+	// lists decide.
+	named, decided []string
 }
 
-// planMCPExposure sorts paths into a report and works out the withhold list
-// the manifest should end up with. It changes nothing.
+// planMCPExposure sorts paths into a report and works out the lists the
+// manifest should end up with. It changes nothing.
 func planMCPExposure(m *Manifest, paths []string, exposed bool) (mcpExposurePlan, error) {
-	listed := make(map[string]bool, len(m.Properties.MCP.Withhold))
-	for _, path := range m.Properties.MCP.Withhold {
-		listed[path] = true
+	planner := mcpPlanner{
+		m: m, exposed: exposed,
+		withhold: pathSet(m.Properties.MCP.Withhold),
+		enable:   pathSet(m.Properties.MCP.Enable),
+		report:   MCPExposureReport{Tool: m.Properties.Name},
 	}
-
-	var changes []string
 
 	named := withoutRepeats(paths)
 
-	report := MCPExposureReport{Tool: m.Properties.Name}
-
 	for _, path := range named {
-		generated := walkCommandPath(m.Commands, strings.Split(path, "/"))
-		if isProtected(generated) {
-			return mcpExposurePlan{}, errors.Wrapf(ErrCommandProtected, "%s", path)
-		}
-
-		report.record(path, generated != nil, exposed == listed[path])
-
-		// A generated command reaches the list only by a hand edit, and would
-		// stay withheld there whatever its own entry says, so exposing it
-		// takes it off.
-		if listed[path] == exposed && (exposed || generated == nil) {
-			changes = append(changes, path)
-			listed[path] = !exposed
-		}
-	}
-
-	if exposed {
-		if err := stillWithheld(listed, named); err != nil {
+		if err := planner.plan(path); err != nil {
 			return mcpExposurePlan{}, err
 		}
 	}
 
-	maps.DeleteFunc(listed, func(_ string, withheld bool) bool { return !withheld })
+	after := exposedAfter{m: m, named: named, withhold: planner.withhold, enable: planner.enable}
+
+	if exposed {
+		if err := stillWithheld(planner.withhold, named); err != nil {
+			return mcpExposurePlan{}, err
+		}
+	} else {
+		if err := after.refuseCoveringWithholds(pathSet(m.Properties.MCP.Withhold)); err != nil {
+			return mcpExposurePlan{}, err
+		}
+
+		planner.report.StillExposed = after.stillExposed()
+	}
 
 	return mcpExposurePlan{
-		report:      report,
-		withhold:    slices.Sorted(maps.Keys(listed)),
-		listChanges: changes,
+		report:      planner.report,
+		withhold:    sortedPaths(planner.withhold),
+		enable:      sortedPaths(planner.enable),
+		listChanges: planner.changes,
 		named:       named,
-		listed:      withoutPaths(named, withoutPaths(report.Commands, changes)),
+		decided:     planner.decided,
 	}, nil
 }
 
-func (r *MCPExposureReport) record(path string, generated, changesList bool) {
-	switch {
-	case generated:
-		r.Commands = append(r.Commands, path)
-	case changesList:
-		r.Listed = append(r.Listed, path)
-	default:
-		r.Unchanged = append(r.Unchanged, path)
+// mcpPlanner carries planMCPExposure's working state across the paths.
+type mcpPlanner struct {
+	m                *Manifest
+	exposed          bool
+	withhold, enable map[string]bool
+	report           MCPExposureReport
+	changes, decided []string
+}
+
+func (p *mcpPlanner) plan(path string) error {
+	generated := walkCommandPath(p.m.Commands, strings.Split(path, "/"))
+	if isProtected(generated) {
+		return errors.WithHint(errors.Wrapf(ErrCommandProtected, "%s", path),
+			"gtb never rewrites a protected command. Add or remove setup.IncludeInMCP in its cmd.go by hand.")
 	}
+
+	builtin, isBuiltin := builtinMCPCommandAt(path)
+
+	switch {
+	case generated != nil:
+		p.report.Commands = append(p.report.Commands, path)
+	case !isBuiltin && isBuiltinGroup(path):
+		p.report.Groups = append(p.report.Groups, path)
+
+		return nil
+	case isBuiltin && !builtin.availableIn(p.m.Properties.Features):
+		return p.unavailable(path, builtin)
+	}
+
+	p.record(path, generated != nil, decide(p.withhold, p.enable, path, p.exposed, builtin, generated != nil))
+
+	return nil
+}
+
+// unavailable refuses to expose a built-in whose feature is off, and reports
+// one asked to go off as already off.
+func (p *mcpPlanner) unavailable(path string, builtin BuiltinMCPCommand) error {
+	if p.exposed {
+		feature := builtin.missingFeature(p.m.Properties.Features)
+
+		return errors.WithHintf(errors.Wrapf(ErrMCPBuiltinFeatureOff, "%s needs the %s feature", path, feature),
+			"Turn the feature on with `gtb enable %s` first.", feature)
+	}
+
+	p.report.Unchanged = append(p.report.Unchanged, path)
+
+	return nil
+}
+
+func (p *mcpPlanner) record(path string, generated, changed bool) {
+	switch {
+	case !generated && changed:
+		p.report.Listed = append(p.report.Listed, path)
+	case !generated:
+		p.report.Unchanged = append(p.report.Unchanged, path)
+	case !changed:
+		return
+	}
+
+	p.decided = append(p.decided, path)
+
+	if changed {
+		p.changes = append(p.changes, path)
+	}
+}
+
+// decide applies one path's change to the lists and reports whether either
+// moved. A generated command is only taken off a list a hand edit put it on:
+// its own decision lives in its manifest entry.
+func decide(withhold, enable map[string]bool, path string, exposed bool, builtin BuiltinMCPCommand, generated bool) bool {
+	wasWithheld, wasEnabled := withhold[path], enable[path]
+
+	switch {
+	case exposed:
+		delete(withhold, path)
+
+		if !generated && !builtin.Default {
+			enable[path] = true
+		}
+	default:
+		delete(enable, path)
+
+		// A command gtb cannot see may carry its own IncludeInMCP, so turning
+		// it off withholds it unless the enable list was what put it on.
+		if !generated && (builtin.Default || (builtin.Path == "" && !wasEnabled)) {
+			withhold[path] = true
+		}
+	}
+
+	return withhold[path] != wasWithheld || enable[path] != wasEnabled
 }
 
 // keep moves paths to Kept from wherever they were.
@@ -289,7 +397,7 @@ func stillWithheld(listed map[string]bool, paths []string) error {
 		if covering := listedAncestors(listed, path); len(covering) > 0 {
 			return errors.WithHint(
 				errors.Wrapf(ErrMCPPathStillWithheld, "%s is under %s", path, strings.Join(covering, " and ")),
-				fmt.Sprintf("A withheld command covers everything beneath it. Expose all of it with `gtb enable mcp %s`.", strings.Join(covering, " ")),
+				fmt.Sprintf("A withheld command covers everything beneath it. Stop withholding it with `gtb enable mcp %s`.", strings.Join(covering, " ")),
 			)
 		}
 	}
@@ -307,4 +415,163 @@ func listedAncestors(listed map[string]bool, path string) []string {
 	}
 
 	return ancestors
+}
+
+func pathSet(paths []string) map[string]bool {
+	set := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		set[path] = true
+	}
+
+	return set
+}
+
+// isBuiltinGroup reports whether path names a group of built-in commands,
+// such as config, which has commands beneath it but none of its own to run.
+func isBuiltinGroup(path string) bool {
+	if _, ok := builtinMCPCommandAt(path); ok {
+		return false
+	}
+
+	return slices.ContainsFunc(builtinMCPCommands, func(b BuiltinMCPCommand) bool { return isUnder(b.Path, path) })
+}
+
+// expandSubtrees adds to paths every command the project has beneath each of
+// them: its generated commands, the built-ins of its selected features and the
+// paths already on either list. Groups of built-ins are left out, since they
+// take no decision.
+func expandSubtrees(m *Manifest, paths []string) []string {
+	listed := append(slices.Clone(m.Properties.MCP.Withhold), m.Properties.MCP.Enable...)
+
+	var out []string
+
+	for _, path := range paths {
+		if !isBuiltinGroup(path) {
+			out = append(out, path)
+		}
+
+		if generated := walkCommandPath(m.Commands, strings.Split(path, "/")); generated != nil {
+			out = appendGeneratedPaths(out, path, generated.Commands)
+		}
+
+		for _, b := range BuiltinMCPCommands(m.Properties.Features) {
+			if isUnder(b.Path, path) {
+				out = append(out, b.Path)
+			}
+		}
+
+		for _, l := range listed {
+			if isUnder(l, path) {
+				out = append(out, l)
+			}
+		}
+	}
+
+	return withoutRepeats(out)
+}
+
+func appendGeneratedPaths(out []string, parent string, commands []ManifestCommand) []string {
+	for _, c := range commands {
+		path := parent + "/" + c.Name
+		out = appendGeneratedPaths(append(out, path), path, c.Commands)
+	}
+
+	return out
+}
+
+// exposedAfter answers which commands are on once a plan's lists apply.
+type exposedAfter struct {
+	m                *Manifest
+	named            []string
+	withhold, enable map[string]bool
+}
+
+// beneath lists the commands under parent that are on.
+func (e exposedAfter) beneath(parent string) []string {
+	return append(append(e.enabledBeneath(parent), e.generatedBeneath(parent)...), e.defaultsBeneath(parent)...)
+}
+
+func (e exposedAfter) enabledBeneath(parent string) []string {
+	var on []string
+
+	for path := range e.enable {
+		if isUnder(path, parent) {
+			on = append(on, path)
+		}
+	}
+
+	return on
+}
+
+// generatedBeneath leaves out a command named in this run, whose own entry is
+// about to change to off.
+func (e exposedAfter) generatedBeneath(parent string) []string {
+	generated := walkCommandPath(e.m.Commands, strings.Split(parent, "/"))
+	if generated == nil {
+		return nil
+	}
+
+	var on []string
+
+	for _, path := range appendGeneratedPaths(nil, parent, generated.Commands) {
+		c := walkCommandPath(e.m.Commands, strings.Split(path, "/"))
+		if c.MCPEnabled != nil && *c.MCPEnabled && !slices.Contains(e.named, path) {
+			on = append(on, path)
+		}
+	}
+
+	return on
+}
+
+func (e exposedAfter) defaultsBeneath(parent string) []string {
+	var on []string
+
+	for _, b := range BuiltinMCPCommands(e.m.Properties.Features) {
+		if b.Default && isUnder(b.Path, parent) && !e.withhold[b.Path] {
+			on = append(on, b.Path)
+		}
+	}
+
+	return on
+}
+
+// refuseCoveringWithholds refuses a path newly put on the withhold list while a
+// command beneath it stays on, because the list would take that command off
+// as well.
+func (e exposedAfter) refuseCoveringWithholds(original map[string]bool) error {
+	for _, path := range e.named {
+		if !e.withhold[path] || original[path] {
+			continue
+		}
+
+		if on := e.beneath(path); len(on) > 0 {
+			slices.Sort(on)
+
+			return errors.WithHintf(
+				errors.Wrapf(ErrMCPWithholdCoversEnabled, "%s covers %s", path, strings.Join(on, ", ")),
+				"A built-in is turned off by withholding it, which covers everything beneath it. Turn them all off with `gtb disable mcp --subtree %s`, or leave %s on.", path, path,
+			)
+		}
+	}
+
+	return nil
+}
+
+// stillExposed lists the commands beneath each path turned off that stay on,
+// since turning a command off leaves its children as they are.
+func (e exposedAfter) stillExposed() []string {
+	var on []string
+
+	for _, path := range e.named {
+		on = append(on, e.beneath(path)...)
+	}
+
+	if len(on) == 0 {
+		return nil
+	}
+
+	on = withoutRepeats(on)
+	slices.Sort(on)
+
+	return on
 }

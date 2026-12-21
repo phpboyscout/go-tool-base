@@ -1564,7 +1564,11 @@ func validateFeatureOptionsAndMCP(p *ManifestProperties) error {
 		return err
 	}
 
-	return validateMCPWithholdPaths(p.MCP.Withhold)
+	if err := validateMCPWithholdPaths(p.MCP.Withhold); err != nil {
+		return err
+	}
+
+	return validateMCPWithholdPaths(p.MCP.Enable)
 }
 
 // validateManifestEndpoints validates the outbound endpoints a manifest may

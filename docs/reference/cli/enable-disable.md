@@ -108,59 +108,82 @@ See [Secure Releases](../../how-to/secure-releases.md).
 
 ## `mcp`
 
-`enable mcp` enables the MCP feature, or exposes specific commands as MCP tools;
-`disable mcp` disables it, or withholds specific commands. Pass `command-path`
-arguments to scope to individual commands. See
+`enable mcp` enables the MCP feature, or puts specific commands on the MCP tool
+surface. `disable mcp` disables it, or takes specific commands off. Pass
+`command-path` arguments to scope to individual commands. A command is on the
+surface only when it is enabled, and the framework enables its read-only
+built-ins by default (`version`, `doctor`, `changelog`, `config get`,
+`config list`, `config validate` and `telemetry status`). See
 [Expose an MCP Server](../../how-to/framework-cli/expose-mcp-server.md).
 
 What a path does depends on where its command comes from:
 
-| The path names | `disable mcp <path>` | `enable mcp <path>` |
+| The path names | `enable mcp <path>` | `disable mcp <path>` |
 |---|---|---|
-| A command gtb generated | Records `mcp_enabled: false` and re-renders its `cmd.go` with `setup.ExcludeFromMCP`. | Records `mcp_enabled: true` and re-renders its `cmd.go` with `setup.IncludeInMCP`. |
-| Anything else: a built-in such as `config/trust`, or an attached command such as `sign` | Puts the path on `properties.mcp.withhold` and re-renders the root. | Takes the path off the list. |
+| A command gtb generated | Records `mcp_enabled: true` and re-renders its `cmd.go` with `setup.IncludeInMCP`. | Records `mcp_enabled: false` and re-renders its `cmd.go` without it. |
+| A built-in in the default set, such as `doctor` | Takes it off `properties.mcp.withhold`. | Puts it on `properties.mcp.withhold`. |
+| Any other built-in, such as `update` or `config/set` | Puts it on `properties.mcp.enable`. | Takes it off `properties.mcp.enable`. |
+| An attached command, such as `sign` | Puts it on `properties.mcp.enable`, and takes it off `properties.mcp.withhold`. | Takes it off `properties.mcp.enable`, or, if that list did not put it on, puts it on `properties.mcp.withhold`. |
+| A group of built-ins, such as `config` | Nothing: a group is never served. Name its commands, or add `--subtree`. | The same. |
 
 ```bash
-gtb disable mcp sign config/trust   # withheld by path, from the next build
-gtb enable mcp sign                 # back on the surface
+gtb enable mcp update config/set   # on the surface from the next build
+gtb disable mcp doctor             # a default built-in, withheld
+gtb disable mcp --subtree deploy   # deploy and every command beneath it
 ```
 
+A change to either list re-renders the root.
+
+- **An enable covers one command.** Enabling `deploy` leaves `deploy status` as
+  it was.
+- **A disable covers one command too.** Disabling `deploy` leaves the commands
+  beneath it as they are, and the run names any that stay on.
+- **`--subtree`** applies the change to the path and every command beneath it
+  that the project has when it runs, as if each had been named. A command
+  added beneath it later is off until someone enables it.
+- **Built-ins come from a catalogue.** gtb knows the framework's built-ins and
+  which feature each needs. `enable mcp` refuses a built-in of a feature the
+  project does not select and names the feature to turn on.
+- **A protected command is refused.** gtb never rewrites it, so add or remove
+  `setup.IncludeInMCP` in its `cmd.go` by hand.
+
 `--overwrite` (`ask` by default, or `allow` or `deny`) says what to do with a
-generated `cmd.go` that you have edited by hand. It needs at least one path.
+generated `cmd.go` that you have edited by hand. It and `--subtree` both need at
+least one path.
 
 - A kept `cmd.go` fails the run. The manifest records the decision, the file
   does not change, and one warning per kept command gives the command to run to
   apply it. The other paths are still done, and the summary counts only those.
 - `--overwrite allow` replaces an edited file. `.gtb/ignore` still wins: take
   the file out of it first.
-- A path on the list is carried by the root's `cmd.go`. If `.gtb/ignore` covers
-  that file, the run fails until the root carries the list. Take it out of
-  `.gtb/ignore` and run the command again, or edit the root by hand.
+- A path on either list is carried by the root's `cmd.go`. If `.gtb/ignore`
+  covers that file, the run fails until the root carries the lists. Take it out
+  of `.gtb/ignore` and run the command again, or edit the root by hand.
 - `ask` prompts at a terminal. With no terminal, or with `--ci`, it keeps the
   file.
 
-For a path on the list:
+For a path on the lists:
 
-- It covers the command and everything beneath it, and no marker overrules it.
-- `enable mcp` on a path under a listed command is refused and names that
-  command. Expose the listed command instead.
-- `enable mcp` on a path that is neither generated nor listed changes nothing
-  and says so: the command is already exposed.
-- gtb cannot see a built-in or attached command from the project, so it does
-  not check that the path exists. `disable mcp` names the paths it listed and
-  tells you to confirm with `<tool> mcp tools` after the build. A listed path
-  that names no command stops the built tool's `mcp start`, `mcp stream` and
-  `mcp tools`.
+- A withheld path covers the command and everything beneath it, and no enable
+  overrules it. `enable mcp` on a path under a withheld command is refused and
+  names that command.
+- `disable mcp` on a built-in with an enabled command beneath it is refused,
+  because withholding it would take that command off too. Add `--subtree` to
+  turn them all off.
+- gtb cannot see an attached command from the project, so it does not check
+  that the path exists. The run names the paths it changed and tells you to
+  confirm with `<tool> mcp tools` after the build. A listed path that names no
+  command stops the built tool's `mcp start`, `mcp stream` and `mcp tools`.
 - A path is command names separated by `/`, each of lowercase letters, digits,
   `-` or `_` and starting with a letter. Anything else is refused and nothing
   is written.
-- Several paths in one call are all checked before any is written. The whole
-  withhold list is then written before any generated command is re-rendered, so
-  a failure while re-rendering leaves the list and the commands before it
-  changed. Run the command again once the cause is fixed.
-- The list survives `gtb disable mcp` with no path, a regenerate and a wizard
-  revisit. `gtb set` and `gtb unset` refuse `mcp.withhold`; read the list in
-  `.gtb/manifest.yaml`.
+- Several paths in one call are all checked before any is written. Both lists
+  are then written before any generated command is re-rendered, so a failure
+  while re-rendering leaves the lists and the commands before it changed. Run
+  the command again once the cause is fixed.
+- The lists survive `gtb disable mcp` with no path, a regenerate and a wizard
+  revisit. `gtb set` and `gtb unset` refuse `mcp.withhold` and `mcp.enable`;
+  read the lists in `.gtb/manifest.yaml`.
 
 ## `plugins`
 

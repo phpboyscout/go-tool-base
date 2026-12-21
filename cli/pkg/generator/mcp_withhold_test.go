@@ -134,6 +134,49 @@ func TestExtractProperties_ReadsTheWithholdListBack(t *testing.T) {
 	}
 }
 
+func TestSkeletonRoot_RoundTripsTheEnableList(t *testing.T) {
+	t.Parallel()
+
+	for name, withhold := range map[string][]string{"alone": nil, "beside a withhold list": {"doctor"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			src, err := renderRoot(t, templates.SkeletonRootData{
+				Name: "tool", Description: "d", Scaffolds: mcpScaffolds(t, ""),
+				MCPWithhold: withhold, MCPEnable: []string{"config/set", "update"},
+			})
+			require.NoError(t, err)
+			assert.Contains(t, src, `[]string{"config/set", "update"}`)
+
+			fs := afero.NewMemMapFs()
+			g := New(&props.Props{FS: fs, Logger: logger.NewNoop()}, &Config{Path: "/work"})
+
+			path := "/work/pkg/cmd/root/cmd.go"
+			require.NoError(t, afero.WriteFile(fs, path, []byte(src), 0o644))
+
+			properties, _, err := g.extractProjectProperties(path)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"config/set", "update"}, properties.MCP.Enable)
+			assert.Equal(t, withhold, properties.MCP.Withhold)
+		})
+	}
+}
+
+func TestValidateManifest_ChecksEachEnabledPath(t *testing.T) {
+	t.Parallel()
+
+	g, _, _ := newPerimeterTestProject(t, settingsManifest)
+
+	m, err := g.loadManifest()
+	require.NoError(t, err)
+
+	m.Properties.MCP.Enable = []string{"update", "config/set"}
+	require.NoError(t, ValidateManifest(m))
+
+	m.Properties.MCP.Enable = []string{"update", "Config/Set"}
+	require.ErrorIs(t, ValidateManifest(m), ErrInvalidInput)
+}
+
 // The list has one way in and one way out, so gtb unset cannot clear it.
 func TestSetSetting_RefusesTheWithholdList(t *testing.T) {
 	t.Parallel()
@@ -157,6 +200,24 @@ func TestSetSetting_RefusesTheWithholdList(t *testing.T) {
 	require.NoError(t, g.SetSetting(context.Background(), "features.mcp.mode", []string{"direct"}), "the mode stays settable")
 }
 
+func TestSetSetting_RefusesTheEnableList(t *testing.T) {
+	t.Parallel()
+
+	g, _, _ := newPerimeterTestProject(t, "properties:\n  name: mytool\n  mcp:\n    enable:\n      - update\n"+
+		"release_source:\n  type: github\n  backend: github\n  host: github.com\n  owner: org\n  repo: mytool\n"+
+		"version:\n  gtb: v1.0.0\n  go: \"1.26\"\ncommands: []\n")
+
+	for _, path := range []string{"mcp.enable", "properties.mcp.enable"} {
+		err := g.SetSetting(context.Background(), path, []string{"init"})
+		require.ErrorIs(t, err, ErrSettingReadOnly, path)
+		assert.Contains(t, errors.FlattenHints(err), "gtb enable mcp <path>")
+
+		require.ErrorIs(t, g.UnsetSetting(context.Background(), path), ErrSettingReadOnly, path)
+	}
+
+	assert.Equal(t, []string{"update"}, enabledIn(t, g))
+}
+
 func withheldIn(t *testing.T, g *Generator) []string {
 	t.Helper()
 
@@ -164,6 +225,15 @@ func withheldIn(t *testing.T, g *Generator) []string {
 	require.NoError(t, err)
 
 	return m.Properties.MCP.Withhold
+}
+
+func enabledIn(t *testing.T, g *Generator) []string {
+	t.Helper()
+
+	m, err := g.loadManifest()
+	require.NoError(t, err)
+
+	return m.Properties.MCP.Enable
 }
 
 func manifestSource(t *testing.T, fs afero.Fs) string {
@@ -192,16 +262,16 @@ func TestSetMCPExposure(t *testing.T) {
 
 		g, fs, _ := newPerimeterTestProject(t, wizardManifest)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"sign", "config/trust"}, false)
+		report, err := g.SetMCPExposure(context.Background(), []string{"sign", "vault/seal"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign", "config/trust"}}, report)
-		assert.Equal(t, []string{"config/trust", "sign"}, withheldIn(t, g))
-		assert.Contains(t, rootSource(t, fs), `Withhold: []string{"config/trust", "sign"}`)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign", "vault/seal"}}, report)
+		assert.Equal(t, []string{"sign", "vault/seal"}, withheldIn(t, g))
+		assert.Contains(t, rootSource(t, fs), `Withhold: []string{"sign", "vault/seal"}`)
 
-		report, err = g.SetMCPExposure(context.Background(), []string{"sign", "keys"}, false)
+		report, err = g.SetMCPExposure(context.Background(), []string{"sign", "keys"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"keys"}, Unchanged: []string{"sign"}}, report)
-		assert.Equal(t, []string{"config/trust", "keys", "sign"}, withheldIn(t, g))
+		assert.Equal(t, []string{"keys", "sign", "vault/seal"}, withheldIn(t, g))
 	})
 
 	t.Run("a path under a listed one is still recorded", func(t *testing.T) {
@@ -209,10 +279,10 @@ func TestSetMCPExposure(t *testing.T) {
 
 		g, _, _ := newPerimeterTestProject(t, wizardManifest)
 
-		_, err := g.SetMCPExposure(context.Background(), []string{"keys"}, false)
+		_, err := g.SetMCPExposure(context.Background(), []string{"keys"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"keys/publish"}, false)
+		report, err := g.SetMCPExposure(context.Background(), []string{"keys/publish"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"keys/publish"}, report.Listed)
 		assert.Equal(t, []string{"keys", "keys/publish"}, withheldIn(t, g))
@@ -223,7 +293,7 @@ func TestSetMCPExposure(t *testing.T) {
 
 		g, fs, _ := newPerimeterTestProject(t, wizardManifest)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"hello", "sign"}, false)
+		report, err := g.SetMCPExposure(context.Background(), []string{"hello", "sign"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Commands: []string{"hello"}, Listed: []string{"sign"}}, report)
 		assert.Equal(t, []string{"sign"}, withheldIn(t, g), "hello is not on the list")
@@ -237,32 +307,39 @@ func TestSetMCPExposure(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, string(cmdGo), "setup.ExcludeFromMCP(cmd)")
 
-		report, err = g.SetMCPExposure(context.Background(), []string{"hello"}, true)
+		report, err = g.SetMCPExposure(context.Background(), []string{"hello"}, true, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Commands: []string{"hello"}}, report)
 		assert.Equal(t, []string{"sign"}, withheldIn(t, g))
 	})
 
-	t.Run("enable takes a listed path off", func(t *testing.T) {
+	t.Run("enable takes a listed path off the withhold list and puts it on the enable list", func(t *testing.T) {
 		t.Parallel()
 
 		g, fs, _ := newPerimeterTestProject(t, wizardManifest)
 
-		_, err := g.SetMCPExposure(context.Background(), []string{"sign", "config/trust"}, false)
+		_, err := g.SetMCPExposure(context.Background(), []string{"sign", "vault/seal"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"sign"}, true)
+		report, err := g.SetMCPExposure(context.Background(), []string{"sign"}, true, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign"}}, report)
-		assert.Equal(t, []string{"config/trust"}, withheldIn(t, g))
-		assert.Contains(t, rootSource(t, fs), `Withhold: []string{"config/trust"}`)
+		assert.Equal(t, []string{"vault/seal"}, withheldIn(t, g))
+		assert.Equal(t, []string{"sign"}, enabledIn(t, g))
+		assert.Contains(t, rootSource(t, fs), `Withhold: []string{"vault/seal"}`)
+		assert.Contains(t, rootSource(t, fs), `Enable:   []string{"sign"}`)
 
-		_, err = g.SetMCPExposure(context.Background(), []string{"config/trust"}, true)
+		_, err = g.SetMCPExposure(context.Background(), []string{"vault/seal"}, true, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Empty(t, withheldIn(t, g))
-		assert.NotContains(t, rootSource(t, fs), "MCPConfig", "an empty list renders nothing")
-
+		assert.Equal(t, []string{"sign", "vault/seal"}, enabledIn(t, g))
 		assert.NotContains(t, manifestSource(t, fs), "withhold")
+
+		_, err = g.SetMCPExposure(context.Background(), []string{"sign", "vault/seal"}, false, MCPExposureOptions{})
+		require.NoError(t, err)
+		assert.Empty(t, withheldIn(t, g), "taking a path off the enable list turns it off")
+		assert.Empty(t, enabledIn(t, g))
+		assert.NotContains(t, rootSource(t, fs), "MCPConfig", "empty lists render nothing")
 	})
 
 	t.Run("enable under a listed ancestor fails, names it and writes nothing", func(t *testing.T) {
@@ -270,19 +347,19 @@ func TestSetMCPExposure(t *testing.T) {
 
 		g, fs, _ := newPerimeterTestProject(t, wizardManifest)
 
-		_, err := g.SetMCPExposure(context.Background(), []string{"keys", "keys/publish", "sign"}, false)
+		_, err := g.SetMCPExposure(context.Background(), []string{"keys", "keys/publish", "sign"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 
 		before := manifestSource(t, fs)
 
-		_, err = g.SetMCPExposure(context.Background(), []string{"sign", "keys/publish"}, true)
+		_, err = g.SetMCPExposure(context.Background(), []string{"sign", "keys/publish"}, true, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrMCPPathStillWithheld)
 		assert.Contains(t, err.Error(), "keys/publish")
 		assert.Contains(t, errors.FlattenHints(err), "gtb enable mcp keys")
 
 		assert.Equal(t, before, manifestSource(t, fs), "sign stays listed: nothing is written when one path is refused")
 
-		_, err = g.SetMCPExposure(context.Background(), []string{"keys/rotate"}, true)
+		_, err = g.SetMCPExposure(context.Background(), []string{"keys/rotate"}, true, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrMCPPathStillWithheld, "a path that is not itself listed is covered too")
 	})
 
@@ -291,27 +368,29 @@ func TestSetMCPExposure(t *testing.T) {
 
 		g, _, _ := newPerimeterTestProject(t, wizardManifest)
 
-		_, err := g.SetMCPExposure(context.Background(), []string{"keys", "keys/publish"}, false)
+		_, err := g.SetMCPExposure(context.Background(), []string{"keys", "keys/publish"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"keys/publish", "keys"}, true)
+		report, err := g.SetMCPExposure(context.Background(), []string{"keys/publish", "keys"}, true, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"keys/publish", "keys"}, report.Listed)
 		assert.Empty(t, withheldIn(t, g))
 	})
 
-	t.Run("enabling a path that is neither listed nor generated changes nothing", func(t *testing.T) {
+	t.Run("enabling a path that is neither listed nor generated puts it on the enable list", func(t *testing.T) {
 		t.Parallel()
 
 		g, fs, _ := newPerimeterTestProject(t, wizardManifest)
 
-		before := manifestSource(t, fs)
+		report, err := g.SetMCPExposure(context.Background(), []string{"sign"}, true, MCPExposureOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign"}}, report)
+		assert.Equal(t, []string{"sign"}, enabledIn(t, g))
+		assert.Contains(t, rootSource(t, fs), `Enable: []string{"sign"}`)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"sign"}, true)
+		report, err = g.SetMCPExposure(context.Background(), []string{"sign"}, true, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unchanged: []string{"sign"}}, report)
-
-		assert.Equal(t, before, manifestSource(t, fs))
 	})
 
 	t.Run("a path that is not command names is refused before anything is written", func(t *testing.T) {
@@ -322,7 +401,7 @@ func TestSetMCPExposure(t *testing.T) {
 		before := manifestSource(t, fs)
 
 		for _, exposed := range []bool{false, true} {
-			_, err := g.SetMCPExposure(context.Background(), []string{"sign", "Config/Trust"}, exposed)
+			_, err := g.SetMCPExposure(context.Background(), []string{"sign", "Config/Trust"}, exposed, MCPExposureOptions{})
 			require.ErrorIs(t, err, ErrInvalidInput)
 		}
 
@@ -334,7 +413,7 @@ func TestSetMCPExposure(t *testing.T) {
 
 		g, _, _ := newPerimeterTestProject(t, wizardManifest)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"sign", "sign"}, false)
+		report, err := g.SetMCPExposure(context.Background(), []string{"sign", "sign"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign"}}, report)
 		assert.Equal(t, []string{"sign"}, withheldIn(t, g))
@@ -347,7 +426,7 @@ func TestSetMCPExposure(t *testing.T) {
 			"  name: mytool\n", "  name: mytool\n  mcp:\n    withhold:\n      - hello\n      - sign\n", 1))
 		require.Equal(t, []string{"hello", "sign"}, withheldIn(t, g))
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"hello"}, true)
+		report, err := g.SetMCPExposure(context.Background(), []string{"hello"}, true, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Commands: []string{"hello"}}, report)
 		assert.Equal(t, []string{"sign"}, withheldIn(t, g))
@@ -358,7 +437,7 @@ func TestSetMCPExposure(t *testing.T) {
 
 		g, _, _ := newPerimeterTestProject(t, wizardManifest+"  - name: locked\n    description: l\n    protected: true\n")
 
-		_, err := g.SetMCPExposure(context.Background(), []string{"sign", "locked"}, false)
+		_, err := g.SetMCPExposure(context.Background(), []string{"sign", "locked"}, false, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrCommandProtected)
 		assert.Empty(t, withheldIn(t, g))
 	})
@@ -371,7 +450,7 @@ func TestApplyAuthorSettings_KeepsTheWithholdList(t *testing.T) {
 
 	g, _, _ := newPerimeterTestProject(t, wizardManifest)
 
-	_, err := g.SetMCPExposure(context.Background(), []string{"sign"}, false)
+	_, err := g.SetMCPExposure(context.Background(), []string{"sign"}, false, MCPExposureOptions{})
 	require.NoError(t, err)
 
 	m, err := g.LoadManifest()
@@ -435,7 +514,7 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 		require.NoError(t, fs.MkdirAll("/work/pkg/cmd/hello", 0o755))
 		require.NoError(t, afero.WriteFile(fs, "/work/pkg/cmd/hello/cmd.go", []byte("package hello\n"), 0o644))
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"hello", "bye", "sign"}, false)
+		report, err := g.SetMCPExposure(context.Background(), []string{"hello", "bye", "sign"}, false, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrCommandFileKept)
 		require.ErrorContains(t, err, "hello")
 		assert.Equal(t, MCPExposureReport{
@@ -449,12 +528,27 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 		g, fs, log := newPerimeterTestProject(t, wizardManifest)
 		ignoreRoot(t, fs)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"hello", "sign"}, false)
+		report, err := g.SetMCPExposure(context.Background(), []string{"hello", "sign"}, false, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrCommandFileKept)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Commands: []string{"hello"}, Kept: []string{"sign"}}, report)
 		assert.Equal(t, []string{"sign"}, withheldIn(t, g), "the decision is recorded")
 		assert.NotContains(t, rootSource(t, fs), "Withhold")
 		assert.True(t, log.ContainsLevel(logger.WarnLevel, "unchanged for: sign. The manifest records the change."))
+	})
+
+	t.Run("an ignored root that never carried the list fails each run", func(t *testing.T) {
+		t.Parallel()
+
+		g, fs, _ := newPerimeterTestProject(t, wizardManifest)
+		ignoreRoot(t, fs)
+
+		for range 2 {
+			g.rules = nil
+
+			report, err := g.SetMCPExposure(context.Background(), []string{"sign"}, false, MCPExposureOptions{})
+			require.ErrorIs(t, err, ErrCommandFileKept)
+			assert.Equal(t, MCPExposureReport{Tool: "mytool", Kept: []string{"sign"}}, report)
+		}
 	})
 
 	t.Run("an ignored root and a generated command that was listed by hand", func(t *testing.T) {
@@ -464,7 +558,7 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 			strings.Replace(wizardManifest, "  docs_layout:", "  mcp:\n    withhold: [hello]\n  docs_layout:", 1))
 		ignoreRoot(t, fs)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"hello"}, true)
+		report, err := g.SetMCPExposure(context.Background(), []string{"hello"}, true, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrCommandFileKept)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Kept: []string{"hello"}}, report)
 		assert.True(t, log.ContainsLevel(logger.WarnLevel, "unchanged for: hello."))
@@ -477,17 +571,17 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 			g, fs, _ := newPerimeterTestProject(t, wizardManifest)
 			ctx := context.Background()
 
-			_, err := g.SetMCPExposure(ctx, []string{"keys"}, false)
+			_, err := g.SetMCPExposure(ctx, []string{"keys"}, false, MCPExposureOptions{})
 			require.NoError(t, err)
 
-			_, err = g.SetMCPExposure(ctx, []string{"sign"}, !exposed)
+			_, err = g.SetMCPExposure(ctx, []string{"sign"}, !exposed, MCPExposureOptions{})
 			require.NoError(t, err)
 
 			before := rootSource(t, fs)
 			again := func() (MCPExposureReport, error) {
 				g.rules = nil
 
-				return g.SetMCPExposure(ctx, []string{"sign"}, exposed)
+				return g.SetMCPExposure(ctx, []string{"sign"}, exposed, MCPExposureOptions{})
 			}
 
 			ignoreRoot(t, fs)
@@ -504,7 +598,8 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 			report, err := again()
 			require.NoError(t, err)
 			assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign"}}, report, "the list already had it")
-			assert.Equal(t, !exposed, strings.Contains(rootSource(t, fs), `"sign"`))
+			assert.Equal(t, !exposed, strings.Contains(rootSource(t, fs), `Withhold: []string{"keys", "sign"}`))
+			assert.Equal(t, exposed, strings.Contains(rootSource(t, fs), `Enable:   []string{"sign"}`))
 
 			ignoreRoot(t, fs)
 
@@ -520,16 +615,16 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 		g, fs, _ := newPerimeterTestProject(t, wizardManifest)
 		ctx := context.Background()
 
-		_, err := g.SetMCPExposure(ctx, []string{"keys"}, false)
+		_, err := g.SetMCPExposure(ctx, []string{"keys"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 		ignoreRoot(t, fs)
 
 		g.rules = nil
 
-		_, err = g.SetMCPExposure(ctx, []string{"keys"}, true)
+		_, err = g.SetMCPExposure(ctx, []string{"keys"}, true, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrCommandFileKept)
 
-		report, err := g.SetMCPExposure(ctx, []string{"keys/publish", "hello"}, true)
+		report, err := g.SetMCPExposure(ctx, []string{"keys/publish", "hello"}, true, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrCommandFileKept)
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Commands: []string{"hello"}, Kept: []string{"keys/publish"}}, report)
 	})
@@ -541,10 +636,10 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 		require.NoError(t, afero.WriteFile(fs, "/work/pkg/cmd/root/cmd.go", []byte(renderRootWithMCP(t, "", "hello")), 0o644))
 		ignoreRoot(t, fs)
 
-		_, err := g.SetMCPExposure(context.Background(), []string{"hello"}, true)
+		_, err := g.SetMCPExposure(context.Background(), []string{"hello"}, true, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrCommandFileKept)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"hello"}, false)
+		report, err := g.SetMCPExposure(context.Background(), []string{"hello"}, false, MCPExposureOptions{})
 		require.NoError(t, err, "its own cmd.go withholds it")
 		assert.Equal(t, []string{"hello"}, report.Commands)
 	})
@@ -555,8 +650,173 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 		g, fs, _ := newPerimeterTestProject(t, wizardManifest)
 		ignoreRoot(t, fs)
 
-		report, err := g.SetMCPExposure(context.Background(), []string{"hello"}, false)
+		report, err := g.SetMCPExposure(context.Background(), []string{"hello"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"hello"}, report.Commands)
 	})
+}
+
+// A project with the config feature on, a generated deploy command with an
+// enabled child, and doctor/report enabled by path.
+const builtinsManifest = "properties:\n  name: mytool\n  description: d\n  features:\n    - name: config\n      enabled: true\n" +
+	"  docs_layout: diataxis\n  module_published: true\n  module_path: github.com/org/mytool\n" +
+	"release_source:\n  type: github\n  backend: github\n  host: github.com\n  owner: org\n  repo: mytool\n" +
+	"version:\n  gtb: v1.0.0\n  go: \"1.26\"\nhashes:\n  justfile: abc\ncommands:\n" +
+	"  - name: deploy\n    description: ships\n    commands:\n      - name: status\n        description: says\n        mcp_enabled: true\n      - name: undo\n        description: rolls back\n"
+
+func TestSetMCPExposure_Builtins(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a default built-in is turned off by withholding it, and on again by taking it off", func(t *testing.T) {
+		t.Parallel()
+
+		g, _, _ := newPerimeterTestProject(t, builtinsManifest)
+
+		report, err := g.SetMCPExposure(context.Background(), []string{"config/get"}, false, MCPExposureOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"config/get"}, report.Listed)
+		assert.Equal(t, []string{"config/get"}, withheldIn(t, g))
+		assert.Empty(t, enabledIn(t, g))
+
+		_, err = g.SetMCPExposure(context.Background(), []string{"config/get"}, true, MCPExposureOptions{})
+		require.NoError(t, err)
+		assert.Empty(t, withheldIn(t, g))
+		assert.Empty(t, enabledIn(t, g), "the framework already enables it")
+	})
+
+	t.Run("a built-in outside the default set goes on the enable list, and off it again", func(t *testing.T) {
+		t.Parallel()
+
+		g, _, _ := newPerimeterTestProject(t, builtinsManifest)
+
+		_, err := g.SetMCPExposure(context.Background(), []string{"config/set", "update"}, true, MCPExposureOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"config/set", "update"}, enabledIn(t, g))
+
+		report, err := g.SetMCPExposure(context.Background(), []string{"update", "man"}, false, MCPExposureOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"update"}, Unchanged: []string{"man"}}, report)
+		assert.Equal(t, []string{"config/set"}, enabledIn(t, g))
+		assert.Empty(t, withheldIn(t, g), "a built-in nothing enables is off without a withhold")
+	})
+
+	t.Run("a built-in of a feature the project does not select", func(t *testing.T) {
+		t.Parallel()
+
+		g, fs, _ := newPerimeterTestProject(t, builtinsManifest)
+		before := manifestSource(t, fs)
+
+		_, err := g.SetMCPExposure(context.Background(), []string{"update", "telemetry/status"}, true, MCPExposureOptions{})
+		require.ErrorIs(t, err, ErrMCPBuiltinFeatureOff)
+		assert.Contains(t, err.Error(), "telemetry")
+		assert.Contains(t, errors.FlattenHints(err), "gtb enable telemetry")
+		assert.Equal(t, before, manifestSource(t, fs), "nothing is written when one path is refused")
+
+		report, err := g.SetMCPExposure(context.Background(), []string{"telemetry/status"}, false, MCPExposureOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unchanged: []string{"telemetry/status"}}, report)
+	})
+
+	t.Run("a group of built-ins takes no decision", func(t *testing.T) {
+		t.Parallel()
+
+		g, fs, _ := newPerimeterTestProject(t, builtinsManifest)
+		before := manifestSource(t, fs)
+
+		for _, exposed := range []bool{true, false} {
+			report, err := g.SetMCPExposure(context.Background(), []string{"config"}, exposed, MCPExposureOptions{})
+			require.NoError(t, err)
+			assert.Equal(t, []string{"config"}, report.Groups)
+			assert.Empty(t, report.Listed)
+		}
+
+		assert.Equal(t, before, manifestSource(t, fs))
+	})
+
+	t.Run("withholding a built-in with an enabled command beneath it is refused", func(t *testing.T) {
+		t.Parallel()
+
+		g, _, _ := newPerimeterTestProject(t, builtinsManifest)
+
+		_, err := g.SetMCPExposure(context.Background(), []string{"doctor/report"}, true, MCPExposureOptions{})
+		require.NoError(t, err)
+
+		_, err = g.SetMCPExposure(context.Background(), []string{"doctor"}, false, MCPExposureOptions{})
+		require.ErrorIs(t, err, ErrMCPWithholdCoversEnabled)
+		assert.Contains(t, err.Error(), "doctor/report")
+		assert.Contains(t, errors.FlattenHints(err), "gtb disable mcp --subtree doctor")
+		assert.Empty(t, withheldIn(t, g))
+
+		_, err = g.SetMCPExposure(context.Background(), []string{"doctor"}, false, MCPExposureOptions{Subtree: true})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"doctor"}, withheldIn(t, g))
+		assert.Empty(t, enabledIn(t, g))
+	})
+
+	t.Run("turning a parent off leaves its children and names those still on", func(t *testing.T) {
+		t.Parallel()
+
+		g, _, _ := newPerimeterTestProject(t, builtinsManifest)
+
+		_, err := g.SetMCPExposure(context.Background(), []string{"deploy"}, true, MCPExposureOptions{})
+		require.NoError(t, err)
+
+		report, err := g.SetMCPExposure(context.Background(), []string{"deploy"}, false, MCPExposureOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"deploy"}, report.Commands)
+		assert.Equal(t, []string{"deploy/status"}, report.StillExposed)
+
+		status := generatedAt(t, g, "deploy/status")
+		require.NotNil(t, status.MCPEnabled)
+		assert.True(t, *status.MCPEnabled)
+	})
+
+	t.Run("--subtree decides each command beneath the path", func(t *testing.T) {
+		t.Parallel()
+
+		g, _, _ := newPerimeterTestProject(t, builtinsManifest)
+
+		report, err := g.SetMCPExposure(context.Background(), []string{"deploy"}, true, MCPExposureOptions{Subtree: true})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"deploy", "deploy/status", "deploy/undo"}, report.Commands)
+
+		for _, path := range []string{"deploy", "deploy/status", "deploy/undo"} {
+			c := generatedAt(t, g, path)
+			require.NotNil(t, c.MCPEnabled, path)
+			assert.True(t, *c.MCPEnabled, path)
+		}
+
+		report, err = g.SetMCPExposure(context.Background(), []string{"deploy"}, false, MCPExposureOptions{Subtree: true})
+		require.NoError(t, err)
+		assert.Empty(t, report.StillExposed)
+		assert.False(t, *generatedAt(t, g, "deploy/undo").MCPEnabled)
+	})
+
+	t.Run("--subtree on a group of built-ins decides each of its commands", func(t *testing.T) {
+		t.Parallel()
+
+		g, _, _ := newPerimeterTestProject(t, builtinsManifest)
+
+		report, err := g.SetMCPExposure(context.Background(), []string{"config"}, true, MCPExposureOptions{Subtree: true})
+		require.NoError(t, err)
+		assert.Empty(t, report.Groups)
+		assert.Equal(t, []string{"config/convert", "config/edit", "config/migrate-credentials", "config/path", "config/set", "config/trust", "config/unset"}, enabledIn(t, g))
+
+		_, err = g.SetMCPExposure(context.Background(), []string{"config"}, false, MCPExposureOptions{Subtree: true})
+		require.NoError(t, err)
+		assert.Empty(t, enabledIn(t, g))
+		assert.Equal(t, []string{"config/get", "config/list", "config/validate"}, withheldIn(t, g))
+	})
+}
+
+func generatedAt(t *testing.T, g *Generator, path string) *ManifestCommand {
+	t.Helper()
+
+	m, err := g.loadManifest()
+	require.NoError(t, err)
+
+	c := walkCommandPath(m.Commands, strings.Split(path, "/"))
+	require.NotNil(t, c, path)
+
+	return c
 }

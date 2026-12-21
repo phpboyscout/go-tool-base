@@ -87,6 +87,9 @@ type SkeletonConfig struct {
 	// MCPWithhold is the command paths the tool never publishes over MCP. It
 	// has no flag or wizard page: gtb disable mcp <path> writes it (spec 0213).
 	MCPWithhold []string
+	// MCPEnable is the command paths gtb did not generate that the tool
+	// publishes over MCP (spec 0232 D4).
+	MCPEnable []string
 	// UpdatePolicy is the generated tool's self-update posture baseline
 	// (disabled / prompt / enabled). Empty leaves it unset so the framework
 	// default (disabled) applies; wired into the generated root command's
@@ -690,6 +693,7 @@ func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
 		UpdatePolicy:          config.UpdatePolicy,
 		UpdateCheckInterval:   config.UpdateCheckInterval,
 		MCPWithhold:           config.MCPWithhold,
+		MCPEnable:             config.MCPEnable,
 		CIComponentSource:     resolveCIComponentSource(config.CIComponentSource),
 		CICDComponentVersion:  CICDComponentVersion,
 		ColophonVersion:       ColophonVersion,
@@ -996,6 +1000,7 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 			UpdatePolicy:              data.UpdatePolicy,
 			UpdateCheckInterval:       data.UpdateCheckInterval,
 			MCPWithhold:               data.MCPWithhold,
+			MCPEnable:                 data.MCPEnable,
 			SigningEnabled:            data.Signing.Enabled,
 			ModulePath:                data.ModulePath,
 			AutoInitialise:            data.Bootstrap.AutoInitialise,
@@ -1583,7 +1588,7 @@ func manifestFromSkeletonConfig(config SkeletonConfig, fileHashes map[string]str
 			},
 			UpdatePolicy:        config.UpdatePolicy,
 			UpdateCheckInterval: config.UpdateCheckInterval,
-			MCP:                 ManifestMCP{Withhold: config.MCPWithhold},
+			MCP:                 ManifestMCP{Withhold: config.MCPWithhold, Enable: config.MCPEnable},
 			DocsLayout:          DocsLayoutDiataxis,
 			Help: ManifestHelp{
 				Type:         config.HelpType,

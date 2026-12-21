@@ -68,6 +68,7 @@ var probes = map[string]func(c *SkeletonConfig){
 	"Homebrew.Tap":                func(c *SkeletonConfig) { c.Homebrew.Tap = "org/homebrew" },
 	"UpdatePolicy":                func(c *SkeletonConfig) { c.UpdatePolicy = "prompt" },
 	"MCPWithhold":                 func(c *SkeletonConfig) { c.MCPWithhold = []string{"sign"} },
+	"MCPEnable":                   func(c *SkeletonConfig) { c.MCPEnable = []string{"update"} },
 	"ConfigFileOnly":              func(c *SkeletonConfig) { c.ConfigFileOnly = []string{"update.**"} },
 	"ConfigNotFromProject":        func(c *SkeletonConfig) { c.ConfigNotFromProject = []string{"accounts.**"} },
 	"UpdateCheckInterval":         func(c *SkeletonConfig) { c.UpdateCheckInterval = "168h" },

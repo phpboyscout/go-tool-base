@@ -55,6 +55,10 @@ func toolFieldLitsFor(data SkeletonRootData) toolFieldLits {
 		lits.set("MCP", "MCPConfig", "Withhold", stringSliceLit(data.MCPWithhold))
 	}
 
+	if len(data.MCPEnable) > 0 {
+		lits.set("MCP", "MCPConfig", "Enable", stringSliceLit(data.MCPEnable))
+	}
+
 	return lits
 }
 

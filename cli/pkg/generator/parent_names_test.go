@@ -253,7 +253,7 @@ func fullRootData(t *testing.T) templates.SkeletonRootData {
 		ConfigLayers: []string{"defaults", "flags"}, ConfigFormat: "toml", ConfigKeyCase: "exact", ConfigDir: "xdg", ConfigFileOnly: []string{"update.**"},
 		ConfigNotFromProject: []string{"accounts.**"},
 		ConfigSources:        []templates.ConfigSourceData{{Name: "team", Kind: "consul", Required: &yes, Writable: &yes}},
-		UpdatePolicy:         "prompt", UpdateCheckInterval: "36h", MCPWithhold: []string{"x"},
+		UpdatePolicy:         "prompt", UpdateCheckInterval: "36h", MCPWithhold: []string{"x"}, MCPEnable: []string{"y"},
 		SigningEnabled: true, ModulePath: "example.com/acme/widget", AutoInitialise: true,
 		SkipConfigCheck: []string{"a"}, AuxiliaryCommands: []string{"b"}, RequireChecksum: true,
 		RequireSignature: true, KeySource: "embedded", RequireExternalCrosscheck: true, ExternalKeyEmail: "release@example.org",

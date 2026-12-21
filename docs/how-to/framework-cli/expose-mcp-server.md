@@ -118,20 +118,29 @@ The wizard asks the same on its feature options page (`gtb generate project` in
 a terminal, or `gtb wizard` on an existing project, whose MCP page also lists
 which commands stay on the surface).
 
-## Keeping a command away from assistants
+## Choosing what assistants can run
 
-A command that publishes, spends or handles secrets can stay runnable on the
-CLI and off the MCP surface:
+A command reaches an assistant only when it is enabled. Out of the box a tool
+serves the framework's read-only built-ins (`version`, `doctor`, `changelog`,
+`config get`, `config list`, `config validate` and `telemetry status`) and none
+of its own commands. Enable each one you want on the surface:
 
 ```bash
-gtb disable mcp deploy              # a command you generated
-gtb disable mcp sign config/trust   # an attached and a built-in command
+gtb enable mcp deploy                # a command you generated
+gtb enable mcp --subtree deploy      # it and every command beneath it
+gtb enable mcp update config/set     # built-ins outside the default set
+```
+
+Take one off the same way. A command stays runnable on the CLI either way:
+
+```bash
+gtb disable mcp deploy               # deploy alone; the run names children still on
+gtb disable mcp doctor               # a default built-in
 ```
 
 If you have edited a command's `cmd.go` by hand, the run keeps the file and
-fails. Add `--overwrite allow` to replace it, or add the call yourself:
-`setup.ExcludeFromMCP(cmd)`. gtb does not read the call back, so it still
-reports the file as kept and exits 1 each time you name that command.
+fails. Add `--overwrite allow` to replace it, or add or remove
+`setup.IncludeInMCP(cmd)` yourself.
 
 Rebuild, then check what the binary really publishes:
 
@@ -139,8 +148,8 @@ Rebuild, then check what the binary really publishes:
 mytool mcp tools
 ```
 
-That listing is the audit. gtb cannot see a built-in or attached command from
-the project, so it takes the path on trust; if the path names no command, the
+That listing is the audit. gtb cannot see an attached command from the
+project, so it takes the path on trust. If the path names no command, the
 built tool refuses to serve MCP and tells you which one. The rules are in
 [enable and disable](../../reference/cli/enable-disable.md#mcp).
 

@@ -9,17 +9,12 @@ import (
 )
 
 type enableMCPOptions struct {
-	Path      string
-	Overwrite string
+	icmd.MCPCommandOptions
 }
 
 // NewCmdEnableMCP returns the dual-purpose `gtb enable mcp` subcommand. With no
-// arguments it turns the mcp feature on (the MCP server subsystem). With one or
-// more slash-separated command paths it puts those commands back on the MCP
-// tool surface. A generated command gets mcp_enabled: true (a deliberate,
-// auditable re-enablement) and the setup.IncludeInMCP marker in its cmd.go,
-// which overrides an excluded ancestor; any other path comes off
-// properties.mcp.withhold (spec 0213).
+// arguments it turns the mcp feature on. With slash-separated command paths it
+// puts each of those commands on the MCP tool surface (spec 0232 D5).
 func NewCmdEnableMCP(p *props.Props) *setup.Command {
 	opts := enableMCPOptions{}
 
@@ -28,30 +23,36 @@ func NewCmdEnableMCP(p *props.Props) *setup.Command {
 		Short: "Enable the mcp feature, or expose specific commands as MCP tools",
 		Long: `Enable MCP at one of two levels.
 
-With no arguments, turn on the mcp feature (the MCP server subsystem), exactly
-like 'gtb enable mcp' as a feature toggle.
+With no arguments, turn on the mcp feature (the MCP server subsystem).
 
-With one or more slash-separated command paths (e.g. 'post' or 'post/due'), put
-those commands back on the MCP tool surface.
+With one or more slash-separated command paths (e.g. 'post' or 'config/set'),
+put each of those commands on the MCP tool surface. A command is on the surface
+only when it is enabled, and enabling one covers it alone, not the commands
+beneath it.
 
 A command gtb generated records mcp_enabled: true and has its cmd.go re-rendered
-to carry setup.IncludeInMCP. A protected command is refused; unprotect it first.
-A cmd.go you keep (edited by hand, or covered by .gtb/ignore) records the
-decision without applying it, and the run fails: --overwrite allow replaces an
-edited one.
+to carry setup.IncludeInMCP. A protected command is refused: add the marker to
+its cmd.go by hand. A cmd.go you keep (edited by hand, or covered by
+.gtb/ignore) records the decision without applying it, and the run fails:
+--overwrite allow replaces an edited one.
 
-Any other path is taken off properties.mcp.withhold. A path under a command that
-is still on that list is refused, because the list covers everything beneath a
-command: expose the listed command instead. A path that is neither generated nor
-listed is already exposed, and nothing changes.`,
+Any other path goes on properties.mcp.enable, and comes off
+properties.mcp.withhold if it was there. A built-in of a feature the project
+does not select is refused. A path under a command still on the withhold list is
+refused, because that list covers everything beneath a command.
+
+--subtree applies the change to every command beneath each path as well, as the
+project has them when it runs. A command added beneath it later is off until
+someone enables it.`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return icmd.RunMCPCommand(cmd, p, opts.Path, opts.Overwrite, args, true)
+			return icmd.RunMCPCommand(cmd, p, opts.MCPCommandOptions, args, true)
 		},
 	}
 
 	cmd.Flags().StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
 	cmd.Flags().StringVar(&opts.Overwrite, "overwrite", "ask", icmd.OverwriteUsage)
+	cmd.Flags().BoolVar(&opts.Subtree, "subtree", false, "Apply the change to every command beneath each path too")
 
 	return setup.Wrap("", cmd)
 }

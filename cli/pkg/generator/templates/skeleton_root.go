@@ -81,6 +81,8 @@ type SkeletonRootData struct {
 	UpdateCheckInterval string
 	// MCPWithhold wires props.Tool.MCP.Withhold (spec 0213).
 	MCPWithhold []string
+	// MCPEnable wires props.Tool.MCP.Enable (spec 0232).
+	MCPEnable []string
 	// SigningEnabled gates the Signing: props.SigningConfig{...} block.
 	// When true the generated tool wires trustkeys.Keys() and
 	// trustkeys.AuthorityKeys() as its embedded trust anchors; ModulePath

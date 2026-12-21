@@ -72,8 +72,11 @@ func extractMCPLiteral(value dst.Expr, mcp *ManifestMCP) {
 			continue
 		}
 
-		if key.Name == "Withhold" {
+		switch key.Name {
+		case "Withhold":
 			mcp.Withhold = stringSliceLitValue(kv.Value)
+		case "Enable":
+			mcp.Enable = stringSliceLitValue(kv.Value)
 		}
 	}
 }

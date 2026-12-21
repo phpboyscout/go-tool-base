@@ -455,6 +455,7 @@ func buildSkeletonRootData(m Manifest, subcommands []templates.SkeletonSubcomman
 		UpdatePolicy:              m.Properties.UpdatePolicy,
 		UpdateCheckInterval:       m.Properties.UpdateCheckInterval,
 		MCPWithhold:               m.Properties.MCP.Withhold,
+		MCPEnable:                 m.Properties.MCP.Enable,
 		SigningEnabled:            m.Properties.Signing.Enabled,
 		ModulePath:                manifestModulePath(m),
 		AutoInitialise:            m.Properties.Bootstrap.AutoInitialise,
@@ -647,6 +648,7 @@ type skeletonTemplateData struct {
 	UpdatePolicy          string
 	UpdateCheckInterval   string
 	MCPWithhold           []string
+	MCPEnable             []string
 	Signing               ManifestSigning
 	Bootstrap             ManifestBootstrap
 	// HomebrewTap is the tap repository a release publishes its cask to,
@@ -882,6 +884,7 @@ func buildSkeletonTemplateDataFrom(m Manifest) skeletonTemplateData {
 		UpdatePolicy:          m.Properties.UpdatePolicy,
 		UpdateCheckInterval:   m.Properties.UpdateCheckInterval,
 		MCPWithhold:           m.Properties.MCP.Withhold,
+		MCPEnable:             m.Properties.MCP.Enable,
 		Signing:               m.Properties.Signing,
 		Bootstrap:             m.Properties.Bootstrap,
 		HomebrewTap:           m.Properties.Homebrew.Tap,

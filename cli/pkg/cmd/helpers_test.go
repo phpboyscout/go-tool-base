@@ -270,11 +270,11 @@ func writeCommandManifest(t *testing.T, fs afero.Fs) {
 }
 
 func disableMCP(p *props.Props, paths ...string) error {
-	return RunMCPCommand(newToggleCmd(context.Background(), false), p, projectRoot, "ask", paths, false)
+	return RunMCPCommand(newToggleCmd(context.Background(), false), p, MCPCommandOptions{Path: projectRoot, Overwrite: "ask"}, paths, false)
 }
 
 func enableMCP(p *props.Props, paths ...string) error {
-	return RunMCPCommand(newToggleCmd(context.Background(), false), p, projectRoot, "ask", paths, true)
+	return RunMCPCommand(newToggleCmd(context.Background(), false), p, MCPCommandOptions{Path: projectRoot, Overwrite: "ask"}, paths, true)
 }
 
 func TestRunMCPCommand(t *testing.T) {
@@ -305,14 +305,14 @@ func TestRunMCPCommand(t *testing.T) {
 		cmdGo, err := afero.ReadFile(fs, projectRoot+"/pkg/cmd/post/cmd.go")
 		require.NoError(t, err)
 		assert.Contains(t, string(cmdGo), "setup.ExcludeFromMCP(cmd)")
-		assert.True(t, buf.Contains("1 command(s) withheld from the MCP tool surface"))
+		assert.True(t, buf.Contains("1 command(s) taken off the MCP tool surface"))
 
 		require.NoError(t, enableMCP(p, "post"))
 
 		cmdGo, err = afero.ReadFile(fs, projectRoot+"/pkg/cmd/post/cmd.go")
 		require.NoError(t, err)
 		assert.NotContains(t, string(cmdGo), "setup.ExcludeFromMCP(cmd)")
-		assert.True(t, buf.Contains("1 command(s) exposed on the MCP tool surface"))
+		assert.True(t, buf.Contains("1 command(s) put on the MCP tool surface"))
 	})
 
 	t.Run("a path gtb did not generate goes on the withhold list", func(t *testing.T) {
@@ -320,24 +320,25 @@ func TestRunMCPCommand(t *testing.T) {
 
 		p, log := newSkeletonProps(t)
 
-		require.NoError(t, disableMCP(p, "sign", "config/trust"))
+		require.NoError(t, disableMCP(p, "sign", "vault/seal"))
 
-		assert.Equal(t, []string{"config/trust", "sign"}, withheldPaths(t, p))
-		assert.True(t, log.Contains("2 command(s) withheld from the MCP tool surface"))
-		assert.True(t, log.Contains("Withheld by path: sign, config/trust."))
+		assert.Equal(t, []string{"sign", "vault/seal"}, withheldPaths(t, p))
+		assert.True(t, log.Contains("2 command(s) taken off the MCP tool surface"))
+		assert.True(t, log.Contains("Changed by path: sign, vault/seal."))
 		assert.True(t, log.Contains("`mytool mcp tools`"), "the author is told where to confirm it")
 
 		root, err := afero.ReadFile(p.FS, projectRoot+"/pkg/cmd/root/cmd.go")
 		require.NoError(t, err)
-		assert.Contains(t, string(root), `Withhold: []string{"config/trust", "sign"}`)
+		assert.Contains(t, string(root), `Withhold: []string{"sign", "vault/seal"}`)
 
 		require.NoError(t, disableMCP(p, "sign"))
-		assert.True(t, log.Contains("Already withheld: sign."))
+		assert.True(t, log.Contains("Already off: sign."))
 
 		require.NoError(t, enableMCP(p, "sign"))
 
-		assert.Equal(t, []string{"config/trust"}, withheldPaths(t, p))
-		assert.True(t, log.Contains("1 command(s) exposed on the MCP tool surface"))
+		assert.Equal(t, []string{"vault/seal"}, withheldPaths(t, p))
+		assert.Equal(t, []string{"sign"}, enabledPaths(t, p))
+		assert.True(t, log.Contains("1 command(s) put on the MCP tool surface"))
 	})
 
 	t.Run("the withhold list outlives the mcp feature", func(t *testing.T) {
@@ -357,21 +358,47 @@ func TestRunMCPCommand(t *testing.T) {
 		assert.Contains(t, string(root), `Withhold: []string{"sign"}`)
 	})
 
-	t.Run("exposing a path that is neither generated nor listed says so and changes nothing", func(t *testing.T) {
+	t.Run("enabling a path gtb did not generate puts it on the enable list", func(t *testing.T) {
 		t.Parallel()
 
 		p, log := newSkeletonProps(t)
 
-		before, err := afero.ReadFile(p.FS, projectRoot+"/.gtb/manifest.yaml")
-		require.NoError(t, err)
+		require.NoError(t, enableMCP(p, "sign"))
 
-		require.NoError(t, enableMCP(p, "missing"))
+		assert.Equal(t, []string{"sign"}, enabledPaths(t, p))
+		assert.True(t, log.Contains("1 command(s) put on the MCP tool surface"))
 
-		after, err := afero.ReadFile(p.FS, projectRoot+"/.gtb/manifest.yaml")
-		require.NoError(t, err)
-		assert.Equal(t, string(before), string(after))
-		assert.True(t, log.Contains("Already exposed, nothing to change: missing."))
-		assert.False(t, log.Contains("command(s) exposed on"), "nothing changed, so nothing is counted")
+		require.NoError(t, enableMCP(p, "sign"))
+		assert.True(t, log.Contains("Already on, nothing to change: sign."))
+	})
+
+	t.Run("turning a parent off names the children that stay on", func(t *testing.T) {
+		t.Parallel()
+
+		p, log := newSkeletonProps(t)
+
+		require.NoError(t, enableMCP(p, "doctor/report"))
+		require.NoError(t, enableMCP(p, "config"))
+		assert.True(t, log.Contains("config only group(s) other commands and are never served"))
+
+		err := disableMCP(p, "doctor")
+		require.ErrorIs(t, err, generator.ErrMCPWithholdCoversEnabled)
+
+		require.NoError(t, RunMCPCommand(newToggleCmd(context.Background(), false), p,
+			MCPCommandOptions{Path: projectRoot, Overwrite: "ask", Subtree: true}, []string{"doctor"}, false))
+		assert.Equal(t, []string{"doctor"}, withheldPaths(t, p))
+		assert.Empty(t, enabledPaths(t, p))
+	})
+
+	t.Run("--subtree needs a command path", func(t *testing.T) {
+		t.Parallel()
+
+		p, _ := newSkeletonProps(t)
+
+		err := RunMCPCommand(newToggleCmd(context.Background(), false), p,
+			MCPCommandOptions{Path: projectRoot, Overwrite: "ask", Subtree: true}, nil, false)
+		require.ErrorIs(t, err, ErrSubtreeWithoutPaths)
+		assert.True(t, featureOn(t, p, "mcp"), "the feature is left alone")
 	})
 
 	t.Run("a path under a withheld command is refused on enable", func(t *testing.T) {
@@ -423,11 +450,11 @@ func TestRunMCPCommand(t *testing.T) {
 		require.NoError(t, afero.WriteFile(fs, projectRoot+"/pkg/cmd/hook/cmd.go", []byte(handEdited), 0o644))
 
 		run := func(overwrite string) error {
-			return RunMCPCommand(newToggleCmd(context.Background(), true), p, projectRoot, overwrite, []string{"hook", "worklist"}, false)
+			return RunMCPCommand(newToggleCmd(context.Background(), true), p, MCPCommandOptions{Path: projectRoot, Overwrite: overwrite}, []string{"hook", "worklist"}, false)
 		}
 
 		require.ErrorIs(t, run("ask"), generator.ErrCommandFileKept)
-		assert.True(t, log.Contains("1 command(s) withheld"), "the summary counts the commands written")
+		assert.True(t, log.Contains("1 command(s) taken off"), "the summary counts the commands written")
 
 		kept, err := afero.ReadFile(fs, projectRoot+"/pkg/cmd/hook/cmd.go")
 		require.NoError(t, err)
@@ -443,7 +470,7 @@ func TestRunMCPCommand(t *testing.T) {
 		replaced, err := afero.ReadFile(fs, projectRoot+"/pkg/cmd/hook/cmd.go")
 		require.NoError(t, err)
 		assert.Contains(t, string(replaced), "setup.ExcludeFromMCP(cmd)")
-		assert.True(t, log.Contains("2 command(s) withheld"))
+		assert.True(t, log.Contains("2 command(s) taken off"))
 	})
 
 	t.Run("a summary with nothing written is not printed", func(t *testing.T) {
@@ -460,15 +487,24 @@ func TestRunMCPCommand(t *testing.T) {
 		p, _ := newSkeletonProps(t)
 		cmd := newToggleCmd(context.Background(), true)
 
-		require.ErrorIs(t, RunMCPCommand(cmd, p, projectRoot, "sometimes", []string{"post"}, false), generator.ErrInvalidOverwriteMode)
+		require.ErrorIs(t, RunMCPCommand(cmd, p, MCPCommandOptions{Path: projectRoot, Overwrite: "sometimes"}, []string{"post"}, false), generator.ErrInvalidOverwriteMode)
 
 		var overwrite string
 
 		cmd.Flags().StringVar(&overwrite, "overwrite", "ask", "")
 		require.NoError(t, cmd.Flags().Set("overwrite", "allow"))
-		require.ErrorIs(t, RunMCPCommand(cmd, p, projectRoot, overwrite, nil, false), ErrOverwriteWithoutPaths)
+		require.ErrorIs(t, RunMCPCommand(cmd, p, MCPCommandOptions{Path: projectRoot, Overwrite: overwrite}, nil, false), ErrOverwriteWithoutPaths)
 		assert.True(t, featureOn(t, p, "mcp"), "nothing was toggled")
 	})
+}
+
+func enabledPaths(t *testing.T, p *props.Props) []string {
+	t.Helper()
+
+	m, err := generator.New(p, &generator.Config{Path: projectRoot}).LoadManifest()
+	require.NoError(t, err)
+
+	return m.Properties.MCP.Enable
 }
 
 func withheldPaths(t *testing.T, p *props.Props) []string {

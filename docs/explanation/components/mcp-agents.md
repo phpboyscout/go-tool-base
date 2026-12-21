@@ -110,17 +110,17 @@ For a tool built with GTB's generator, use the framework verbs (they update
 `.gtb/manifest.yaml` and re-render the affected command's `cmd.go`). `gtb
 enable/disable mcp` is **dual-purpose**, with **no argument** it toggles the
 `mcp` *feature* (the MCP server subsystem); with **one or more command paths** it
-gates those commands' exposure:
+decides those commands' exposure:
 
 ```bash
-# Withhold a command (and its subtree) from the MCP tool surface
-gtb disable mcp post
-
-# Put a command back on the surface (records an explicit, auditable re-enable)
+# Put a command on the MCP tool surface
 gtb enable mcp post
 
-# Gate several at once (each is a command path)
-gtb disable mcp post approve auth
+# Put it and every command beneath it on, each as if named
+gtb enable mcp --subtree post
+
+# Take a command off (still runnable on the CLI); its children stay as they are
+gtb disable mcp post
 
 # No argument → toggles the mcp FEATURE on/off (not per-command exposure)
 gtb disable mcp
@@ -139,46 +139,48 @@ an existing project, [`gtb wizard`](../../reference/cli/wizard.md) lists every
 command on its MCP page with its current exposure ticked; each tick you change
 is the same `enable mcp`/`disable mcp` call.
 
-A protected command is refused by `enable/disable mcp`, unprotect it first.
+A protected command is refused by `enable/disable mcp`. gtb never rewrites it,
+so add or remove `setup.IncludeInMCP` in its `cmd.go` by hand.
 
 ### Built-in and attached commands
 
 The per-command decision lives in a generated command's own `cmd.go`, so it
 cannot reach a command gtb did not generate: a built-in such as `update` or
-`config trust`, or one a module attaches with `gtb attach command`. Those are
-withheld by path:
+`config set`, or one a module attaches with `gtb attach command`. Those are
+decided by path:
 
 ```bash
-gtb disable mcp config/trust update
+gtb enable mcp update config/set   # onto properties.mcp.enable
+gtb disable mcp doctor             # a default built-in, onto properties.mcp.withhold
 ```
 
-Each path goes on `properties.mcp.withhold` in the manifest, and the root is
-re-rendered with the list in `props.Tool.MCP`. From the next build those
-commands, and everything beneath them, are not MCP operations. They still run
-on the CLI. `gtb enable mcp <path>` takes a path off again.
+gtb knows the framework's built-ins from a catalogue, so it knows which are in
+the default set and which feature each needs. A built-in outside the default
+set goes on `properties.mcp.enable`. A default one is turned off by putting it
+on `properties.mcp.withhold`. A built-in of a feature the project does not
+select is refused, naming the feature. The root is re-rendered with both lists
+in `props.Tool.MCP`, and they take effect from the next build.
 
-The list differs from the per-command marker in three ways:
+The withhold list differs from every enable in three ways:
 
-- **Nothing overrules it.** A module that stamps `setup.IncludeInMCP` on its
-  own command does not get a say over the author of the binary, and neither
-  does a marker on a descendant. A path under a listed command cannot be
-  exposed on its own: `gtb enable mcp keys/publish` under a listed `keys` is
-  refused and names `keys`.
-- **gtb cannot check the path.** A built-in or attached command is not visible
-  from the project, so `gtb disable mcp` accepts any well-formed path and tells
-  you to confirm with `<tool> mcp tools` after the build. The built tool checks
-  instead: if a listed path names no command, `mcp start`, `mcp stream` and
-  `mcp tools` refuse to run and name it, so a typo guarding `sign` fails your
-  first run and never ships. A path whose first command is a feature that is
-  off (`update` with the update feature off) is let through. A deeper command
-  a feature adds is not: `docs/ask` with ai off stops the server. Keep that
-  path and turn the feature on, because taking it off would expose `docs ask`
-  once ai is on.
-- **It outlives the mcp feature.** `gtb disable mcp` with no path leaves the
-  list alone, so turning MCP back on re-exposes nothing.
+- **Nothing overrules it.** A withheld path covers the command and everything
+  beneath it, and a module that stamps `setup.IncludeInMCP` on its own command
+  does not get a say over the author of the binary. A path under a withheld
+  command cannot be enabled on its own, and a built-in with an enabled command
+  beneath it cannot be withheld without `--subtree`.
+- **gtb cannot check an attached path.** An attached command is not visible from
+  the project, so gtb accepts any well-formed path and tells you to confirm with
+  `<tool> mcp tools` after the build. The built tool checks instead: if a path
+  on either list names no command, `mcp start`, `mcp stream` and `mcp tools`
+  refuse to run and name it, so a typo fails your first run and never ships. A
+  path whose first command is a feature that is off (`update` with the update
+  feature off) is let through. A deeper command a feature adds is not:
+  `docs/ask` with ai off stops the server.
+- **It outlives the mcp feature.** `gtb disable mcp` with no path leaves both
+  lists alone, so turning MCP back on changes nothing about the surface.
 
-Only those two verbs write the list. `gtb set mcp.withhold` is refused, and the
-wizard's MCP page lists generated commands only and never writes the list.
+Only those two verbs write the lists. `gtb set mcp.withhold` and
+`gtb set mcp.enable` are refused.
 
 ### How it works
 
