@@ -28,6 +28,7 @@ func (g *Generator) syncDerivedFromManifest(m *Manifest) error {
 	}
 
 	g.warnAboutManifest(m)
+	g.noteDormantMCPPaths(*m)
 
 	if err := g.regenerateRootCommand(*m); err != nil {
 		return err

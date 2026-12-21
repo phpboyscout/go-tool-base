@@ -184,7 +184,10 @@ The withhold list differs from every enable in three ways:
   refuse to run and name it, so a typo fails your first run and never ships. A
   path whose first command is a feature that is off (`update` with the update
   feature off) is let through. A deeper command a feature adds is not:
-  `docs/ask` with ai off stops the server.
+  `docs/ask` with ai off would stop the server, and so would `plugin/trust`
+  with plugins off, whose root is not named after its feature. So gtb leaves a
+  built-in whose feature is off out of the rendered root, and keeps it in the
+  manifest until the feature comes back.
 - **It outlives the mcp feature.** `gtb disable mcp` with no path leaves both
   lists alone, so turning MCP back on changes nothing about the surface.
 

@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -99,4 +100,113 @@ func builtinMCPCommandAt(path string) (BuiltinMCPCommand, bool) {
 // isUnder reports whether path sits beneath parent, not at it.
 func isUnder(path, parent string) bool {
 	return strings.HasPrefix(path, parent+"/")
+}
+
+// liveMCPPaths splits an MCP list into the paths the built tool has and the
+// dormant ones, which name only built-ins whose feature is off. The built tool
+// refuses to serve a list path that names no command, so the root renders only
+// the live paths. The manifest keeps the dormant ones for when the feature
+// comes back (#308).
+func liveMCPPaths(m Manifest, paths []string, withheld bool) (live, dormant []string) {
+	for _, path := range paths {
+		if isDormantMCPPath(m, path, withheld) {
+			dormant = append(dormant, path)
+		} else {
+			live = append(live, path)
+		}
+	}
+
+	return live, dormant
+}
+
+// noteDormantMCPPaths names the MCP list paths the root leaves out because
+// their feature is off.
+func (g *Generator) noteDormantMCPPaths(m Manifest) {
+	_, enable := liveMCPPaths(m, m.Properties.MCP.Enable, false)
+	_, withhold := liveMCPPaths(m, m.Properties.MCP.Withhold, true)
+
+	if dormant := slices.Concat(enable, withhold); len(dormant) > 0 {
+		g.props.Logger.Info(fmt.Sprintf("Kept in the manifest but left out of the root, because their feature is off: %s. "+
+			"They apply again when the feature is turned back on.", strings.Join(dormant, ", ")))
+	}
+}
+
+func liveMCPEnable(m Manifest) []string {
+	live, _ := liveMCPPaths(m, m.Properties.MCP.Enable, false)
+
+	return live
+}
+
+func liveMCPWithhold(m Manifest) []string {
+	live, _ := liveMCPPaths(m, m.Properties.MCP.Withhold, true)
+
+	return live
+}
+
+// isDormantMCPPath keeps a withheld path whose root an attached or adapter
+// command could own: gtb cannot see one, and dropping the withhold would serve
+// it against the manifest. Keeping it fails closed. An enabled path needs no
+// such care, since leaving it out can only take a command off the surface.
+func isDormantMCPPath(m Manifest, path string, withheld bool) bool {
+	segments := strings.Split(path, "/")
+
+	if walkCommandPath(m.Commands, segments) != nil || !namesOnlyBuiltinsThatAreOff(m, path) {
+		return false
+	}
+
+	return !withheld || hasRootCommand(m, segments[0]) || !mayBeAttached(m, segments[0])
+}
+
+func namesOnlyBuiltinsThatAreOff(m Manifest, path string) bool {
+	known := false
+
+	for _, b := range builtinMCPCommands {
+		if b.Path != path && !isUnder(b.Path, path) {
+			continue
+		}
+
+		if b.availableIn(m.Properties.Features) {
+			return false
+		}
+
+		known = true
+	}
+
+	return known
+}
+
+// mayBeAttached counts the external-commands adapter and an unnamed attachment
+// as able to own any root, since gtb cannot see what they are called.
+func mayBeAttached(m Manifest, root string) bool {
+	if m.Properties.ExternalCommandsAdapter {
+		return true
+	}
+
+	if _, held := attachmentDeclaring(&m, root); held {
+		return true
+	}
+
+	for _, ec := range m.Properties.ExternalCommands {
+		if slices.ContainsFunc(ec.Attach, func(a ManifestExternalAttach) bool { return a.Name == "" }) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// hasRootCommand reports whether gtb knows the tool has a root command by this
+// name: a generated one, or a built-in whose own feature is on.
+func hasRootCommand(m Manifest, name string) bool {
+	if walkCommandPath(m.Commands, []string{name}) != nil {
+		return true
+	}
+
+	return slices.ContainsFunc(builtinMCPCommands, func(b BuiltinMCPCommand) bool {
+		if b.Path != name && !isUnder(b.Path, name) {
+			return false
+		}
+
+		return len(b.Features) == 0 || featureEnabledIn(m.Properties.Features, b.Features[0])
+	})
 }

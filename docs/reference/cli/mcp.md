@@ -151,8 +151,17 @@ and `mcp tools` with an error naming it (`mcp.ErrEnabledPathNotFound` or
 `mcp.ErrWithheldPathNotFound`), because a mistyped path does nothing it was
 meant to. The one exception is a path whose first segment is a feature the
 tool has turned off: that command is absent on purpose. A deeper command a feature adds, such as `docs/ask` while ai is off,
-is still reported, because it cannot be told from a typo. Keep such a path on
-the list and turn the feature on.
+is still reported, because it cannot be told from a typo. A generated project
+never meets that report for a built-in whose feature is off, such as
+`plugin/trust` with plugins off: gtb leaves the path out of the rendered root
+and keeps it in the manifest, and every command that rewrites the
+root (`regenerate project`, `gtb disable <feature>`) names the paths it left
+out. They return to the root when the feature is turned back on. The one
+exception is a withheld path whose root an attached command could own (an attachment
+named after it, any unnamed one, or the external-commands adapter): gtb cannot
+see those commands, so it keeps the path rather than risk serving a withheld
+command. A hand-written root keeps
+such a path on the list and turns the feature on.
 
 ### Exposure is build-time only
 
