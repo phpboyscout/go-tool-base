@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"bytes"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -796,21 +797,36 @@ func (g *Generator) insertGeneric(fn *dst.FuncDecl, stmt dst.Stmt) {
 	fn.Body.List = append(fn.Body.List, stmt)
 }
 
+// saveAstFile renders f in full before it touches path, and replaces path by
+// rename, so a failed render or write leaves the file as it was (#301).
 func (g *Generator) saveAstFile(f *dst.File, path string) error {
 	g.props.Logger.Debug("writing modified AST", "path", path)
 
-	fout, err := g.props.FS.Create(path)
-	if err != nil {
-		return errors.Wrap(err, "failed to create output file")
+	var rendered bytes.Buffer
+	if err := decorator.NewRestorer().Fprint(&rendered, f); err != nil {
+		return errors.Wrapf(err, "rendering %s", path)
 	}
 
-	defer func() {
-		_ = fout.Close()
-	}()
+	mode := os.FileMode(DefaultFileMode)
+	if info, err := g.props.FS.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
 
-	res := decorator.NewRestorer()
+	temporary := path + ".tmp"
 
-	return res.Fprint(fout, f)
+	if err := afero.WriteFile(g.props.FS, temporary, rendered.Bytes(), mode); err != nil {
+		_ = g.props.FS.Remove(temporary)
+
+		return errors.Wrapf(err, "writing %s", path)
+	}
+
+	if err := g.props.FS.Rename(temporary, path); err != nil {
+		_ = g.props.FS.Remove(temporary)
+
+		return errors.Wrapf(err, "replacing %s", path)
+	}
+
+	return nil
 }
 
 func (g *Generator) getModuleName() (string, error) {
