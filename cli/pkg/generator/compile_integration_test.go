@@ -97,7 +97,7 @@ func TestGeneratedProjectCompiles(t *testing.T) {
 	// Add a root-level command followed by a nested subcommand. The nested
 	// case is the bug class this test exists to catch.
 	addCmd(t, p, path, "deploy", "root")
-	addCmd(t, p, path, "canary", "deploy")
+	addCmd(t, p, path, "canary", "deploy", func(c *Config) { c.MCPEnabled = new(true) })
 
 	// Spec 0216: a keyword-named command builds and lints, as a child and at
 	// the root.

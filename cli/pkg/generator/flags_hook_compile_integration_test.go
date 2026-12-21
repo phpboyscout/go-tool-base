@@ -62,7 +62,10 @@ func TestGeneratedFlagsHookCompiles(t *testing.T) {
 		Name: "hook-tool", Repo: "test/hook-tool", Host: "github.com", Description: "d", Path: path,
 	}))
 
-	addCmd(t, p, path, "sign", "root", hooked, func(c *Config) { c.Flags = []string{"backend:string:Backend:false::false:local"} })
+	addCmd(t, p, path, "sign", "root", hooked, func(c *Config) {
+		c.Flags = []string{"backend:string:Backend:false::false:local"}
+		c.MCPEnabled = new(true)
+	})
 	addCmd(t, p, path, "preserved", "root", hooked)
 	addCmd(t, p, path, "child", "preserved")
 	addCmd(t, p, path, "fresh", "root", hooked)
