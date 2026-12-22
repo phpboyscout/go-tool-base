@@ -41,7 +41,8 @@ type trustFlags struct {
 }
 
 // Command is the host's `plugin` command (spec 0223 D53). It is kept off the
-// MCP surface, so an MCP client cannot trust a plugin (D51).
+// MCP surface, whatever the tool's enable list says, so an MCP client cannot
+// trust a plugin (D51, spec 0232 D10).
 func (h *Host) Command() *setup.Command {
 	cmd := &cobra.Command{
 		Use:     "plugin",
@@ -51,7 +52,7 @@ func (h *Host) Command() *setup.Command {
 
 	cmd.AddCommand(setup.SkipConfigCheck(newCmdTrust(h)))
 
-	return setup.Wrap(Feature, cmd)
+	return setup.Wrap(Feature, setup.KeepOffMCP(cmd))
 }
 
 func newCmdTrust(h *Host) *cobra.Command {

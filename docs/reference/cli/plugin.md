@@ -16,7 +16,7 @@ host linked: `gtb generate --features ...,plugins` or `gtb enable plugins`.
 `gtb` itself has none. `plugin trust` is its only subcommand. Every plugin the
 tool finds also appears as a top-level command of its own, `<tool> <name>`.
 
-None of these commands is on the MCP surface by default.
+None of these commands is published over MCP, whatever the tool's MCP lists say.
 
 ## Usage
 

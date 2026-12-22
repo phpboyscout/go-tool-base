@@ -24,8 +24,9 @@ func leaf(use string) *cobra.Command {
 }
 
 // surface binds a tree holding a built-in with two subcommands, a command
-// attached from another module, and a group whose one child is stamped as
-// included, and returns the names of the operations the tool's lists leave.
+// attached from another module, a group whose one child is stamped as
+// included, and two commands kept off MCP as the plugin host keeps its own,
+// and returns the names of the operations the tool's lists leave.
 func surface(t *testing.T, lists props.MCPConfig) []string {
 	t.Helper()
 
@@ -37,7 +38,12 @@ func surface(t *testing.T, lists props.MCPConfig) []string {
 	keys := setup.Wrap("", &cobra.Command{Use: "keys", Short: "k", RunE: setup.GroupRunE})
 	keys.Register(setup.Wrap("", leaf("mint")), setup.IncludeInMCP(setup.Wrap("", leaf("publish"))))
 
-	root.AddCommand(config.Command, keys.Command, setup.Wrap("", leaf("sign")).Command, leaf("post"))
+	plugin := setup.Wrap("plugins", &cobra.Command{Use: "plugin", Short: "p", RunE: setup.GroupRunE})
+	plugin.Register(setup.IncludeInMCP(setup.Wrap("plugins", leaf("trust"))))
+	setup.KeepOffMCP(plugin.Command)
+
+	root.AddCommand(config.Command, keys.Command, setup.Wrap("", leaf("sign")).Command, leaf("post"),
+		plugin.Command, setup.KeepOffMCP(leaf("deploy")))
 
 	p := &props.Props{Tool: props.Tool{Name: "tool", MCP: lists}, Logger: logger.NewNoop()}
 
@@ -101,6 +107,7 @@ func TestBindingOptions_ExposesOnlyWhatIsEnabled(t *testing.T) {
 		"a listed parent enables no child":          {enable: []string{"config", "keys"}, want: []string{"tool_keys_publish"}},
 		"a path is anchored at the root":            {enable: []string{"get", "mint"}, want: []string{"tool_keys_publish"}},
 		"a path is whole segments, not a prefix":    {enable: []string{"config/ge", "pos"}, want: []string{"tool_keys_publish"}},
+		"a command kept off stays off, listed":      {enable: []string{"deploy", "plugin/trust"}, want: []string{"tool_keys_publish"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -141,6 +148,23 @@ func TestNewCmdMCP_RefusesToServeOnAStaleEnabledPath(t *testing.T) {
 	names, err := exportedNames(t, props.Tool{Name: "tool", MCP: props.MCPConfig{Enable: []string{"secret"}}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"tool_config_get", "tool_post", "tool_secret"}, names)
+}
+
+// Spec 0232 D10: the plugin host's commands never reach the surface, so an
+// enable naming one fails the author's first run rather than doing nothing.
+func TestNewCmdMCP_RefusesToServeOnAnEnabledPathKeptOff(t *testing.T) {
+	t.Parallel()
+
+	for _, serving := range []string{"start", "stream", "tools"} {
+		t.Run(serving, func(t *testing.T) {
+			t.Parallel()
+
+			err := runMCP(t, props.Tool{Name: "tool", MCP: props.MCPConfig{Enable: []string{"post", "deploy", "plugin/trust"}}}, serving)
+			require.ErrorIs(t, err, mcp.ErrEnabledPathKeptOff)
+			assert.Contains(t, err.Error(), "deploy, plugin/trust")
+			assert.NotContains(t, err.Error(), "post", "a path that may be published is not reported")
+		})
+	}
 }
 
 func runMCP(t *testing.T, author props.Tool, args ...string) error {

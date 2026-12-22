@@ -4,6 +4,7 @@ package pluginhost_test
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"os"
@@ -20,12 +21,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go/config"
+	mcpcobra "gitlab.com/phpboyscout/go/mcp/cobra"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 
 	"gitlab.com/phpboyscout/go/features"
 	trust "gitlab.com/phpboyscout/go/signing-trust"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/mcp"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -76,11 +79,44 @@ func TestPluginCommand_IsKeptFromMCP(t *testing.T) {
 
 	cmd := newHostFixture(t).host.Command()
 	assert.False(t, setup.IsExposedToMCP(cmd.Command))
+	assert.True(t, setup.IsKeptOffMCP(cmd.Command), "no enable list can publish it (spec 0232 D10)")
+
 	assert.True(t, cmd.HasAlias("plugins"))
 
 	trust, _, err := cmd.Find([]string{"trust"})
 	require.NoError(t, err)
 	assert.True(t, setup.SkipsConfigCheck(trust), "trust reads no config, so a fresh install can run it")
+}
+
+// Spec 0232 D10: the host's real commands stay off MCP even when the tool's
+// enable list names them.
+func TestHostCommands_StayOffMCPWhenEnabled(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+
+	root := &cobra.Command{Use: "tool"}
+	root.AddCommand(f.host.Command().Command, &cobra.Command{Use: "post", Short: "p", Run: func(*cobra.Command, []string) {}})
+
+	for _, plugin := range f.host.PluginCommands() {
+		root.AddCommand(plugin.Command)
+	}
+
+	p := &props.Props{
+		Tool:   props.Tool{Name: "tool", MCP: props.MCPConfig{Enable: []string{"heavy", "plugin", "plugin/trust", "post"}}},
+		Logger: logger.NewNoop(),
+	}
+
+	binding, err := mcpcobra.Bind(root, append(mcp.BindingOptions(p), mcpcobra.WithExecutable(os.Args[0]))...)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = binding.Shutdown(context.Background()) })
+
+	var names []string
+	for _, operation := range binding.Operations() {
+		names = append(names, operation.Definition.Name)
+	}
+
+	assert.Equal(t, []string{"tool_post"}, names)
 }
 
 func TestPluginTrust_TrustsListsAndForgets(t *testing.T) {
@@ -386,6 +422,7 @@ func TestPluginCommands(t *testing.T) {
 	require.Len(t, cmds, 1)
 	assert.Equal(t, "heavy", cmds[0].Name())
 	assert.False(t, setup.IsExposedToMCP(cmds[0].Command))
+	assert.True(t, setup.IsKeptOffMCP(cmds[0].Command), "no enable list can publish a plugin (spec 0232 D10)")
 
 	err := cmds[0].RunE(cmds[0].Command, nil)
 	require.ErrorIs(t, err, pluginhost.ErrPluginNotTrusted)

@@ -717,6 +717,31 @@ func TestSetMCPExposure_Builtins(t *testing.T) {
 		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unchanged: []string{"telemetry/status"}}, report)
 	})
 
+	for name, manifest := range map[string]string{
+		"plugins off": builtinsManifest,
+		"plugins on": strings.Replace(builtinsManifest, "    - name: config\n      enabled: true\n",
+			"    - name: config\n      enabled: true\n    - name: plugins\n      enabled: true\n", 1),
+	} {
+		t.Run("the plugin command is never enabled, "+name, func(t *testing.T) {
+			t.Parallel()
+
+			g, fs, _ := newPerimeterTestProject(t, manifest)
+			before := manifestSource(t, fs)
+
+			for _, path := range []string{"plugin", "plugin/trust"} {
+				_, err := g.SetMCPExposure(context.Background(), []string{"update", path}, true, MCPExposureOptions{})
+				require.ErrorIs(t, err, ErrMCPKeptOff, path)
+				assert.Contains(t, err.Error(), path)
+				assert.Equal(t, before, manifestSource(t, fs), "nothing is written when one path is refused")
+			}
+
+			report, err := g.SetMCPExposure(context.Background(), []string{"plugin/trust"}, false, MCPExposureOptions{})
+			require.NoError(t, err)
+			assert.Equal(t, MCPExposureReport{Tool: "mytool", Unchanged: []string{"plugin/trust"}}, report)
+			assert.Equal(t, before, manifestSource(t, fs), "a path that is always off needs no withhold")
+		})
+	}
+
 	t.Run("a group of built-ins takes no decision", func(t *testing.T) {
 		t.Parallel()
 

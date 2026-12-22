@@ -55,8 +55,8 @@ The import declares the `plugins` feature (`props.PluginsCmd`) and contributes:
 - a top-level command for each plugin found;
 - doctor's plugin checks.
 
-None of these commands is published over MCP, so an MCP client can neither run
-nor trust a plugin.
+None of these commands is published over MCP, whatever the tool's MCP lists
+say, so an MCP client can neither run nor trust a plugin.
 
 The host's security settings live on `props.Tool.Plugins` and are fixed when
 the tool is built. No config key, flag or environment variable changes them.

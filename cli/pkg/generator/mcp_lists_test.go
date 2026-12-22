@@ -39,8 +39,13 @@ func TestMCPListsFor(t *testing.T) {
 		},
 		{
 			name:    "a built-in of an unselected feature is refused",
-			on:      []string{"plugin"},
+			on:      []string{"telemetry/status"},
 			wantErr: ErrMCPBuiltinFeatureOff,
+		},
+		{
+			name:    "the plugin command is never turned on",
+			on:      []string{"plugin/trust"},
+			wantErr: ErrMCPKeptOff,
 		},
 		{
 			name:    "a command under a path turned off cannot be turned on",

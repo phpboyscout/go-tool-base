@@ -317,8 +317,27 @@ func TestSettleMCPLists(t *testing.T) {
 	t.Run("a built-in of an unselected feature is refused", func(t *testing.T) {
 		t.Parallel()
 
-		o := &SkeletonOptions{Features: []string{"mcp"}, MCPEnable: []string{"plugin"}}
+		o := &SkeletonOptions{Features: []string{"mcp"}, MCPEnable: []string{"telemetry/status"}}
 		require.ErrorIs(t, o.settleMCPLists(), generator.ErrMCPBuiltinFeatureOff)
+	})
+
+	t.Run("the plugin command is refused, its feature selected or not", func(t *testing.T) {
+		t.Parallel()
+
+		for _, features := range [][]string{{"mcp"}, {"mcp", "plugins"}} {
+			o := &SkeletonOptions{Features: features, MCPEnable: []string{"plugin/trust"}}
+			require.ErrorIs(t, o.settleMCPLists(), generator.ErrMCPKeptOff)
+		}
+	})
+
+	t.Run("the plugin command is not offered", func(t *testing.T) {
+		t.Parallel()
+
+		o := &SkeletonOptions{Features: []string{"mcp", "plugins"}}
+		for _, choice := range o.mcpOffered() {
+			assert.NotEqual(t, "plugin/trust", choice.Path)
+			assert.NotEqual(t, "plugin", choice.Path)
+		}
 	})
 }
 

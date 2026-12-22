@@ -25,6 +25,11 @@ var ErrMCPWithholdCoversEnabled = errors.NewSentinel("gtb.generator.mcp_withhold
 var ErrMCPBuiltinFeatureOff = errors.NewSentinel("gtb.generator.mcp_builtin_feature_off",
 	"the built-in command's feature is not selected")
 
+// ErrMCPKeptOff is returned when a command asked to be exposed is one the
+// framework keeps off MCP, such as `plugin trust` (spec 0232 D10).
+var ErrMCPKeptOff = errors.NewSentinel("gtb.generator.mcp_kept_off",
+	"the command is never published over MCP")
+
 // MCPExposureReport says what SetMCPExposure did with each path it was given.
 type MCPExposureReport struct {
 	// Tool is the project's tool name.
@@ -322,6 +327,10 @@ func (p *mcpPlanner) plan(path string) error {
 			"gtb never rewrites a protected command. Add or remove setup.IncludeInMCP in its cmd.go by hand.")
 	}
 
+	if isKeptOffMCP(path) {
+		return p.keptOff(path)
+	}
+
 	builtin, isBuiltin := builtinMCPCommandAt(path)
 
 	switch {
@@ -348,6 +357,19 @@ func (p *mcpPlanner) unavailable(path string, builtin BuiltinMCPCommand) error {
 
 		return errors.WithHintf(errors.Wrapf(ErrMCPBuiltinFeatureOff, "%s needs the %s feature", path, feature),
 			"Turn the feature on with `gtb enable %s` first.", feature)
+	}
+
+	p.report.Unchanged = append(p.report.Unchanged, path)
+
+	return nil
+}
+
+// keptOff refuses to expose a command the framework never publishes, and
+// reports one asked to go off as already off.
+func (p *mcpPlanner) keptOff(path string) error {
+	if p.exposed {
+		return errors.WithHint(errors.Wrapf(ErrMCPKeptOff, "%s", path),
+			"The plugin host keeps its commands and every plugin off MCP, because no author can vouch for what a plugin's build will offer.")
 	}
 
 	p.report.Unchanged = append(p.report.Unchanged, path)

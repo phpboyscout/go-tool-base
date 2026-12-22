@@ -82,11 +82,18 @@ fully usable on the CLI whatever its exposure.
   `config list`, `config validate` and `telemetry status`. `docs` only reads
   too, but it opens an interactive viewer that an MCP client has no terminal
   for, so it is off. Every other built-in (`update`, `init`, `config set`,
-  `config unset`, `config migrate`, `telemetry enable`, `telemetry disable`) is
+  `config unset`, `config migrate-credentials`, `telemetry enable`, `telemetry disable`) is
   off until the author enables it.
 - **Withholding beats enabling.** A path on `props.Tool.MCP.Withhold` takes that
   command and everything beneath it off the surface, whatever enables it. That
   is how a tool takes a default built-in off.
+- **Plugins are never published.** The plugin host keeps `plugin`,
+  `plugin trust` and every plugin off the surface, whatever either list says,
+  because a plugin's commands come from whichever build is installed and no
+  author can vouch for them. The built tool refuses to serve while its enable
+  list names any of them. `gtb enable mcp` refuses `plugin` and `plugin trust`,
+  but it can't tell a plugin's name from an attached command's, so it lists one
+  and the built tool catches it.
 - **Build-time only: no runtime toggle.** Exposure is baked into the binary, as
   a command annotation and the root's `props.Tool.MCP`. No config file,
   environment variable or flag changes it at run time, so the MCP surface is
@@ -200,12 +207,14 @@ Only those two verbs write the lists. `gtb set mcp.withhold` and
 `setup.IsExposedToMCP` reports whether a command carries it, with no walk up the
 tree. `pkg/mcp.BindingOptions` hands the go/mcp Cobra binding one exposure
 policy: a command is bound when it carries its own enable or its path is on
-`props.Tool.MCP.Enable`, it is not a pure group, and neither its path nor an
-ancestor's is on `props.Tool.MCP.Withhold`.
+`props.Tool.MCP.Enable`, it is not a pure group, neither its path nor an
+ancestor's is on `props.Tool.MCP.Withhold`, and neither it nor an ancestor was
+stamped with `setup.KeepOffMCP`, as the plugin host stamps its commands.
 
 Both lists are checked where serving starts. If a path on either names no
 command, `mcp start`, `mcp stream` and `mcp tools` refuse to run and name it, so
 a typo fails your first run rather than shipping a surface you did not mean.
+An enabled path that names a command kept off MCP refuses the same way.
 
 See the [opt-in exposure
 spec](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0232-mcp-exposure-is-opt-in) for the full

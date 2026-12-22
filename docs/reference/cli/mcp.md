@@ -146,6 +146,13 @@ A path may not be on both lists. A generated project writes them with
 `properties.mcp.enable` and `properties.mcp.withhold` and re-render the root.
 See [enable and disable](enable-disable.md#mcp).
 
+No list can publish the plugin host's commands: `plugin`, `plugin trust` and
+every plugin stay off the surface. An enable path that names one stops
+`mcp start`, `mcp stream` and `mcp tools` with `mcp.ErrEnabledPathKeptOff`,
+naming it. `gtb enable mcp` refuses `plugin` and `plugin/trust` up front. It
+can't tell a plugin's name from an attached command's, so it accepts one and
+the built tool refuses it.
+
 A path on either list that names no command stops `mcp start`, `mcp stream`
 and `mcp tools` with an error naming it (`mcp.ErrEnabledPathNotFound` or
 `mcp.ErrWithheldPathNotFound`), because a mistyped path does nothing it was

@@ -151,3 +151,39 @@ func TestIsGroup_RecognisesGroupRunEOnly(t *testing.T) {
 	wrapped.RunE = func(*cobra.Command, []string) error { return nil }
 	assert.True(t, IsGroup(wrapped))
 }
+
+func TestKeepOffMCP_CoversTheCommandAndItsSubtree(t *testing.T) {
+	t.Parallel()
+
+	root := &cobra.Command{Use: "tool"}
+	group := &cobra.Command{Use: "plugin"}
+	child := &cobra.Command{Use: "trust", Run: func(*cobra.Command, []string) {}}
+	sibling := &cobra.Command{Use: "version", Run: func(*cobra.Command, []string) {}}
+
+	group.AddCommand(child)
+	root.AddCommand(group, sibling)
+
+	assert.Same(t, group, KeepOffMCP(group))
+
+	assert.True(t, IsKeptOffMCP(group))
+	assert.True(t, IsKeptOffMCP(child))
+	assert.False(t, IsKeptOffMCP(sibling))
+	assert.False(t, IsKeptOffMCP(root))
+}
+
+func TestKeepOffMCP_BeatsTheCommandsOwnEnable(t *testing.T) {
+	t.Parallel()
+
+	cmd := IncludeInMCP(&Command{Command: &cobra.Command{Use: "deploy", Annotations: map[string]string{"keep": "me"}}})
+	KeepOffMCP(cmd.Command)
+
+	assert.True(t, IsKeptOffMCP(cmd.Command))
+	assert.Equal(t, "me", cmd.Annotations["keep"])
+}
+
+func TestKeepOffMCP_NilSafe(t *testing.T) {
+	t.Parallel()
+
+	assert.Nil(t, KeepOffMCP(nil))
+	assert.False(t, IsKeptOffMCP(nil))
+}

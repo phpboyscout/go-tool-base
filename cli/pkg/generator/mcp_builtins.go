@@ -20,6 +20,9 @@ type BuiltinMCPCommand struct {
 	Default bool
 	// ReadOnly reports whether the command declares that it changes nothing.
 	ReadOnly bool
+	// KeptOff reports whether the framework keeps the command off MCP
+	// whatever the tool's lists say (spec 0232 D10), so it is never offered.
+	KeptOff bool
 }
 
 // builtinMCPCommands leaves out pure groups, which are never served, and the
@@ -49,8 +52,8 @@ var builtinMCPCommands = []BuiltinMCPCommand{
 	{Path: "init/github", Features: []string{"init", "github"}},
 	{Path: "init/gitlab", Features: []string{"init", "gitlab"}},
 	{Path: "man", Features: []string{"man"}},
-	{Path: "plugin", Features: []string{"plugins"}},
-	{Path: "plugin/trust", Features: []string{"plugins"}},
+	{Path: "plugin", Features: []string{"plugins"}, KeptOff: true},
+	{Path: "plugin/trust", Features: []string{"plugins"}, KeptOff: true},
 	{Path: "telemetry/disable", Features: []string{"telemetry"}},
 	{Path: "telemetry/enable", Features: []string{"telemetry"}},
 	{Path: "telemetry/reset", Features: []string{"telemetry"}},
@@ -60,12 +63,12 @@ var builtinMCPCommands = []BuiltinMCPCommand{
 }
 
 // BuiltinMCPCommands returns the framework commands a project with these
-// features has, in path order.
+// features can put on or take off MCP, in path order.
 func BuiltinMCPCommands(features []ManifestFeature) []BuiltinMCPCommand {
 	var out []BuiltinMCPCommand
 
 	for _, b := range builtinMCPCommands {
-		if b.availableIn(features) {
+		if b.availableIn(features) && !b.KeptOff {
 			out = append(out, b)
 		}
 	}
@@ -86,6 +89,14 @@ func (b BuiltinMCPCommand) missingFeature(features []ManifestFeature) string {
 	}
 
 	return ""
+}
+
+// isKeptOffMCP reports whether path names a command the framework keeps off
+// MCP, or one beneath it.
+func isKeptOffMCP(path string) bool {
+	return slices.ContainsFunc(builtinMCPCommands, func(b BuiltinMCPCommand) bool {
+		return b.KeptOff && (path == b.Path || isUnder(path, b.Path))
+	})
 }
 
 func builtinMCPCommandAt(path string) (BuiltinMCPCommand, bool) {

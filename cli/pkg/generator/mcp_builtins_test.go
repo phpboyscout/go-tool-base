@@ -55,6 +55,7 @@ func builtinsUnder(parent *cobra.Command, features []string) []BuiltinMCPCommand
 				Features: own,
 				Default:  setup.IsExposedToMCP(child),
 				ReadOnly: readOnly != nil && *readOnly,
+				KeptOff:  setup.IsKeptOffMCP(child),
 			})
 		}
 
@@ -87,4 +88,8 @@ func TestBuiltinMCPCommands_OfferOnlySelectedFeatures(t *testing.T) {
 	noDocs := paths([]ManifestFeature{{Name: "ai", Enabled: true}, {Name: "docs", Enabled: false}})
 	assert.NotContains(t, noDocs, "docs/ask", "docs/ask needs docs as well as ai")
 	assert.Contains(t, noDocs, "version")
+
+	withPlugins := paths([]ManifestFeature{{Name: "plugins", Enabled: true}})
+	assert.NotContains(t, withPlugins, "plugin", "the framework keeps it off MCP")
+	assert.NotContains(t, withPlugins, "plugin/trust", "the framework keeps it off MCP")
 }

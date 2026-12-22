@@ -28,6 +28,10 @@ const MCPExposureAnnotation = "gtb.mcp.exposure"
 
 const mcpExposureValueExposed = "exposed"
 
+// MCPKeptOffAnnotation is the cobra.Command.Annotations key [KeepOffMCP]
+// stamps.
+const MCPKeptOffAnnotation = "gtb.mcp.kept_off"
+
 // MCPExposureFromBool maps a tri-state *bool (the manifest/CLI representation)
 // to the enum: nil→Inherit, true→Exposed, false→Excluded.
 func MCPExposureFromBool(b *bool) MCPExposure {
@@ -89,4 +93,34 @@ func MCPExposureOf(cmd *cobra.Command) MCPExposure {
 // by pkg/mcp, which reads them from props. Nil-safe.
 func IsExposedToMCP(cmd *cobra.Command) bool {
 	return MCPExposureOf(cmd) == MCPExposureExposed
+}
+
+// KeepOffMCP keeps cmd and every command beneath it off the MCP surface,
+// whatever their own enables or the tool's enable list say. The plugin host
+// stamps it on its commands, whose trees an author cannot vouch for
+// (spec 0232 D10). Returns cmd for chaining; nil-safe.
+func KeepOffMCP(cmd *cobra.Command) *cobra.Command {
+	if cmd == nil {
+		return nil
+	}
+
+	if cmd.Annotations == nil {
+		cmd.Annotations = map[string]string{}
+	}
+
+	cmd.Annotations[MCPKeptOffAnnotation] = "true"
+
+	return cmd
+}
+
+// IsKeptOffMCP reports whether cmd, or an ancestor, was stamped by
+// [KeepOffMCP]. Nil-safe.
+func IsKeptOffMCP(cmd *cobra.Command) bool {
+	for ; cmd != nil; cmd = cmd.Parent() {
+		if cmd.Annotations[MCPKeptOffAnnotation] == "true" {
+			return true
+		}
+	}
+
+	return false
 }

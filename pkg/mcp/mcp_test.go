@@ -66,7 +66,11 @@ func toolFor(t *testing.T, author props.Tool, extra ...cli.Option) (*cobra.Comma
 	options := append([]cli.Option{cli.WithBinding(mcpcobra.WithExecutable(os.Args[0])), cli.WithLogger(slog.New(slog.DiscardHandler))}, extra...)
 	mcpCmd := mcp.NewCmdMCP(p, level, options...)
 
-	root.AddCommand(config.Command, post.Command, secret.Command, mcpCmd.Command)
+	plugin := &cobra.Command{Use: "plugin", Short: "p", RunE: setup.GroupRunE}
+	plugin.AddCommand(&cobra.Command{Use: "trust", Short: "t", Run: func(*cobra.Command, []string) {}})
+
+	root.AddCommand(config.Command, post.Command, secret.Command, mcpCmd.Command,
+		setup.KeepOffMCP(plugin), setup.KeepOffMCP(&cobra.Command{Use: "deploy", Short: "d", Run: func(*cobra.Command, []string) {}}))
 
 	return root, level
 }

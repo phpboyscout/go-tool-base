@@ -95,7 +95,9 @@ func pluginCommand(host *Host, name string) *setup.Command {
 		return host.complete(name, args, toComplete), cobra.ShellCompDirectiveNoFileComp
 	}
 
-	return setup.Wrap(Feature, cmd)
+	// A plugin's commands come from whichever build is installed, so no
+	// author can vouch for them on MCP (spec 0232 D10).
+	return setup.Wrap(Feature, setup.KeepOffMCP(cmd))
 }
 
 // defaultHelpFlags are the arguments that ask for help under a command whose

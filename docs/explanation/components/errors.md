@@ -221,6 +221,7 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 
 | Error | Message | Typical Handling |
 |-------|---------|-----------------|
+| `ErrEnabledPathKeptOff` | an enabled MCP path names a command that is never published | A path on the tool's MCP enable list names a command the framework keeps off MCP, such as `plugin trust` or a plugin (spec 0232 D10). Remove the path. |
 | `ErrEnabledPathNotFound` | an enabled MCP path names no command | A path on the tool's MCP enable list names no command, so the command meant to be exposed is not (spec 0232 D4). Correct or remove the path. |
 | `ErrWithheldPathNotFound` | a withheld MCP path names no command | A path on the tool's MCP withhold list names no command, so it withholds nothing (spec 0213 D8). Correct or remove the path. |
 

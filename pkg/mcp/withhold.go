@@ -8,6 +8,7 @@ import (
 	"gitlab.com/phpboyscout/go/errors"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
 // ErrWithheldPathNotFound reports a path on the tool's MCP withhold list that
@@ -18,6 +19,11 @@ var ErrWithheldPathNotFound = errors.NewSentinel("gtb.mcp.withheld_path_not_foun
 // names no command, so the command its author meant to expose is not
 // (spec 0232 D4).
 var ErrEnabledPathNotFound = errors.NewSentinel("gtb.mcp.enabled_path_not_found", "an enabled MCP path names no command")
+
+// ErrEnabledPathKeptOff reports a path on the tool's MCP enable list that
+// names a command kept off MCP, such as a plugin or `plugin trust`, which no
+// list can publish (spec 0232 D10).
+var ErrEnabledPathKeptOff = errors.NewSentinel("gtb.mcp.enabled_path_kept_off", "an enabled MCP path names a command that is never published")
 
 // servingCommands are the go/mcp subcommands that bind the tree.
 var servingCommands = map[string]bool{"start": true, "stream": true, "tools": true}
@@ -92,8 +98,28 @@ func refusingStalePaths(p *props.Props, serve func(*cobra.Command, []string) err
 				p.Tool.Name)
 		}
 
+		if kept := keptOffPaths(cmd.Root(), p.Tool.MCP.Enable); len(kept) > 0 {
+			return errors.WithHintf(errors.Wrapf(ErrEnabledPathKeptOff, "%s", strings.Join(kept, ", ")),
+				"%s never publishes plugins or the plugin command over MCP, because an author cannot vouch for what a plugin's build will offer. "+
+					"Take the path off with `gtb disable mcp <path>`, then rebuild.",
+				p.Tool.Name)
+		}
+
 		return serve(cmd, args)
 	}
+}
+
+// keptOffPaths returns the paths on list that name a command kept off MCP.
+func keptOffPaths(root *cobra.Command, list []string) []string {
+	var kept []string
+
+	for _, path := range list {
+		if cmd := commandBeneath(root, strings.Split(path, "/")); cmd != nil && setup.IsKeptOffMCP(cmd) {
+			kept = append(kept, path)
+		}
+	}
+
+	return kept
 }
 
 // stalePaths returns the paths on list that name no command under root. A path
@@ -121,18 +147,22 @@ func stalePaths(root *cobra.Command, p *props.Props, list []string) []string {
 }
 
 func namesACommand(cmd *cobra.Command, segments []string) bool {
+	return commandBeneath(cmd, segments) != nil
+}
+
+func commandBeneath(cmd *cobra.Command, segments []string) *cobra.Command {
 	for _, name := range segments {
 		children := cmd.Commands()
 
 		child := slices.IndexFunc(children, func(c *cobra.Command) bool { return c.Name() == name })
 		if child < 0 {
-			return false
+			return nil
 		}
 
 		cmd = children[child]
 	}
 
-	return true
+	return cmd
 }
 
 // isFeatureThatIsOff takes a feature's ID to be its root command's name, which
