@@ -10,8 +10,8 @@ import (
 )
 
 // describeInto records what the plugin describes on its trust record: its
-// command tree (spec 0223 D45), and the config keys and secrets it asks for,
-// which trusting it approves (D35). A platform that cannot launch a plugin
+// command tree (spec 0223 D45), and the config paths and secrets it asks for,
+// which trusting it approves (D35, spec 0233 D5). A platform that cannot launch a plugin
 // records the digest alone.
 func (h *Host) describeInto(ctx context.Context, record *Record, p Prepared) error {
 	desc, err := h.describeFn()(ctx, p)
@@ -23,7 +23,13 @@ func (h *Host) describeInto(ctx context.Context, record *Record, p Prepared) err
 		return err
 	}
 
-	if err := refuseConfigKeys(p.Plugin.Name, describedMessage(desc), desc.GetConfigKeys(), desc.GetSecrets()); err != nil {
+	md := describedMessage(desc)
+	if err := refuseConfigKeys(p.Plugin.Name, md, desc.GetConfigKeys(), desc.GetSecrets()); err != nil {
+		return err
+	}
+
+	paths, err := configKeyPaths(p.Plugin.Name, md, desc.GetConfigKeys())
+	if err != nil {
 		return err
 	}
 
@@ -36,14 +42,9 @@ func (h *Host) describeInto(ctx context.Context, record *Record, p Prepared) err
 		return errors.Wrapf(err, "recording %s's commands", p.Plugin.Name)
 	}
 
-	keys := make([]string, 0, len(desc.GetConfigKeys()))
-	for _, k := range desc.GetConfigKeys() {
-		keys = append(keys, k.GetKey())
-	}
-
 	record.Tree = tree
 	record.ApprovedSecrets = desc.GetSecrets()
-	record.ApprovedKeys = keys
+	record.ApprovedKeys = paths
 
 	return nil
 }

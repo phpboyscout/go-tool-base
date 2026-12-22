@@ -102,12 +102,12 @@ mytool plugin trust heavy --forget               stop trusting it
 
 `plugin trust` checks the plugin's signature, then launches it once to ask what
 it offers. It records the digest, the fingerprint of the key that signed it, the
-plugin's commands, and the config keys and secrets it asks for, in
+plugin's commands, and the config paths and secrets it asks for, in
 `plugins.yaml` in the tool's config directory, and prints what it approved
 (D35, D45). It refuses a plugin whose commands declare flags no command could
 hold: a flag with no name or declared twice, a shorthand longer than one ASCII
 character, or a shorthand already taken by the command's own flags or one it
-inherits. Trusting a new build marks each config key or secret it asks for
+inherits. Trusting a new build marks each config path or secret it asks for
 that the last build did not with `(new)`, and lists what it no longer asks for,
 so a new build cannot widen its reach unnoticed. When the proxy the plugin is
 sent carries a password, it says so: the plugin, and any process it starts,
@@ -119,7 +119,7 @@ the signature as root, then launches the plugin to describe itself as `<user>`,
 with that user's uid, gid and groups and a run directory that user owns, so
 root never runs the plugin. `--as` is required, and refuses root: name the
 unprivileged user who will run it.
-It shows what it would record (the digest, signer, commands, and the config keys
+It shows what it would record (the digest, signer, commands, and the config paths
 and secrets the plugin asks for) and writes the system file only once you agree.
 With no terminal attached it refuses unless you pass `--yes` (D55). The run
 directory is made under the system's temporary directory, which `<user>` needs
@@ -291,13 +291,14 @@ A plugin can also name config keys outside its section, each filling one
 field, and `plugin trust` approves them as it does secrets. Each of these fails
 the run, naming the key:
 
-- a key that is no field (several are named in order);
+- a key in the plugin's own section that is no field (several are named in
+  order);
 - a value that does not fit, or a plain value or null where a message is
   declared;
 - both names of one field set, or two members of one `oneof`, whether in the
   section or split between it and config keys;
 - a field set both in the section and by a config key, or by two config keys;
-- a set config key that is not approved.
+- a set config key that reads a path not approved.
 
 A config key that names a host credential is refused at `plugin trust` and at
 every run, naming the key, so a credential reaches a plugin only as a secret it
@@ -308,14 +309,48 @@ below a section, at any depth and in any case: `auth.*`, `api.key`,
 source's `config.sources.team.auth.value` are all refused, and a forge or
 provider added later under the same names is covered too.
 
-Because a credential can sit at any depth, a key outside the plugin's own
-section is refused when its field would read everything below it: a map, a
-list of messages, a message read whole, or a message that holds itself, which
-is decoded at every depth. A plugin that needs host config declares a message
-with the fields it wants, and that message is followed field by field, so
-`github` filling a message with only a `url` field is allowed. A tool's own
-key with a credential name is refused as well, even when it holds no secret
+A tool's own key with a credential name is refused as well, even when it holds
+no secret
 ([spec 0223 D35](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0223-a-tool-can-ship-heavyweight-commands-as-a-plugin)).
+
+**Host config crosses field by field.** A config key outside the plugin's own
+section hands over only the fields the plugin's message declares. A message
+with `name` and `url` can fill from one section, from each entry of a list, or
+from each entry of a map. Anything else in there, such as a token beside the
+`url`, is left out and does not stop the run
+([spec 0233](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0233-a-plugin-reads-declared-fields-from-host-config)).
+
+`plugin trust` lists every path the plugin reads, and approves those paths and
+no others. `[]` stands for each entry of a list and `*` for each entry of a
+map:
+
+```text
+  may read config github.url
+  may read config forge.profiles[].name
+  may read config forge.profiles[].url (new)
+  may read config mirrors.*.url
+```
+
+A run that would read a path the record does not hold is refused, and so is a
+new build that reads more, until the plugin is trusted again. Read this list
+before you agree to it. Credentials are refused by name, not by value, so a
+`url` with a password in it would still cross.
+
+Some rules follow from reading by field:
+
+- An entry with none of the declared fields still crosses, empty. The names
+  of a map's entries cross too.
+- A map entry whose own name is a credential name, such as a mirror called
+  `auth`, stops the run. The error names the entry, and renaming it fixes it.
+- An entry that is a plain value where the plugin declares a message, or a
+  value that does not fit its field, stops the run. The error names the place
+  and never the value.
+- A key cannot fill a map of plain values, a `google.protobuf` message such as
+  `Struct`, or a message that holds itself, because the plugin does not declare
+  what would cross.
+- A key, or a field name in the message it fills, cannot hold `*`, `[` or `]`,
+  and a field name cannot hold a dot. Either could be mistaken for another
+  path.
 
 So does a plugin whose message has a field for one of its secrets, or one
 whose JSON name holds a dot and so reaches below a secret, such as

@@ -145,7 +145,7 @@ func refuseForeignSecrets(name string, secrets []string) error {
 // refuseConfigKeys refuses a config key at, below or above a listed secret,
 // any of which would carry the secret into the payload without the plugin
 // asking, one in another plugin's subtree, where that plugin's secrets live,
-// and one that would read a host credential (D35). md is nil where the schema
+// and one whose reads cannot be approved (spec 0233). md is nil where the schema
 // is unknown, and then keys are checked by name alone.
 func refuseConfigKeys(name string, md protoreflect.MessageDescriptor, keys []*pluginv1.ConfigKey, secrets []string) error {
 	own := strings.ToLower(pluginPrefix(name))
@@ -164,7 +164,9 @@ func refuseConfigKeys(name string, md protoreflect.MessageDescriptor, keys []*pl
 		}
 	}
 
-	return refuseCredentialReads(name, md, keys)
+	_, err := configKeyPaths(name, md, keys)
+
+	return err
 }
 
 // refuseSchema refuses a schema with two fields one key could name, and one
@@ -267,6 +269,9 @@ func refuseCollidingNames(md protoreflect.MessageDescriptor, seen map[protorefle
 type configReader struct {
 	view  config.Reader
 	exact bool
+	// host is set while reading a config key outside the plugin's section,
+	// where only declared fields cross (spec 0233 D1).
+	host bool
 }
 
 func caseSensitive(view config.Reader) bool {
@@ -415,7 +420,12 @@ func (r configReader) keyOf(f protoreflect.FieldDescriptor, at string) (string, 
 
 func (r configReader) field(f protoreflect.FieldDescriptor, key string) (any, error) {
 	value := r.view.Get(key)
-	if fieldReadsWhole(f) {
+
+	switch {
+	case !fieldReadsWhole(f):
+	case r.host:
+		return r.declared(f, value, entryAt{shown: key, key: key})
+	default:
 		return r.whole(f, value)
 	}
 
@@ -437,6 +447,24 @@ func (r configReader) whole(f protoreflect.FieldDescriptor, value any) (any, err
 	return fieldValue(f, value)
 }
 
+// refuseUnapproved refuses a config key that reads a path the plugin's trust
+// record does not hold (spec 0233 D5).
+func refuseUnapproved(name string, md protoreflect.MessageDescriptor, k *pluginv1.ConfigKey, approved []string) error {
+	paths, err := configKeyPaths(name, md, []*pluginv1.ConfigKey{k})
+	if err != nil {
+		return err
+	}
+
+	for _, path := range paths {
+		if !slices.Contains(approved, path) {
+			return errors.WithHintf(errors.Wrapf(ErrConfigRefused, "%s is not approved for %s", path, name),
+				"Trust the plugin again to approve it: plugin trust %s", name)
+		}
+	}
+
+	return nil
+}
+
 // configKeys merges each approved config key into the field it names, refusing
 // a field the section, or an earlier key, already fills.
 func (r configReader) configKeys(msg *dynamicpb.Message, section any, name string, keys []*pluginv1.ConfigKey, approved []string) error {
@@ -447,14 +475,21 @@ func (r configReader) configKeys(msg *dynamicpb.Message, section any, name strin
 			continue
 		}
 
-		if !slices.Contains(approved, k.GetKey()) {
-			return errors.WithHintf(errors.Wrapf(ErrConfigRefused, "%s is not approved for %s", k.GetKey(), name),
-				"Trust the plugin again to approve it: plugin trust %s", name)
+		if err := refuseUnapproved(name, msg.Descriptor(), k, approved); err != nil {
+			return err
 		}
 
-		part, path, err := r.place(msg.Descriptor(), strings.Split(k.GetField(), "."), r.view.Get(k.GetKey()))
+		reader := r
+		reader.host = !ownKey(name, k.GetKey())
+
+		part, path, err := reader.place(msg.Descriptor(), strings.Split(k.GetField(), "."), k.GetKey())
 		if err != nil {
-			return errors.Wrapf(ErrConfigRefused, "%s: %v", k.GetKey(), err)
+			refused := errors.Wrapf(ErrConfigRefused, "%s: %v", k.GetKey(), err)
+			if hint := errors.FlattenHints(err); hint != "" {
+				return errors.WithHint(refused, hint)
+			}
+
+			return refused
 		}
 
 		if clash := setBefore(msg.Descriptor(), section, filled, path); clash != nil {
@@ -476,16 +511,21 @@ func (r configReader) configKeys(msg *dynamicpb.Message, section any, name strin
 	return nil
 }
 
-// place is value at the field path names, as a JSON object under proto names,
-// and that path.
-func (r configReader) place(md protoreflect.MessageDescriptor, names []string, value any) (map[string]any, []string, error) {
+// place is what key reads at the field path names, as a JSON object under
+// proto names, and that path.
+func (r configReader) place(md protoreflect.MessageDescriptor, names []string, key string) (map[string]any, []string, error) {
 	f := fieldNamed(md, names[0])
 	if f == nil {
 		return nil, nil, errors.Newf("%s has no field %s", md.FullName(), names[0])
 	}
 
 	if len(names) == 1 {
-		v, err := r.whole(f, value)
+		read := func() (any, error) { return r.whole(f, r.view.Get(key)) }
+		if r.host {
+			read = func() (any, error) { return r.field(f, key) }
+		}
+
+		v, err := read()
 
 		return map[string]any{string(f.Name()): v}, []string{string(f.Name())}, err
 	}
@@ -494,7 +534,7 @@ func (r configReader) place(md protoreflect.MessageDescriptor, names []string, v
 		return nil, nil, errors.Newf("%s is not a message with fields", f.Name())
 	}
 
-	sub, path, err := r.place(f.Message(), names[1:], value)
+	sub, path, err := r.place(f.Message(), names[1:], key)
 
 	return map[string]any{string(f.Name()): sub}, append([]string{string(f.Name())}, path...), err
 }

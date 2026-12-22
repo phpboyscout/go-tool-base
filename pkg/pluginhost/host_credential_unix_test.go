@@ -222,13 +222,11 @@ func TestPayload_RefusesAKeyWhoseFieldWouldReadAHostCredential(t *testing.T) {
 
 	// Each config fits its field, so only the credential check can refuse it.
 	for name, tc := range map[string]struct{ key, field, config string }{
-		"forge_auth":         {"github", "forge_auth", forgeAuth},
-		"extra":              {"github", "extra", forgeAuth},
-		"node":               {"github", "node", forgeAuth},
-		"renamed":            {"github", "renamed", forgeAuth},
-		"a map of messages":  {"github", "sections", forgeAuth},
-		"a list of messages": {"github", "auths", "github:\n  - value: s3cret\n"},
-		"a map of strings":   {"log", "labels", "log:\n  level: s3cret\n"},
+		"forge_auth":       {"github", "forge_auth", forgeAuth},
+		"extra":            {"github", "extra", forgeAuth},
+		"node":             {"github", "node", forgeAuth},
+		"renamed":          {"github", "renamed", forgeAuth},
+		"a map of strings": {"log", "labels", "log:\n  level: s3cret\n"},
 		"a config source read whole": {
 			"config.sources.team", "extra",
 			"config:\n  sources:\n    team:\n      kind: vault\n      auth:\n        value: s3cret\n",
@@ -251,7 +249,7 @@ func TestPayload_RefusesAKeyWhoseFieldWouldReadAHostCredential(t *testing.T) {
 
 	desc := &pluginv1.DescribeResponse{Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "github", Field: "forge"}}}
 
-	out, err := payloadHost(t, "github:\n  url: https://github.example\n").payload("noddy", desc, Record{ApprovedKeys: []string{"github"}})
+	out, err := payloadHost(t, "github:\n  url: https://github.example\n").payload("noddy", desc, Record{ApprovedKeys: []string{"github.url"}})
 	require.NoError(t, err, "a message with no field below a credential is read")
 	require.Contains(t, string(out), "github.example")
 }
@@ -263,5 +261,5 @@ func TestPayload_ReadsThePluginsOwnSectionWhole(t *testing.T) {
 
 	desc := &pluginv1.DescribeResponse{Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "plugins.noddy.extra", Field: "extra"}}}
 
-	require.NoError(t, refuseCredentialReads("noddy", describedMessage(desc), desc.GetConfigKeys()))
+	require.NoError(t, refuseConfigKeys("noddy", describedMessage(desc), desc.GetConfigKeys(), nil))
 }

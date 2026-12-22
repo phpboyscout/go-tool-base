@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -11,7 +13,7 @@ import (
 	"strings"
 
 	"gitlab.com/phpboyscout/go/plugin"
-	"gitlab.com/phpboyscout/go/plugin/pluginv1"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // listedKey is the one config key noddy may ask its host to resolve. The
@@ -35,9 +37,13 @@ func main() {
 		Host:    "gtb",
 		Version: "1.0.0",
 		Secrets: []string{listedKey},
-		// FlagValue stands in for a plugin's own config message: a string
-		// field and a repeated one.
-		Config: &pluginv1.FlagValue{},
+		Config:  newConfig(),
+		// Host config noddy reads field by field: a section, and each entry
+		// of a list (spec 0233).
+		ConfigKeys: []plugin.ConfigKey{
+			{Key: "kettles.main", Field: "main"},
+			{Key: "kettles.spares", Field: "spares"},
+		},
 		Commands: []*plugin.Command{
 			{
 				Name:  "echo",
@@ -55,12 +61,24 @@ func main() {
 }
 
 func printConfig(_ context.Context, inv *plugin.Invocation) error {
-	cfg := &pluginv1.FlagValue{}
+	cfg := newConfig()
 	if err := inv.Config(cfg); err != nil {
 		return err
 	}
 
-	_, err := fmt.Fprintf(inv.Stdout(), "name=%s values=%s\n", cfg.GetName(), strings.Join(cfg.GetValues(), ","))
+	data, err := protojson.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+
+	// protojson varies its spacing on purpose, and a scenario step cannot hold
+	// a quote, so both go.
+	var out bytes.Buffer
+	if err := json.Compact(&out, data); err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintln(inv.Stdout(), strings.ReplaceAll(out.String(), `"`, ""))
 
 	return err
 }

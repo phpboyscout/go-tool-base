@@ -78,7 +78,33 @@ Feature: Running a plugin
       """
     When I run gtb with "noddy config"
     Then the exit code is 0
-    And stdout contains "name=kettle values=tea,milk"
+    And stdout contains "{name:kettle,values:[tea,milk]}"
+
+  Scenario: Trusting a plugin shows each host config path it reads
+    When I run gtb with "plugin trust noddy"
+    Then the exit code is 0
+    And stdout contains "may read config kettles.main.url"
+    And stdout contains "may read config kettles.spares[].name"
+    And stdout contains "may read config kettles.spares[].url"
+
+  Scenario: Only the fields a plugin declares cross from a host section and list
+    Given a config file exists with:
+      """
+      kettles:
+        main:
+          url: https://main.test
+          auth:
+            value: s3cret
+        spares:
+          - name: old
+            url: https://old.test
+            token: s3cret
+          - name: new
+      """
+    When I run gtb with "noddy config"
+    Then the exit code is 0
+    And stdout contains "{main:{url:https://main.test},spares:[{name:old,url:https://old.test},{name:new}]}"
+    And stdout does not contain "s3cret"
 
   Scenario: Config the plugin's payload has no field for is refused, naming the key
     Given a config file exists with:
