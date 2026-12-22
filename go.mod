@@ -16,9 +16,9 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/data/azappconfig/v2 v2.3.2
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets v1.5.1
 	github.com/ProtonMail/go-crypto v1.5.2
-	github.com/aws/aws-sdk-go-v2 v1.51.0
-	github.com/aws/aws-sdk-go-v2/config v1.34.1
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.1
+	github.com/aws/aws-sdk-go-v2 v1.51.1
+	github.com/aws/aws-sdk-go-v2/config v1.34.2
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
 	github.com/charmbracelet/keygen v0.5.4
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/creack/pty v1.1.24
@@ -32,25 +32,25 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
-	gitlab.com/phpboyscout/go/awsclient v0.1.10
+	gitlab.com/phpboyscout/go/awsclient v0.1.11
 	gitlab.com/phpboyscout/go/azureclient v0.1.7
 	gitlab.com/phpboyscout/go/browser v0.2.4
-	gitlab.com/phpboyscout/go/changelog v0.6.5
+	gitlab.com/phpboyscout/go/changelog v0.6.6
 	gitlab.com/phpboyscout/go/chat v0.42.2
 	gitlab.com/phpboyscout/go/config v0.22.1
 	gitlab.com/phpboyscout/go/config-afero v0.1.19
-	gitlab.com/phpboyscout/go/config-aws-s3 v0.3.18
+	gitlab.com/phpboyscout/go/config-aws-s3 v0.3.19
 	gitlab.com/phpboyscout/go/config-aws-secrets v0.3.13
-	gitlab.com/phpboyscout/go/config-aws-ssm v0.3.16
+	gitlab.com/phpboyscout/go/config-aws-ssm v0.3.18
 	gitlab.com/phpboyscout/go/config-azure-appconfig v0.3.13
 	gitlab.com/phpboyscout/go/config-azure-blob v0.3.11
 	gitlab.com/phpboyscout/go/config-azure-keyvault v0.3.13
 	gitlab.com/phpboyscout/go/config-consul v0.3.10
 	gitlab.com/phpboyscout/go/config-dotenv v0.2.18
 	gitlab.com/phpboyscout/go/config-gcp-gcs v0.3.13
-	gitlab.com/phpboyscout/go/config-gcp-parameter v0.3.14
-	gitlab.com/phpboyscout/go/config-gcp-secret v0.3.15
-	gitlab.com/phpboyscout/go/config-hcl v0.2.17
+	gitlab.com/phpboyscout/go/config-gcp-parameter v0.3.15
+	gitlab.com/phpboyscout/go/config-gcp-secret v0.3.16
+	gitlab.com/phpboyscout/go/config-hcl v0.2.18
 	gitlab.com/phpboyscout/go/config-ini v0.2.18
 	gitlab.com/phpboyscout/go/config-json v0.2.18
 	gitlab.com/phpboyscout/go/config-keychain v0.2.18
@@ -68,15 +68,15 @@ require (
 	gitlab.com/phpboyscout/go/httpclient v0.2.11
 	gitlab.com/phpboyscout/go/mcp v0.2.12
 	gitlab.com/phpboyscout/go/observability v0.6.4
-	gitlab.com/phpboyscout/go/output v0.3.2
+	gitlab.com/phpboyscout/go/output v0.3.3
 	gitlab.com/phpboyscout/go/plugin v0.1.0
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/regexutil v0.2.4
-	gitlab.com/phpboyscout/go/repo v0.9.7
+	gitlab.com/phpboyscout/go/repo v0.9.8
 	gitlab.com/phpboyscout/go/signing v0.16.6
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.3
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
-	gitlab.com/phpboyscout/go/signing-trust v0.2.2
+	gitlab.com/phpboyscout/go/signing-trust v0.2.3
 	gitlab.com/phpboyscout/go/tls v0.2.4
 	gitlab.com/phpboyscout/go/transit v0.3.6
 	gitlab.com/phpboyscout/go/transport v0.6.11
@@ -125,23 +125,23 @@ require (
 	github.com/apparentlymart/go-textseg/v17 v17.0.1 // indirect
 	github.com/armon/go-metrics v0.4.1 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.0 // indirect
-	github.com/aws/aws-sdk-go-v2/credentials v1.22.1 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.15 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.18 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.18 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.18 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.30 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.19 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.18 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.0 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.1 // indirect
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.2 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.19 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.31 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.20 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.19 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.1 // indirect
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.53.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.16.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.41.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.57.1 // indirect
-	github.com/aws/smithy-go v1.31.1 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.2 // indirect
+	github.com/aws/smithy-go v1.31.2 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
@@ -221,7 +221,7 @@ require (
 	github.com/hashicorp/go-version v1.9.0 // indirect
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
 	github.com/hashicorp/hcl v1.0.1-vault-7 // indirect
-	github.com/hashicorp/hcl/v2 v2.25.0 // indirect
+	github.com/hashicorp/hcl/v2 v2.26.0 // indirect
 	github.com/hashicorp/serf v0.10.4 // indirect
 	github.com/hashicorp/vault/api v1.23.0 // indirect
 	github.com/huandu/xstrings v1.5.0 // indirect
