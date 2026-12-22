@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"gitlab.com/phpboyscout/go/config"
+	"gitlab.com/phpboyscout/go/config/cliflags"
 	"gitlab.com/phpboyscout/go/errorhandling"
 	"gitlab.com/phpboyscout/go/errors"
 
@@ -337,7 +338,7 @@ func configLayerOpts(opts ConfigLoadOptions) (map[p.ConfigLayer][]config.StoreOp
 	// Only flags the user actually changed contribute (the backend walks
 	// pflag's Visit), so a flag at its default never clobbers configuration.
 	if opts.Flags != nil {
-		byLayer[p.LayerFlags] = []config.StoreOption{config.WithFlags(opts.Flags, flagBindings(opts.BoundFlags)...)}
+		byLayer[p.LayerFlags] = []config.StoreOption{cliflags.With(opts.Flags, flagBindings(opts.BoundFlags)...)}
 	}
 
 	return byLayer, env, nil
@@ -433,17 +434,17 @@ func codecsFor(codecs []setup.ConfigCodec, paths []string) (map[string]config.Co
 
 // flagBindings maps author-declared bound flags (WithBoundFlags) onto flag
 // backend options; every other flag maps by the hyphen-to-dot convention.
-func flagBindings(boundFlags map[string]*pflag.Flag) []config.FlagOption {
+func flagBindings(boundFlags map[string]*pflag.Flag) []cliflags.Option {
 	// --config names the files to read and is never itself configuration.
 	// Bound as the key "config" it would sit above every file and hide the
 	// config.* subtree, config.sources included (spec 0204). An empty key is
 	// how the flag backend is told to skip a flag.
-	flagOpts := make([]config.FlagOption, 0, len(boundFlags)+1)
-	flagOpts = append(flagOpts, config.BindFlag("config", ""))
+	flagOpts := make([]cliflags.Option, 0, len(boundFlags)+1)
+	flagOpts = append(flagOpts, cliflags.Bind("config", ""))
 
 	for key, flag := range boundFlags {
 		if flag != nil {
-			flagOpts = append(flagOpts, config.BindFlag(flag.Name, key))
+			flagOpts = append(flagOpts, cliflags.Bind(flag.Name, key))
 		}
 	}
 

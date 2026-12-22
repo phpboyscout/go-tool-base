@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gitlab.com/phpboyscout/go/config"
 	configafero "gitlab.com/phpboyscout/go/config-afero"
+	"gitlab.com/phpboyscout/go/config/cliflags"
 
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
@@ -144,7 +145,7 @@ func TestCheckURLValues(t *testing.T) {
 		flags.String("registry-endpoint", "", "")
 		require.NoError(t, flags.Parse([]string{"--registry-endpoint=https://registry.example.net/v1"}))
 
-		result := checkURLValues(context.Background(), urlProps(t, config.WithBackend(config.NewFlagBackend(flags))))
+		result := checkURLValues(context.Background(), urlProps(t, config.WithBackend(cliflags.NewBackend(flags))))
 		assert.Equal(t, CheckPass, result.Status)
 		assert.Equal(t, "registry.endpoint is https://registry.example.net from flag:--registry-endpoint", result.Details)
 	})
@@ -156,7 +157,7 @@ func TestCheckURLValues(t *testing.T) {
 		flags.StringSlice("mirror", nil, "")
 		require.NoError(t, flags.Parse([]string{"--mirror=https://one.example.net/a", "--mirror=http://two.example.net/b"}))
 
-		result := checkURLValues(context.Background(), urlProps(t, config.WithBackend(config.NewFlagBackend(flags))))
+		result := checkURLValues(context.Background(), urlProps(t, config.WithBackend(cliflags.NewBackend(flags))))
 		assert.Equal(t,
 			"mirror is https://one.example.net from flag:--mirror\n"+
 				"mirror is http://two.example.net from flag:--mirror (plaintext)",

@@ -277,7 +277,7 @@ files they did. The filename derives from `Props.Tool.Name`.
 ## Binding CLI flags
 
 GTB registers and binds flags on your behalf, so you rarely touch the module's
-flag layer (`config.WithFlags` / `config.BindFlag`) directly:
+flag layer (`cliflags.With` / `cliflags.Bind`) directly:
 
 ```go
 portFlags := pflag.NewFlagSet("server", pflag.ContinueOnError)
