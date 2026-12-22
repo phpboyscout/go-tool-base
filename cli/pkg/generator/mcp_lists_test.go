@@ -48,6 +48,11 @@ func TestMCPListsFor(t *testing.T) {
 			wantErr: ErrMCPKeptOff,
 		},
 		{
+			name:    "a path beneath the plugin command is never turned on",
+			on:      []string{"plugin/foo"},
+			wantErr: ErrMCPKeptOff,
+		},
+		{
 			name:    "a command under a path turned off cannot be turned on",
 			on:      []string{"doctor/report"},
 			off:     []string{"doctor"},

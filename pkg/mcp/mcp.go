@@ -83,8 +83,8 @@ func NewCmdMCP(p *props.Props, level *slog.LevelVar, extra ...cli.Option) *setup
 // BindingOptions are GTB's conventions for the Cobra binding: a command is
 // exposed when it carries its own enable or is on the tool's enable list, and
 // neither it nor an ancestor is on the withhold list (spec 0232 D1) or kept
-// off MCP (D10); the global
-// flags withheld; and the wrapper's feature as the search group.
+// off MCP (D10); the global flags withheld; and the wrapper's feature as the
+// search group.
 func BindingOptions(p *props.Props) []mcpcobra.BindingOption {
 	withheld := withholding(p.Tool.MCP.Withhold)
 	listed := enabling(p.Tool.MCP.Enable)
