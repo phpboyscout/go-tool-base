@@ -1,0 +1,219 @@
+---
+title: Ship a plugin
+description: Build, sign and deliver a plugin for a gtb tool, ship upgrades, and ask the host for secrets and config, with what your users see at each step.
+date: 2026-12-22
+tags: [how-to, plugins, signing, sdk, release]
+authors: [Matt Cockayne <matt@phpboyscout.com>]
+---
+
+# Ship a plugin
+
+To ship a plugin, build `<tool>-<name>` for each platform, sign every binary
+with a plugin key the tool embeds, and deliver the binary with its `.sig`.
+Your users put both in the tool's plugin directory and run
+`<tool> plugin trust <name>`. Each upgrade repeats the build, the signature and
+the trust.
+
+This guide assumes a plugin written with the
+[go/plugin SDK](https://pkg.go.dev/gitlab.com/phpboyscout/go/plugin) and a tool
+with the plugin host enabled. [Ship your first plugin](../tutorials/ship-your-first-plugin.md)
+builds both from nothing.
+
+## Name it
+
+A plugin named `deploy` for the tool `mytool` is the executable
+`mytool-deploy`, or `mytool-deploy.exe` on Windows. The name must match
+`^[a-z][a-z0-9-]{0,62}$`, and `plugin.Main` takes the same name as its `Name`.
+
+It can't share a name with one of the tool's own commands or aliases. A plugin
+whose name is taken is skipped with a warning, and `doctor` fails naming it.
+`plugin` and `plugins` are always taken.
+
+## Build for each platform
+
+The plugin is an ordinary Go program, so cross-compile it as one:
+
+```bash
+for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+  GOOS=${target%/*} GOARCH=${target#*/} CGO_ENABLED=0 \
+    go build -o "dist/${target%/*}_${target#*/}/mytool-deploy$([ ${target%/*} = windows ] && echo .exe)" .
+done
+```
+
+GoReleaser does the same job if you already use it: set the binary name to
+`mytool-deploy` and add a signing step for each binary.
+
+## Sign every binary
+
+The host checks each plugin's detached OpenPGP signature against the plugin
+keys built into the tool. Sign each binary with
+[sigillum](https://sigillum.phpboyscout.uk):
+
+```bash
+sigillum sign --backend aws-kms --key-id alias/mytool-plugins \
+  --public-key plugin-key.asc dist/linux_amd64/mytool-deploy
+```
+
+That writes `mytool-deploy.sig` beside the binary. The signature belongs to
+those exact bytes, so sign after any step that changes them, such as
+stripping or notarising.
+
+For a key kept in a file, use `--backend local --key-id plugin-key.pem`. The
+`local` backend signs only with RSA keys.
+
+The key has to be one the tool already embeds. A plugin signed by a key the
+tool doesn't hold is refused at `plugin trust`. To add a key, run
+`gtb enable plugins --public-key <file>` in the tool's project and release the
+tool. Running it again adds a key rather than replacing one, so give a rotated
+key a new file name: a file with the same name and different content is
+refused. A partner's key, endorsed by yours, goes in with `--partner <file>`
+and `--endorsement <sig>` instead.
+
+## Deliver it
+
+Ship each binary with its `.sig`, for example in one archive per platform.
+Your users put both files in the tool's plugin directory: `plugins/` under the
+tool's config directory, which is `~/.mytool/plugins` unless the tool uses the
+XDG layout.
+
+To keep the binary elsewhere, such as where a package manager installs it,
+put an entry file `mytool-deploy.path` in the plugin directory holding one
+absolute path to the binary. The `.sig` then sits beside the binary, not
+beside the entry file.
+
+The binary, the entry file and every directory above either must be owned by
+the user or root and writable by nobody else. The one exception is a
+root-owned sticky directory such as `/tmp`, which is allowed above the plugin's
+directory but not as it. Tell your users to run
+`chmod go-w` on the files if their umask leaves them group-writable, because
+otherwise the host refuses the plugin and names the file to fix.
+
+## What your users run
+
+```bash
+mytool plugin trust deploy
+```
+
+```text
+trusted deploy sha256:98485cbfd2a91fe5f3d03970f5d51094060996da548e71384eee847a37404e9e
+  signed by 117948C1D68556A30B5B461A5DE872F2484FC8BC
+  commands: show
+  may read config github.url
+  may ask for secret plugins.deploy.token
+```
+
+It lists every secret the plugin may ask for, and every config path it may read
+outside its own `plugins.deploy` section, so your users can
+check them before agreeing. After that, `mytool deploy <command>` runs it. An administrator can trust it
+for every user on a machine with `plugin trust deploy --system --as <user>`;
+the [plugin reference](../reference/cli/plugin.md) covers the flags.
+
+## Ship an upgrade
+
+Build, sign and deliver the new version as before. Until each user trusts the
+new build, the tool refuses it, and what they see tells them why:
+
+- **The binary is replaced but the old `.sig` is still there:**
+
+    ```text
+    ERROR deploy: the plugin's signature does not verify: openpgp: invalid signature: RSA verification failure: signature verification failed
+    ```
+
+    Ship the `.sig` with every build.
+
+- **The new build is signed but not trusted yet:**
+
+    ```text
+    ERROR deploy: trust this build with `plugin trust deploy`: the plugin has changed since it was trusted
+    ```
+
+Trusting it again shows anything the new build asks for that the last one
+didn't, marked `(new)`, and lists anything it no longer asks for:
+
+```text
+  may ask for secret plugins.deploy.token (new)
+```
+
+So a new build can't widen what it reads without the user seeing it. Say in
+your release notes when a build asks for more, and why.
+
+## Ask for a secret
+
+List the secret in `Secrets`, under your plugin's own `plugins.<name>.`
+section, and ask for it when a command needs it:
+
+```go
+const tokenKey = "plugins.deploy.token"
+
+plugin.Main(&plugin.Plugin{
+	Name:    "deploy",
+	Host:    "mytool",
+	Secrets: []string{tokenKey},
+	// ...
+})
+
+func run(ctx context.Context, inv *plugin.Invocation) error {
+	token, err := inv.Secret(ctx, tokenKey)
+	// ...
+}
+```
+
+Your users point the key at the secret the same way gtb handles its own
+credentials, by an environment variable, a keychain entry or a literal value:
+
+```yaml
+plugins:
+  deploy:
+    token:
+      env: DEPLOY_TOKEN
+```
+
+The host resolves the secret on every ask, so a rotated credential is picked
+up without a restart. A secret outside `plugins.<name>.` is refused, and so is
+one the trust record doesn't approve.
+
+## Read config
+
+Declare a protobuf message for your settings and set it as `Config`. The host
+fills it from the `plugins.<name>` section, field by field, and
+`inv.Config(msg)` decodes it:
+
+```yaml
+plugins:
+  deploy:
+    region: eu-west-2
+    targets: [web, worker]
+```
+
+To read the tool's own config, such as a forge's URL, name the key and the
+field it fills in `ConfigKeys`:
+
+```go
+ConfigKeys: []plugin.ConfigKey{{Key: "github", Field: "forge"}},
+```
+
+Only the fields your message declares cross. If the `forge` field's message
+declares `url`, the host reads `github.url` and leaves the token beside it
+behind. Lists and maps of messages are read the same way, entry by entry.
+`plugin trust` shows the user every path you read outside your own section:
+
+```text
+  may read config github.url
+```
+
+A key that names a host credential, such as `github.auth.value`, is refused.
+A credential reaches a plugin only as a secret it asks for. The
+[plugins explanation](../explanation/components/plugins.md#running-a-plugin)
+lists every rule.
+
+## If a key leaks
+
+Revoke it, so every tool refuses plugins it signed from then on. See
+[Revoking a plugin key](../explanation/components/plugins.md#revoking-a-plugin-key).
+
+## Related
+
+- [plugin reference](../reference/cli/plugin.md)
+- [Plugins explanation](../explanation/components/plugins.md)
+- [The go/plugin SDK on pkg.go.dev](https://pkg.go.dev/gitlab.com/phpboyscout/go/plugin)
+  and [its repository](https://gitlab.com/phpboyscout/go/plugin)

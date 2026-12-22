@@ -38,6 +38,9 @@ Each part builds on the `mytool` project from Build your first CLI.
   minutes, and it needs an API key.
 - [Ship self-updates](ship-self-updates.md): watch the tool replace itself, and
   make it refuse an update it cannot verify. About fifteen minutes.
+- [Ship your first plugin](ship-your-first-plugin.md): give the tool a plugin
+  host, then write, sign, trust and run a plugin that adds a command without
+  touching the tool's binary. About twenty-five minutes.
 
 ### The web-service series
 

@@ -70,6 +70,9 @@ Build multi-level command trees (e.g. `tool deploy canary`) via the generator or
 ### [Attaching External Commands](attach-external-commands.md)
 Attach a whole Cobra command tree from a separate Go module onto the root with `gtb attach`, so it survives regeneration, no `main.go` hand-edit, no `.gtb/ignore` hack.
 
+### [Ship a Plugin](ship-a-plugin.md)
+Build, sign and deliver a plugin for every platform, ship upgrades, and ask the host for secrets and config, with what your users see at each step.
+
 ## Advanced Guides
 
 ### [Testing & Mocking](testing.md)

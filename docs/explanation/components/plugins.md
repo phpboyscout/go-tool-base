@@ -12,6 +12,12 @@ into the tool, then records its digest. A new build, a stranger's signature or a
 revoked key is refused, and the error names the fix.
 
 The design is [spec 0223](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0223-a-tool-can-ship-heavyweight-commands-as-a-plugin).
+A plugin is written with the
+[go/plugin SDK](https://pkg.go.dev/gitlab.com/phpboyscout/go/plugin), which
+needs nothing from gtb. To build one from nothing, follow
+[Ship your first plugin](../../tutorials/ship-your-first-plugin.md). To release
+and upgrade one, see [Ship a plugin](../../how-to/ship-a-plugin.md), and for
+`plugin trust` itself, the [plugin reference](../../reference/cli/plugin.md).
 
 !!! warning "Plugins are a preview"
     The plugin transport's credentials are still under review (spec 0223 D22).

@@ -160,8 +160,8 @@ out. They return to the root when the feature is turned back on. The one
 exception is a withheld path whose root an attached command could own (an attachment
 named after it, any unnamed one, or the external-commands adapter): gtb cannot
 see those commands, so it keeps the path rather than risk serving a withheld
-command. A hand-written root keeps
-such a path on the list and turns the feature on.
+command. In a hand-written root, keep such a path on the list and turn the
+feature on.
 
 ### Exposure is build-time only
 

@@ -25,6 +25,7 @@ GTB provides a set of essential built-in commands that are automatically include
 | **[Changelog](changelog.md)** | Embedded changelog display. |
 | **[MCP](mcp.md)** | AI agent integration (Model Context Protocol). |
 | **[Telemetry](telemetry.md)** | Opt-in usage telemetry status and management. (opt-in) |
+| **[Plugin](plugin.md)** | Trust, list and forget plugins, in a tool with the plugin host linked. (opt-in) |
 
 ## Framework-developer commands (`gtb`)
 
