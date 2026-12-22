@@ -686,8 +686,8 @@ gitlab.com/phpboyscout/go/chat v0.44.0 h1:WlUN+4VS6kAD+2PGnINw2jLvzmA6Rz1v96mVHJ
 gitlab.com/phpboyscout/go/chat v0.44.0/go.mod h1:zZ7e1+esI6UzX49QXSNBHpTiXk8KoFspux60JrWitgs=
 gitlab.com/phpboyscout/go/clientlifecycle v0.3.0 h1:zSrBugtDWdtMHGWtmDhTepkAu7cXnXrf1evTna++CQI=
 gitlab.com/phpboyscout/go/clientlifecycle v0.3.0/go.mod h1:NBhSVPXppy0pXxRFaO2YQnRmjT4jlnLQHl2bVaHGz4k=
-gitlab.com/phpboyscout/go/config v0.22.2 h1:cp30QsMDgj7GiQmn5KVXZJFS73eGLek02V1edBWTyIU=
-gitlab.com/phpboyscout/go/config v0.22.2/go.mod h1:wz2si2dy42KlM9bJfGM07nthJwBhk5nrV/zup2/0gBc=
+gitlab.com/phpboyscout/go/config v0.23.0 h1:tgxdOvS5yKTydZepUpB2jK72C64PgwSaPog9d7IBX1Q=
+gitlab.com/phpboyscout/go/config v0.23.0/go.mod h1:wz2si2dy42KlM9bJfGM07nthJwBhk5nrV/zup2/0gBc=
 gitlab.com/phpboyscout/go/config-afero v0.1.19 h1:lS511nnHWfJQZVLd6xD+wnl9wIETwBdqoGB5bbOM83E=
 gitlab.com/phpboyscout/go/config-afero v0.1.19/go.mod h1:ealVCBMrj9H5/5N4rIoiKG1Quvs5a6ua+EsulKwPbE4=
 gitlab.com/phpboyscout/go/config-aws-s3 v0.3.20 h1:ZdskQ1daBvqhmN29uY7TyXgWdtoagNL2Ivovh+AU8g8=

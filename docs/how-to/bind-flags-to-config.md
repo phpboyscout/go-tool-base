@@ -76,7 +76,7 @@ serve.Flags().Int("server-port", 8080, "server port for serve")
 ## How it is wired
 
 There is no post-hoc binding step: flags are declared as a store layer when the
-root pre-run builds the configuration (`config.WithFlags`), so the precedence
+root pre-run builds the configuration (`cliflags.With`), so the precedence
 is a property of layer order rather than a sequence of bind calls. The
 `RootOption`s above are the whole author-facing surface, they feed the
 flag-name-to-key mappings that construction uses.
