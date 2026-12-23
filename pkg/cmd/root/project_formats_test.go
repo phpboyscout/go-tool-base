@@ -19,6 +19,7 @@ import (
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/features"
 
+	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
@@ -161,7 +162,7 @@ func TestProjectLocalTrust_TrustedTOMLIsReadAndWritable(t *testing.T) {
 // built (spec 0204 D16).
 func TestProjectConfigLayer_RefusesTwoCandidates(t *testing.T) {
 	// Not parallel: t.Chdir is process-wide.
-	dir := t.TempDir()
+	dir := testutil.ProjectDir(t)
 	require.NoError(t, afero.WriteFile(afero.NewOsFs(), filepath.Join(dir, ".mytool.yaml"), []byte("a: 1\n"), 0o600))
 	require.NoError(t, afero.WriteFile(afero.NewOsFs(), filepath.Join(dir, ".mytool.toml"), []byte("a = 1\n"), 0o600))
 	t.Chdir(dir)

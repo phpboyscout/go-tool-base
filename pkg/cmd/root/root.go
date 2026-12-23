@@ -221,14 +221,27 @@ func projectConfigLayer(props *p.Props, cmd *cobra.Command) (string, error) {
 		return "", nil //nolint:nilerr // no working directory means no project file to find, as it always has
 	}
 
-	pc, err := setup.FindProjectConfig(props.FS, props.Tool.Name, cwd, setup.ConfigCodecsIn(props.GetFeatures()))
-	if err != nil || pc == "" {
+	found, err := setup.FindProjectConfig(props.FS, props.Tool, cwd, setup.ConfigCodecsIn(props.GetFeatures()))
+	warnIgnoredProjectConfig(props, found.Ignored)
+
+	if err != nil || found.Path == "" {
 		return "", err
 	}
 
-	props.Logger.Debug("project config layer found", "file", pc)
+	props.Logger.Debug("project config layer found", "file", found.Path)
 
-	return pc, nil
+	return found.Path, nil
+}
+
+func warnIgnoredProjectConfig(props *p.Props, ignored []setup.IgnoredProjectConfig) {
+	for _, file := range ignored {
+		use := fmt.Sprintf("--config %s", file.Path)
+		if file.Trustable {
+			use = fmt.Sprintf("%s config trust %s", props.Tool.Name, file.Path)
+		}
+
+		props.Logger.Warn("ignoring a project-local config file: "+file.Reason, "file", file.Path, "to use it", use)
+	}
 }
 
 // ErrNoConfigFile reports that none of the candidate config files exist.

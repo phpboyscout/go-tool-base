@@ -209,7 +209,10 @@ Until a project-local file is trusted, the framework ignores its self-update
 verification, telemetry, credential, forge-address and AI-provider keys, so a
 repository you clone cannot silently weaken security posture or choose where the
 tool connects. Workflow-tuning keys (logging, output,
-feature toggles) always apply, trusted or not. See
+feature toggles) always apply, trusted or not, unless the file belongs to another
+user: that one is ignored altogether until you trust it. A file in a temporary
+directory is never read as a project file, so `config trust` refuses it and names
+`--config` instead. See
 [Project-local trust](../../explanation/components/config/index.md#project-local-trust-security-keys-are-ignored-until-you-trust-the-file).
 
 ```bash

@@ -144,14 +144,15 @@ func TestFindProjectConfig(t *testing.T) {
 
 			fs := afero.NewMemMapFs()
 			require.NoError(t, fs.MkdirAll("/repo/sub/deep", 0o755))
+			require.NoError(t, fs.MkdirAll("/repo/.git", 0o755))
 
 			for _, f := range tc.files {
 				require.NoError(t, afero.WriteFile(fs, f, []byte("a: 1\n"), 0o600))
 			}
 
-			got, err := setup.FindProjectConfig(fs, "mytool", "/repo/sub/deep", tc.codecs)
+			got, err := setup.FindProjectConfig(fs, props.Tool{Name: "mytool"}, "/repo/sub/deep", tc.codecs)
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.want, got.Path)
 		})
 	}
 }
@@ -169,7 +170,7 @@ func TestFindProjectConfig_RefusesTwoInOneDirectory(t *testing.T) {
 	require.NoError(t, afero.WriteFile(fs, "/repo/.mytool.yaml", []byte("a: 1\n"), 0o600))
 	require.NoError(t, afero.WriteFile(fs, "/repo/.mytool.toml", []byte("a = 1\n"), 0o600))
 
-	_, err := setup.FindProjectConfig(fs, "mytool", "/repo", codecs)
+	_, err := setup.FindProjectConfig(fs, props.Tool{Name: "mytool"}, "/repo", codecs)
 	require.ErrorIs(t, err, setup.ErrAmbiguousProjectConfig)
 	assert.Contains(t, err.Error(), "/repo/.mytool.yaml")
 	assert.Contains(t, err.Error(), "/repo/.mytool.toml")
