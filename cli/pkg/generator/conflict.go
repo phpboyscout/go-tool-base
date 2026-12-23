@@ -37,6 +37,8 @@ const (
 	// keepReasonNotCreatedByGtb prefixes the reason for a file that existed
 	// with no recorded hash: the developer's own, never gtb's (#113).
 	keepReasonNotCreatedByGtb = "not created by gtb"
+
+	keepReasonEdited = "edited since gtb wrote it"
 )
 
 // conflictDecision is the resolver's answer for one file.
@@ -247,33 +249,6 @@ func (g *Generator) relProjectPath(fullPath string) string {
 	}
 
 	return filepath.ToSlash(rel)
-}
-
-// wiringSealed reports whether a localised, structure-aware write to fullPath is
-// forbidden, logging the skip when it is.
-//
-// This is the wiring half of spec 0188's split. A plain ignore rule does NOT
-// stop these writers, because the cost of refusing them is borne by the program
-// rather than by the file — in two different ways, both verified:
-//
-//   - refusing to register a subcommand still compiles, and the command is
-//     simply absent from the built CLI, which is worse than a build failure
-//     because nothing announces it;
-//   - refusing a hook stub leaves cmd.go referencing a function main.go never
-//     defines, which is a hard compile error.
-//
-// Only the explicit `sealed` attribute stops them (D2).
-func (g *Generator) wiringSealed(fullPath, what string) bool {
-	relPath := g.relProjectPath(fullPath)
-
-	if !g.ignoreRules().IsSealed(relPath) {
-		return false
-	}
-
-	g.props.Logger.Warn("sealed, not wired", "path", relPath, "skipped", what)
-	g.conflicts.recordSealed(relPath)
-
-	return true
 }
 
 // resolveConflict is the single conflict decision for both write paths — the

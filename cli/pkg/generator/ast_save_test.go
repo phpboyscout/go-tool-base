@@ -35,7 +35,7 @@ func TestSaveAstFile_ARenderFailureLeavesTheFile(t *testing.T) {
 		Fun: &dst.SelectorExpr{X: dst.NewIdent("."), Sel: dst.NewIdent("NewCmdStop")},
 	}})
 
-	g := &Generator{props: &props.Props{FS: fs, Logger: logger.NewNoop()}}
+	g := &Generator{config: &Config{Path: "/p"}, props: &props.Props{FS: fs, Logger: logger.NewNoop()}}
 
 	require.Error(t, g.saveAstFile(f, "/p/start/cmd.go"))
 
@@ -57,7 +57,7 @@ func TestSaveAstFile_WritesTheRenderedTree(t *testing.T) {
 	f, err := decorator.Parse("package start\n\nfunc NewCmdStart() {}\n")
 	require.NoError(t, err)
 
-	g := &Generator{props: &props.Props{FS: fs, Logger: logger.NewNoop()}}
+	g := &Generator{config: &Config{Path: "/p"}, props: &props.Props{FS: fs, Logger: logger.NewNoop()}}
 	require.NoError(t, g.saveAstFile(f, "/p/start/cmd.go"))
 
 	got, err := afero.ReadFile(fs, "/p/start/cmd.go")
@@ -114,7 +114,7 @@ func TestSaveAstFile_AFailedWriteLeavesTheFile(t *testing.T) {
 			f, err := decorator.Parse("package start\n\nfunc NewCmdStart() {}\n")
 			require.NoError(t, err)
 
-			g := &Generator{props: &props.Props{FS: wrap(base), Logger: logger.NewNoop()}}
+			g := &Generator{config: &Config{Path: "/p"}, props: &props.Props{FS: wrap(base), Logger: logger.NewNoop()}}
 			require.ErrorIs(t, g.saveAstFile(f, "/p/start/cmd.go"), errNoSpace)
 
 			got, err := afero.ReadFile(base, "/p/start/cmd.go")
@@ -137,7 +137,7 @@ func TestSaveAstFile_KeepsTheFilesMode(t *testing.T) {
 	f, err := decorator.Parse("package start\n\nfunc NewCmdStart() {}\n")
 	require.NoError(t, err)
 
-	g := &Generator{props: &props.Props{FS: fs, Logger: logger.NewNoop()}}
+	g := &Generator{config: &Config{Path: "/p"}, props: &props.Props{FS: fs, Logger: logger.NewNoop()}}
 	require.NoError(t, g.saveAstFile(f, "/p/start/cmd.go"))
 
 	info, err := fs.Stat("/p/start/cmd.go")

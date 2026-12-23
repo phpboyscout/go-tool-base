@@ -57,18 +57,22 @@ func (g *Generator) resolveCommandFileConflict(fullPath string, newContent []byt
 		return conflictDecision{Outcome: conflictWrite}
 	}
 
-	var storedHash string
+	return g.resolveConflict(fullPath, relPath, g.storedCommandHash(filepath.Base(fullPath)), newContent)
+}
 
-	if cmd, err := g.findManifestCommand(); err == nil && cmd != nil {
-		filename := filepath.Base(fullPath)
-
-		storedHash = cmd.Hashes[filename]
-		if storedHash == "" && filename == "cmd.go" {
-			storedHash = cmd.Hash
-		}
+// storedCommandHash is the hash the manifest records for one file of the
+// command being generated, or empty.
+func (g *Generator) storedCommandHash(filename string) string {
+	cmd, err := g.findManifestCommand()
+	if err != nil || cmd == nil {
+		return ""
 	}
 
-	return g.resolveConflict(fullPath, relPath, storedHash, newContent)
+	if hash := cmd.Hashes[filename]; hash != "" || filename != "cmd.go" {
+		return hash
+	}
+
+	return cmd.Hash
 }
 
 // promptOverwrite returns true if the file at path should be overwritten.

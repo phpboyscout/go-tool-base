@@ -43,9 +43,9 @@ func newSettingsSkeletonProject(t *testing.T) (*Generator, afero.Fs, logBuffer) 
 	return g, fsys, buf
 }
 
-// projectFiles reads every file under the project except the manifest, whose
+// readProjectFiles reads every file under the project except the manifest, whose
 // hashes are the generator's bookkeeping rather than project content.
-func projectFiles(t *testing.T, fsys afero.Fs) map[string]string {
+func readProjectFiles(t *testing.T, fsys afero.Fs) map[string]string {
 	t.Helper()
 
 	files := map[string]string{}
@@ -116,14 +116,14 @@ func TestSetSetting_LeavesNothingForRegenerate(t *testing.T) {
 			t.Parallel()
 
 			g, fsys, _ := newSettingsSkeletonProject(t)
-			before := projectFiles(t, fsys)
+			before := readProjectFiles(t, fsys)
 
 			require.NoError(t, g.SetSetting(context.Background(), tt.path, tt.value))
-			afterSet := projectFiles(t, fsys)
+			afterSet := readProjectFiles(t, fsys)
 			assert.Contains(t, changedFiles(before, afterSet), tt.feeds, "set writes the file the setting feeds")
 
 			require.NoError(t, g.RegenerateProject(context.Background()))
-			assert.Empty(t, changedFiles(afterSet, projectFiles(t, fsys)), "regenerate has nothing left to change")
+			assert.Empty(t, changedFiles(afterSet, readProjectFiles(t, fsys)), "regenerate has nothing left to change")
 		})
 	}
 }
@@ -144,9 +144,9 @@ func TestSetSetting_RemovesAFileTheSettingStopsProducing(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, exists)
 
-	afterUnset := projectFiles(t, fsys)
+	afterUnset := readProjectFiles(t, fsys)
 	require.NoError(t, g.RegenerateProject(context.Background()))
-	assert.Empty(t, changedFiles(afterUnset, projectFiles(t, fsys)))
+	assert.Empty(t, changedFiles(afterUnset, readProjectFiles(t, fsys)))
 }
 
 // TestSetSetting_KeepsAHandEditedFile pins spec 0218 D5: the edited file is
@@ -248,11 +248,11 @@ func TestApplyAuthorSettings_LeavesNothingForRegenerate(t *testing.T) {
 	}
 	require.NoError(t, g.ApplyAuthorSettings(context.Background(), cfg))
 
-	afterApply := projectFiles(t, fsys)
+	afterApply := readProjectFiles(t, fsys)
 	assert.Contains(t, afterApply["zensical.toml"], "described by the wizard")
 
 	require.NoError(t, g.RegenerateProject(context.Background()))
-	assert.Empty(t, changedFiles(afterApply, projectFiles(t, fsys)))
+	assert.Empty(t, changedFiles(afterApply, readProjectFiles(t, fsys)))
 }
 
 // A manifest an older gtb wrote lacks fields the commit derives and saves
@@ -368,9 +368,9 @@ func TestSetMCPExposure_LeavesNothingForRegenerate(t *testing.T) {
 	_, err := g.SetMCPExposure(context.Background(), []string{"update"}, false, MCPExposureOptions{})
 	require.NoError(t, err)
 
-	afterSet := projectFiles(t, fsys)
+	afterSet := readProjectFiles(t, fsys)
 	require.NoError(t, g.RegenerateProject(context.Background()))
-	assert.Empty(t, changedFiles(afterSet, projectFiles(t, fsys)))
+	assert.Empty(t, changedFiles(afterSet, readProjectFiles(t, fsys)))
 }
 
 // A hosted project moves to the static channel by setting its base URL and
@@ -388,7 +388,7 @@ func TestSetSetting_MovesAHostedProjectToTheStaticChannel(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, props.ReleaseSourceStatic, m.ReleaseSource.Type)
 
-	afterSet := projectFiles(t, fsys)
+	afterSet := readProjectFiles(t, fsys)
 	require.NoError(t, g.RegenerateProject(ctx))
-	assert.Empty(t, changedFiles(afterSet, projectFiles(t, fsys)))
+	assert.Empty(t, changedFiles(afterSet, readProjectFiles(t, fsys)))
 }

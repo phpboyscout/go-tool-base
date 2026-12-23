@@ -68,9 +68,11 @@ So a hand-tuned `cmd.go` with an ignore rule keeps your edits *and* keeps
 picking up new subcommands. That is almost always what you want.
 
 The same carve-out covers **creating** a command's `main.go`. If you delete one
-that a plain rule covers, the generator writes it back, the rendered `cmd.go`
-references the `Run…` function that file defines, so refusing would leave a
-package that does not compile. Use `sealed` when you mean it should stay gone.
+that a plain rule covers, the generator writes it back when another file in the
+folder calls a function it defined, because refusing would leave a package that
+does not compile. It holds only the functions that are missing. When nothing
+calls into it, as with a hand-written `cmd.go`, it stays gone. Use `sealed` when
+you mean it should stay gone whatever calls it.
 
 ### When you really do mean "never touch this"
 
@@ -371,7 +373,9 @@ handled specially so hand-added prose is never silently discarded:
   like `my file.yaml` still matches that path. An unrecognised trailing word
   makes the whole line the pattern, `gtb ignore check` will show it matching
   nothing.
-- The `--force` flag does **not** override ignore rules. Ignored files stay ignored regardless.
+- The `--force` flag does **not** override ignore rules. Ignored files stay ignored regardless, a command's `main.go` included.
+- A rule also covers a file that does not exist yet, so the generator does not create it. A command's `main.go` under a plain rule is the one exception, described above.
+- A rule stops a deletion as well. When you turn a command's initialiser off, an `init.go` that a rule covers stays, and so does one you have edited or written yourself.
 - The ignore check takes precedence over the overwrite mode: an ignored path is never written, even under `--overwrite allow` or `enable signing`'s "allow" overwrite.
 - Rules cover command files as well as skeleton files: `pkg/cmd/deploy/cmd.go` is
   a valid pattern, and `gtb ignore check`, `gtb ignore list`, `gtb doctor` and

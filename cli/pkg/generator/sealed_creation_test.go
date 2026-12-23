@@ -21,10 +21,10 @@ import (
 // main.go and deleting it got the file recreated on the next regeneration.
 //
 // Its sibling branch in the same function was already correct: when main.go is
-// preserved, ensureHookStubs guards with wiringSealed. Only the create branch
+// preserved, ensureHookStubs guards with the gate's sealed check. Only the create branch
 // was missing the check.
 //
-// wiringSealed is the right predicate rather than IsIgnored, because 0188 D2
+// The sealed check is the right predicate rather than IsIgnored, because 0188 D2
 // deliberately lets a *plain* ignore rule through here. Refusing to create
 // main.go leaves the rendered cmd.go referencing a RunX the package never
 // defines, which is a hard compile error — so only the explicit `sealed`
@@ -54,6 +54,7 @@ func sealedCreationFixture(t *testing.T, ignoreFile string) (*Generator, string)
 func executionData() *templates.CommandData {
 	return &templates.CommandData{
 		Name:       "lexicon",
+		Package:    "lexicon",
 		PascalName: "Lexicon",
 		Hashes:     map[string]string{},
 	}
@@ -97,6 +98,8 @@ func TestHandleExecutionFile_PlainIgnoreRuleStillCreates(t *testing.T) {
 	// refusal breaks the build. cmd.go references RunLexicon, so a missing
 	// main.go does not compile — this file has to be written.
 	g, cmdDir := sealedCreationFixture(t, "pkg/cmd/lexicon/main.go\n")
+	require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(cmdDir, "cmd.go"),
+		[]byte("package lexicon\n\nfunc run() { RunLexicon() }\n"), DefaultFileMode))
 
 	require.NoError(t, g.handleExecutionFile(context.Background(), cmdDir, executionData()))
 

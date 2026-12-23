@@ -548,14 +548,12 @@ func readMCPHintField(kv *dst.KeyValueExpr, hints *setup.MCPHints) {
 	}
 }
 
-// detectInitializer sets cmd.WithInitializer if an init.go file exists in the
-// same directory as path, which is the canonical indicator that the command was
-// generated with the Config Initialiser option.
+// detectInitializer sets cmd.WithInitializer when the init.go beside path is the
+// one gtb generates for the command, whose name is the folder's.
 func (g *Generator) detectInitializer(path string, cmd *ManifestCommand) {
-	initPath := filepath.Join(filepath.Dir(path), "init.go")
-	if exists, _ := afero.Exists(g.props.FS, initPath); exists {
-		cmd.WithInitializer = true
-	}
+	dir := filepath.Dir(path)
+
+	cmd.WithInitializer = g.registersInitialiser(filepath.Join(dir, "init.go"), PascalCase(filepath.Base(dir)))
 }
 
 // detectConfigValidation sets cmd.WithConfigValidation if a config.go file

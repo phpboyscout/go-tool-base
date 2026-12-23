@@ -9,7 +9,6 @@ import (
 	"go/token"
 	"io"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -40,7 +39,7 @@ func (g *Generator) ensureHookStubs(ctx context.Context, mainPath string, data t
 }
 
 func (g *Generator) ensureStubs(ctx context.Context, mainPath string, data templates.CommandData, withRun bool) error {
-	if g.wiringSealed(mainPath, "injecting hook stubs") {
+	if g.files().sealed(mainPath, "injecting hook stubs") {
 		return nil
 	}
 
@@ -130,14 +129,11 @@ func (g *Generator) ensureStubs(ctx context.Context, mainPath string, data templ
 		return nil
 	}
 
-	if err := afero.WriteFile(g.props.FS, mainPath, []byte(content), DefaultFileMode); err != nil {
-		return errors.Newf("failed to write %s: %w", mainPath, err)
+	if err := g.files().wire(mainPath, "injecting hook stubs", []byte(content)); err != nil {
+		return err
 	}
 
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
-		cmd := exec.CommandContext(ctx, "go", "fmt", mainPath)
-		_ = cmd.Run()
-	}
+	g.files().format(ctx, mainPath)
 
 	return nil
 }
@@ -342,6 +338,97 @@ func declaresFunc(f *dst.File, funcName string) bool {
 	}
 
 	return false
+}
+
+// onlyCalled narrows data to the functions the other files of cmdDir call and
+// none of them declares.
+func (g *Generator) onlyCalled(cmdDir string, data templates.CommandData) templates.CommandData {
+	siblings := g.siblingFiles(cmdDir, data.Package)
+
+	missing := func(prefix string) bool {
+		name := prefix + data.PascalName
+
+		return slices.ContainsFunc(siblings, func(f *dst.File) bool { return refersTo(f, named(name)) }) &&
+			!slices.ContainsFunc(siblings, func(f *dst.File) bool { return declares(f, name) })
+	}
+
+	data.PureGroup = !missing("Run")
+	data.PersistentPreRun = missing("PersistentPreRun")
+	data.PreRun = missing("PreRun")
+	data.FlagsHook = missing("Flags")
+	data.WithInitializer = missing("Init")
+
+	return data
+}
+
+func (g *Generator) siblingFiles(cmdDir, pkg string) []*dst.File {
+	entries, err := afero.ReadDir(g.props.FS, cmdDir)
+	if err != nil {
+		return nil
+	}
+
+	var files []*dst.File
+
+	for _, entry := range entries {
+		if f, _ := g.parseBesideMainFile(cmdDir, entry); f != nil && f.Name.Name == pkg {
+			files = append(files, f)
+		}
+	}
+
+	return files
+}
+
+func named(name string) func(*dst.Ident) bool {
+	return func(id *dst.Ident) bool { return id.Name == name }
+}
+
+// registersInitialiser reports whether the file declares the initialiser type
+// gtb generates for the command and registers it. The name of the file proves
+// nothing: init.go is an ordinary Go file name (#319).
+func (g *Generator) registersInitialiser(path, pascalName string) bool {
+	src, err := afero.ReadFile(g.props.FS, path)
+	if err != nil {
+		return false
+	}
+
+	f, err := decorator.Parse(src)
+	if err != nil {
+		g.props.Logger.Warn("cannot tell whether this file registers an initialiser, because it does not parse",
+			"path", g.relProjectPath(path), "error", err)
+
+		return false
+	}
+
+	typeName := pascalName + "Initialiser"
+	if !declares(f, typeName) {
+		return false
+	}
+
+	return slices.ContainsFunc(f.Decls, func(d dst.Decl) bool {
+		fn, ok := d.(*dst.FuncDecl)
+
+		return ok && fn.Recv == nil && fn.Name.Name == "init" && callsRegisterWith(fn.Body, typeName)
+	})
+}
+
+// callsRegisterWith reports whether body passes typeName to a call of Register.
+func callsRegisterWith(body *dst.BlockStmt, typeName string) bool {
+	found := false
+
+	dst.Inspect(body, func(n dst.Node) bool {
+		call, ok := n.(*dst.CallExpr)
+		if !ok {
+			return !found
+		}
+
+		if sel, ok := call.Fun.(*dst.SelectorExpr); ok && sel.Sel.Name == "Register" {
+			found = found || slices.ContainsFunc(call.Args, func(arg dst.Expr) bool { return refersTo(arg, named(typeName)) })
+		}
+
+		return !found
+	})
+
+	return found
 }
 
 // bodyIsSentinelReturn reports whether fn's body is the single statement

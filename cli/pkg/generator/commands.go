@@ -498,12 +498,6 @@ func (g *Generator) convertManifestFlagsToTemplate(mFlags []ManifestFlag) []temp
 }
 
 func (g *Generator) performGeneration(ctx context.Context, cmdDir string, data *templates.CommandData) error {
-	g.props.Logger.Debug("creating command directory", "path", cmdDir)
-
-	if err := g.props.FS.MkdirAll(cmdDir, os.ModePerm); err != nil {
-		return errors.Newf("failed to create directory %s: %w", cmdDir, err)
-	}
-
 	g.props.Logger.Debug("command generation settings",
 		"command", data.Name,
 		"with_assets", data.WithAssets,

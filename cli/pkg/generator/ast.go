@@ -63,7 +63,7 @@ func (g *Generator) registerSubcommand() (parentRegistration, error) {
 		return parentUntouched, err
 	}
 
-	if g.wiringSealed(ctx.parentFile, "registering subcommand "+g.config.Name) {
+	if g.files().sealed(ctx.parentFile, "registering subcommand "+g.config.Name) {
 		return parentUntouched, nil
 	}
 
@@ -797,8 +797,8 @@ func (g *Generator) insertGeneric(fn *dst.FuncDecl, stmt dst.Stmt) {
 	fn.Body.List = append(fn.Body.List, stmt)
 }
 
-// saveAstFile renders f in full before it touches path, and replaces path by
-// rename, so a failed render or write leaves the file as it was (#301).
+// saveAstFile renders f in full before it touches path, so a failed render
+// leaves the file as it was (#301).
 func (g *Generator) saveAstFile(f *dst.File, path string) error {
 	g.props.Logger.Debug("writing modified AST", "path", path)
 
@@ -807,26 +807,7 @@ func (g *Generator) saveAstFile(f *dst.File, path string) error {
 		return errors.Wrapf(err, "rendering %s", path)
 	}
 
-	mode := os.FileMode(DefaultFileMode)
-	if info, err := g.props.FS.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	}
-
-	temporary := path + ".tmp"
-
-	if err := afero.WriteFile(g.props.FS, temporary, rendered.Bytes(), mode); err != nil {
-		_ = g.props.FS.Remove(temporary)
-
-		return errors.Wrapf(err, "writing %s", path)
-	}
-
-	if err := g.props.FS.Rename(temporary, path); err != nil {
-		_ = g.props.FS.Remove(temporary)
-
-		return errors.Wrapf(err, "replacing %s", path)
-	}
-
-	return nil
+	return g.files().wire(path, "editing registrations", rendered.Bytes())
 }
 
 func (g *Generator) getModuleName() (string, error) {
@@ -941,7 +922,7 @@ func (g *Generator) deregisterSubcommand() (parentRegistration, error) {
 		return parentUntouched, err
 	}
 
-	if g.wiringSealed(ctx.parentFile, "deregistering subcommand "+g.config.Name) {
+	if g.files().sealed(ctx.parentFile, "deregistering subcommand "+g.config.Name) {
 		return parentUntouched, nil
 	}
 

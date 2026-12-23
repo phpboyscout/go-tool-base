@@ -336,10 +336,6 @@ func (g *Generator) regenerateCommand(ctx context.Context, cmd ManifestCommand, 
 		return templates.CommandData{}, err
 	}
 
-	if err := g.props.FS.MkdirAll(cmdDir, DefaultDirMode); err != nil {
-		return templates.CommandData{}, errors.Newf("failed to create command directory: %w", err)
-	}
-
 	data := g.prepareRegenerationData(cmd)
 
 	if err := g.performGeneration(ctx, cmdDir, &data); err != nil {
@@ -376,10 +372,6 @@ func (g *Generator) regenerateCommandRecursive(ctx context.Context, cmd Manifest
 	}
 
 	g.props.Logger.Info("regenerating command", "name", cmd.Name, "path", cmdDir)
-
-	if err := g.props.FS.MkdirAll(cmdDir, DefaultDirMode); err != nil {
-		return errors.Newf("failed to create command directory: %w", err)
-	}
 
 	data := g.prepareRegenerationData(cmd)
 

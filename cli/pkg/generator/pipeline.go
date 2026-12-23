@@ -177,7 +177,7 @@ func (g *Generator) reRegisterChildCommands(cmdDir string, hashes map[string]str
 
 	// Every child re-registers into this same parent cmd.go, so a sealed parent
 	// is checked once here rather than once per child.
-	if g.wiringSealed(filepath.Join(cmdDir, "cmd.go"), "re-registering child commands") {
+	if g.files().sealed(filepath.Join(cmdDir, "cmd.go"), "re-registering child commands") {
 		return nil
 	}
 

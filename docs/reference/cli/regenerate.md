@@ -39,7 +39,7 @@ Persistent flags:
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--path, -p` | `.` | Project root. |
-| `--force` | `false` | Overwrite existing `main.go` implementation files. On a flat-layout project, also migrates the docs to the [Diátaxis layout](../../explanation/concepts/documentation-layout.md). |
+| `--force` | `false` | Overwrite existing `main.go` implementation files, except those a rule in `.gtb/ignore` covers. On a flat-layout project, also migrates the docs to the [Diátaxis layout](../../explanation/concepts/documentation-layout.md). |
 | `--overwrite` | `ask` | Conflict handling: `allow`, `deny`, or `ask`. Applies to every generated file: skeleton assets and per-command `cmd.go`/`init.go`/`main_test.go` alike. |
 | `--update-docs` | `false` | Rewrite the command documentation with a model. It is an explicit ask, so it holds under `--ci` too. Without it or `--ai` a regenerate never consults a chat provider: a missing page gets boilerplate and an existing one is left alone, whatever the manifest or config says ([#35](https://gitlab.com/phpboyscout/go-tool-base/-/issues/35), [spec 0211](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0211-ai-generation-is-an-explicit-choice)). |
 | `--no-verify` | `false` | Skip `go mod tidy` and `golangci-lint` afterwards; exit 0 unverified (see exit codes). |

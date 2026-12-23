@@ -131,6 +131,7 @@ func TestGenerateCommandFile_DroppingTheInitializerRemovesIt(t *testing.T) {
 	configFile := filepath.Join(filesCmdDir(), "config.go")
 	require.NoError(t, afero.WriteFile(fs, initFile, []byte("package widget\n"), DefaultFileMode))
 	require.NoError(t, afero.WriteFile(fs, configFile, []byte("package widget\n"), DefaultFileMode))
+	recordHash(t, fs, "init.go", calculateHash([]byte("package widget\n")))
 
 	data := widgetData()
 	require.NoError(t, g.GenerateCommandFile(context.Background(), filesCmdDir(), data))
@@ -172,22 +173,22 @@ func TestGenerateCommandFile_ReportsEachWriteFailure(t *testing.T) {
 		prepare func(*templates.CommandData)
 		want    string
 	}{
-		{file: "cmd.go", want: "failed to create registration file"},
-		{file: "main.go", want: "failed to create execution file"},
+		{file: "cmd.go", want: "failed to write registration file"},
+		{file: "main.go", want: "failed to write execution file"},
 		{
 			file:    "init.go",
 			prepare: func(d *templates.CommandData) { d.WithInitializer = true },
-			want:    "failed to create initializer file",
+			want:    "failed to write initializer file",
 		},
 		{
 			file:    "config.go",
 			prepare: func(d *templates.CommandData) { d.WithConfigValidation = true },
-			want:    "failed to create config validation file",
+			want:    "failed to write config validation file",
 		},
 		{
 			file:    "main_test.go",
 			prepare: func(d *templates.CommandData) { d.TestCode = "package widget_test\n" },
-			want:    "failed to create test file",
+			want:    "failed to write test file",
 		},
 	}
 
@@ -220,8 +221,10 @@ func TestHandleInitializerFile_ReportsARefusedRemoval(t *testing.T) {
 
 	g := newFilesGenerator(t, faultFs{Fs: mem, refuse: initFile}, nil)
 
+	recordHash(t, mem, "init.go", calculateHash([]byte("package widget\n")))
+
 	data := widgetData()
-	data.Hashes = map[string]string{"init.go": "stale"}
+	data.Hashes = map[string]string{}
 
 	err := g.handleInitializerFile(filesCmdDir(), data)
 	require.Error(t, err)
@@ -296,9 +299,9 @@ func TestSeedAssetFile(t *testing.T) {
 		fs   faultFs
 		want string
 	}{
-		{name: "directory refused", fs: faultFs{refuse: filepath.Dir(path)}, want: "failed to create asset directory"},
-		{name: "create refused", fs: faultFs{refuse: path}, want: "failed to create config file"},
-		{name: "stat refused", fs: faultFs{refuseStat: path}, want: "failed to check for config file"},
+		{name: "directory refused", fs: faultFs{refuse: filepath.Dir(path)}, want: "failed to seed config file"},
+		{name: "create refused", fs: faultFs{refuse: path}, want: "failed to seed config file"},
+		{name: "stat refused", fs: faultFs{refuseStat: path}, want: "failed to seed config file"},
 	}
 
 	for _, tt := range tests {
@@ -324,7 +327,7 @@ func TestGenerateAssetFiles_SurfacesASeedFailure(t *testing.T) {
 
 	err := g.generateAssetFiles(filesCmdDir())
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to create asset directory")
+	assert.Contains(t, err.Error(), "failed to seed config file")
 }
 
 func TestWriteVerb(t *testing.T) {

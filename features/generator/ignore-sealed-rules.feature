@@ -96,3 +96,17 @@ Feature: .gtb/ignore distinguishes regeneration from wiring
     And I run gtb in the project with "regenerate project --overwrite allow"
     Then the project exit code is 0
     And the generated "pkg/cmd/lexicon/main.go" file exists
+
+  Scenario: Regenerating leaves an init.go the developer wrote
+    # init.go is an ordinary Go file name, so finding one proves nothing: gtb
+    # deletes only the one it generated, and rebuilding the manifest reads only
+    # that one as an initialiser. Implements spec 0234 D3.
+    Given a freshly generated gtb project
+    When I run gtb in the project with "generate command --name deploy --short deploy-cmd"
+    And the project has a file "pkg/cmd/deploy/init.go" holding 'package deploy; func init() {}'
+    And I run gtb in the project with "regenerate project --force"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/deploy/init.go" file contains "func init() {}"
+    When I run gtb in the project with "regenerate manifest"
+    Then the project exit code is 0
+    And the project manifest does not contain "with_initializer: true"

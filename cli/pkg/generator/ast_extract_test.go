@@ -866,7 +866,7 @@ func TestDetectInitializerAndConfigValidation(t *testing.T) {
 
 	dir := "/work/pkg/cmd/sample"
 	require.NoError(t, fs.MkdirAll(dir, 0o755))
-	require.NoError(t, afero.WriteFile(fs, filepath.Join(dir, "init.go"), []byte("package sample\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, filepath.Join(dir, "init.go"), []byte(renderInitialiser(t, "sample")), 0o644))
 	require.NoError(t, afero.WriteFile(fs, filepath.Join(dir, "config.go"), []byte("package sample\n"), 0o644))
 
 	cmd := &ManifestCommand{}
@@ -875,6 +875,12 @@ func TestDetectInitializerAndConfigValidation(t *testing.T) {
 
 	assert.True(t, cmd.WithInitializer)
 	assert.True(t, cmd.WithConfigValidation)
+
+	require.NoError(t, afero.WriteFile(fs, filepath.Join(dir, "init.go"), []byte("package sample\n"), 0o644))
+
+	cmd = &ManifestCommand{}
+	g.detectInitializer(filepath.Join(dir, "cmd.go"), cmd)
+	assert.False(t, cmd.WithInitializer, "the file's name alone proves nothing")
 
 	// Absent files leave the flags false.
 	emptyDir := "/work/pkg/cmd/empty"

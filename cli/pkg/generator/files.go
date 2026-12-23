@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
-	"os/exec"
 	"path/filepath"
 
 	"github.com/spf13/afero"
@@ -63,34 +61,13 @@ func (g *Generator) generateAssetFiles(cmdDir string) error {
 
 // seedAssetFile writes content to path unless the file already exists.
 func (g *Generator) seedAssetFile(path, content string) error {
-	if err := g.props.FS.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
-		return errors.Newf("failed to create asset directory: %w", err)
-	}
-
-	exists, err := afero.Exists(g.props.FS, path)
+	decision, err := g.files().render(path, starterFile, []byte(content))
 	if err != nil {
-		return errors.Newf("failed to check for config file: %w", err)
+		return errors.Newf("failed to seed config file: %w", err)
 	}
 
-	if exists {
+	if decision.Outcome == conflictKeep {
 		g.props.Logger.Warn("config file already exists, skipping creation", "path", path)
-
-		return nil
-	}
-
-	f, err := g.props.FS.Create(path)
-	if err != nil {
-		return errors.Newf("failed to create config file: %w", err)
-	}
-
-	if _, err := f.WriteString(content); err != nil {
-		_ = f.Close()
-
-		return errors.Newf("failed to write config file: %w", err)
-	}
-
-	if err := f.Close(); err != nil {
-		return errors.Newf("failed to close config file: %w", err)
 	}
 
 	return nil
@@ -166,7 +143,12 @@ func (g *Generator) generateRegistrationFile(cmdDir string, data templates.Comma
 	content := buf.Bytes()
 	newHash := calculateHash(content)
 
-	if decision := g.resolveCommandFileConflict(cmdPath, content); !decision.Write() {
+	decision, err := g.files().render(cmdPath, ownedByHash, content)
+	if err != nil {
+		return "", false, errors.Newf("failed to write registration file: %w", err)
+	}
+
+	if !decision.Write() {
 		// Kept or ignored: leave the file alone and carry on. The recorded
 		// hash is the resolver's, not this render's — see D3/D4 of spec 0187.
 		g.props.Logger.Info(fmt.Sprintf("Keeping registration file: %s", cmdPath))
@@ -178,20 +160,7 @@ func (g *Generator) generateRegistrationFile(cmdDir string, data templates.Comma
 
 	// Logged after the decision, so the line says what happened (#32).
 	g.props.Logger.Info(fmt.Sprintf("%s registration file: %s", g.writeVerb(), cmdPath))
-	g.props.Logger.Debug("writing registration file", "path", cmdPath, "bytes", len(content), "hash", newHash)
-
-	out, err := g.props.FS.Create(cmdPath)
-	if err != nil {
-		return "", false, errors.Newf("failed to create registration file: %w", err)
-	}
-
-	defer func() {
-		_ = out.Close()
-	}()
-
-	if _, err := out.Write(content); err != nil {
-		return "", false, errors.Newf("failed to write registration file: %w", err)
-	}
+	g.props.Logger.Debug("wrote registration file", "path", cmdPath, "bytes", len(content), "hash", newHash)
 
 	return newHash, false, nil
 }
@@ -199,55 +168,82 @@ func (g *Generator) generateRegistrationFile(cmdDir string, data templates.Comma
 func (g *Generator) handleExecutionFile(ctx context.Context, cmdDir string, data *templates.CommandData) error {
 	mainFile := filepath.Join(cmdDir, "main.go")
 
-	// A seal forbids every write to the path, creation included (0188 D3). The
-	// preserve branch below already checks this inside ensureHookStubs; without
-	// the same check here, sealing a main.go and deleting it got the file
-	// recreated on the next run, and `ignore check` reported `sealed` while the
-	// generator wrote anyway (issue #17).
-	//
-	// wiringSealed rather than IsIgnored, deliberately: 0188 D2 lets a *plain*
-	// ignore rule through here, because the rendered cmd.go references a RunX
-	// this file defines and refusing to write it is a hard compile error. Only
-	// the explicit `sealed` attribute — where the developer has accepted that
-	// consequence — stops it, and the refusal is recorded so the end-of-run
-	// summary names it (D6).
-	if g.wiringSealed(mainFile, "creating the execution file") {
+	if g.files().sealed(mainFile, "writing the execution file") {
 		return nil
 	}
 
 	wanted := g.withoutDeclared(cmdDir, *data)
-	exists, _ := afero.Exists(g.props.FS, mainFile)
+
+	if g.hasMainFile(cmdDir) {
+		return g.updateExecutionFile(ctx, mainFile, wanted)
+	}
+
+	if g.ignoreRules().IsIgnored(g.relProjectPath(mainFile)) {
+		return g.createCalledExecutionFile(ctx, cmdDir, wanted)
+	}
 
 	// A pure group has no run function, so main.go exists only to hold whatever
 	// hooks the command asked for. With none, there is nothing to put in it and
 	// creating it would leave a file defining nothing.
-	if !exists && !mainFileHasContent(wanted) {
+	if !mainFileHasContent(wanted) {
 		g.props.Logger.Debug("no execution file needed: the command defines no functions of its own",
 			"path", mainFile)
 
 		return nil
 	}
 
-	if !exists || g.config.Force {
-		g.props.Logger.Info(fmt.Sprintf("%s execution file: %s", g.writeVerb(), mainFile))
+	return g.updateExecutionFile(ctx, mainFile, wanted)
+}
 
-		if err := g.generateExecutionFile(ctx, cmdDir, wanted); err != nil {
-			return err
-		}
+// updateExecutionFile renders main.go where the gate allows it, and otherwise
+// adds only the functions cmd.go calls and the file lacks.
+func (g *Generator) updateExecutionFile(ctx context.Context, mainFile string, data templates.CommandData) error {
+	content := templates.CommandExecution(data)
 
-		if data.FullFileContent == "" {
-			return nil
-		}
-
-		// AI-written content holds Run<Name> and none of the hooks cmd.go calls.
-		// No Run stub: one it misnamed has to fail to compile for the repair
-		// agent to see it.
-		return g.ensureStubs(ctx, mainFile, wanted, false)
+	decision, err := g.files().render(mainFile, commandMain, []byte(content))
+	if err != nil {
+		return errors.Newf("failed to write execution file: %w", err)
 	}
 
-	// main.go is being preserved — inject any hook stubs that the options
-	// require but that don't yet exist in the file.
-	return g.ensureHookStubs(ctx, mainFile, wanted)
+	if !decision.Write() {
+		return g.ensureHookStubs(ctx, mainFile, data)
+	}
+
+	return g.finishExecutionFile(ctx, mainFile, data)
+}
+
+// createCalledExecutionFile writes a missing main.go that a plain rule covers,
+// holding only the functions the folder's other files call and none declares.
+func (g *Generator) createCalledExecutionFile(ctx context.Context, cmdDir string, data templates.CommandData) error {
+	mainFile := filepath.Join(cmdDir, "main.go")
+
+	called := g.onlyCalled(cmdDir, data)
+	if !mainFileHasContent(called) {
+		g.props.Logger.Debug("covered by .gtb/ignore, and nothing calls into it", "path", mainFile)
+		g.conflicts.recordIgnored(g.relProjectPath(mainFile))
+
+		return nil
+	}
+
+	if err := g.files().renderCalledMain(mainFile, []byte(templates.CommandExecution(called))); err != nil {
+		return errors.Newf("failed to write execution file: %w", err)
+	}
+
+	return g.finishExecutionFile(ctx, mainFile, called)
+}
+
+func (g *Generator) finishExecutionFile(ctx context.Context, mainFile string, data templates.CommandData) error {
+	g.props.Logger.Info(fmt.Sprintf("%s execution file: %s", g.writeVerb(), mainFile))
+	g.files().format(ctx, mainFile)
+
+	if data.FullFileContent == "" {
+		return nil
+	}
+
+	// AI-written content holds Run<Name> and none of the hooks cmd.go calls.
+	// No Run stub: one it misnamed has to fail to compile for the repair
+	// agent to see it.
+	return g.ensureStubs(ctx, mainFile, data, false)
 }
 
 func (g *Generator) handleInitializerFile(cmdDir string, data *templates.CommandData) error {
@@ -266,14 +262,38 @@ func (g *Generator) handleInitializerFile(cmdDir string, data *templates.Command
 		return nil
 	}
 
-	if exists, _ := afero.Exists(g.props.FS, initFile); exists {
-		g.props.Logger.Info("removing initializer file", "path", initFile)
+	return g.dropInitializerFile(initFile, data)
+}
 
-		if err := g.props.FS.Remove(initFile); err != nil {
-			return errors.Newf("failed to remove initializer file: %w", err)
-		}
+// dropInitializerFile cleans up the init.go of a command whose initialiser is
+// off. A file that neither has a recorded hash nor registers an initialiser is
+// the author's own, and is not looked at further (#319).
+func (g *Generator) dropInitializerFile(initFile string, data *templates.CommandData) error {
+	storedHash := g.storedCommandHash("init.go")
+	registers := g.registersInitialiser(initFile, data.PascalName)
 
-		delete(data.Hashes, "init.go")
+	if storedHash == "" && !registers {
+		return nil
+	}
+
+	removed, err := g.files().cleanUp(initFile, storedHash)
+	if err != nil {
+		return errors.Newf("failed to remove initializer file: %w", err)
+	}
+
+	if removed {
+		g.props.Logger.Info("removed initializer file", "path", initFile)
+
+		return nil
+	}
+
+	if kept, _ := afero.Exists(g.props.FS, initFile); kept && storedHash != "" {
+		data.Hashes["init.go"] = storedHash
+	}
+
+	if registers {
+		g.props.Logger.Warn("the initialiser is off, but init.go is kept and still registers it, so it still runs",
+			"command", data.Name, "path", g.relProjectPath(initFile))
 	}
 
 	return nil
@@ -290,67 +310,19 @@ func (g *Generator) handleConfigValidationFile(ctx context.Context, cmdDir strin
 		return nil
 	}
 
-	exists, _ := afero.Exists(g.props.FS, configFile)
-	if exists {
-		g.props.Logger.Debug("config validation file already exists, preserving user customisations", "path", configFile)
+	decision, err := g.files().render(configFile, commandConfig, []byte(templates.CommandConfigValidation(*data)))
+	if err != nil {
+		return errors.Newf("failed to write config validation file: %w", err)
+	}
+
+	if !decision.Write() {
+		g.props.Logger.Debug("leaving the config validation file alone", "path", configFile)
 
 		return nil
 	}
 
 	g.props.Logger.Info(fmt.Sprintf("%s config validation file: %s", g.writeVerb(), configFile))
-
-	content := templates.CommandConfigValidation(*data)
-
-	out, err := g.props.FS.Create(configFile)
-	if err != nil {
-		return errors.Newf("failed to create config validation file: %w", err)
-	}
-
-	defer func() {
-		_ = out.Close()
-	}()
-
-	if _, err := out.WriteString(content); err != nil {
-		return errors.Newf("failed to write config validation file: %w", err)
-	}
-
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
-		cmd := exec.CommandContext(ctx, "go", "fmt", configFile)
-		_ = cmd.Run()
-	}
-
-	return nil
-}
-
-func (g *Generator) generateExecutionFile(ctx context.Context, cmdDir string, data templates.CommandData) error {
-	mainPath := filepath.Join(cmdDir, "main.go")
-
-	g.props.Logger.Debug("rendering execution template", "path", mainPath)
-
-	mainContent := templates.CommandExecution(data)
-
-	out, err := g.props.FS.Create(mainPath)
-	if err != nil {
-		return errors.Newf("failed to create execution file: %w", err)
-	}
-
-	defer func() {
-		_ = out.Close()
-	}()
-
-	if _, err := out.WriteString(mainContent); err != nil {
-		return errors.Newf("failed to write execution file: %w", err)
-	}
-
-	g.props.Logger.Debug("wrote execution file", "path", mainPath, "bytes", len(mainContent))
-
-	// Run go fmt on main.go if using OS filesystem
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
-		g.props.Logger.Debug("running go fmt", "path", mainPath)
-
-		cmd := exec.CommandContext(ctx, "go", "fmt", mainPath)
-		_ = cmd.Run()
-	}
+	g.files().format(ctx, configFile)
 
 	return nil
 }
@@ -369,19 +341,13 @@ func (g *Generator) generateInitializerFile(cmdDir string, data templates.Comman
 
 	content := buf.Bytes()
 
-	if decision := g.resolveCommandFileConflict(cmdPath, content); !decision.Write() {
-		return decision.RecordHash, nil
-	}
-
-	out, err := g.props.FS.Create(cmdPath)
+	decision, err := g.files().render(cmdPath, ownedByHash, content)
 	if err != nil {
-		return "", errors.Newf("failed to create initializer file: %w", err)
+		return "", errors.Newf("failed to write initializer file: %w", err)
 	}
 
-	defer func() { _ = out.Close() }()
-
-	if _, err := out.Write(content); err != nil {
-		return "", errors.Newf("failed to write initializer file: %w", err)
+	if !decision.Write() {
+		return decision.RecordHash, nil
 	}
 
 	hash := calculateHash(content)
@@ -402,32 +368,18 @@ func (g *Generator) generateTestFile(ctx context.Context, cmdDir string, data te
 
 	g.props.Logger.Debug("generating test file", "path", testPath)
 
-	if decision := g.resolveCommandFileConflict(testPath, []byte(data.TestCode)); !decision.Write() {
-		return decision.RecordHash, nil
-	}
-
-	out, err := g.props.FS.Create(testPath)
+	decision, err := g.files().render(testPath, ownedByHash, []byte(data.TestCode))
 	if err != nil {
-		return "", errors.Newf("failed to create test file: %w", err)
+		return "", errors.Newf("failed to write test file: %w", err)
 	}
 
-	defer func() {
-		_ = out.Close()
-	}()
-
-	if _, err := out.WriteString(data.TestCode); err != nil {
-		return "", errors.Newf("failed to write test file: %w", err)
+	if !decision.Write() {
+		return decision.RecordHash, nil
 	}
 
 	g.props.Logger.Debug("wrote test file", "path", testPath, "bytes", len(data.TestCode))
 
-	// Run go fmt on main_test.go if using OS filesystem
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
-		g.props.Logger.Debug("running go fmt", "path", testPath)
-
-		cmd := exec.CommandContext(ctx, "go", "fmt", testPath)
-		_ = cmd.Run()
-	}
+	g.files().format(ctx, testPath)
 
 	return calculateHash([]byte(data.TestCode)), nil
 }
