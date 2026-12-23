@@ -32,15 +32,68 @@ func TestMCPExposureFromBool(t *testing.T) {
 	}
 }
 
-func TestExcludeFromMCP_ChangesNothing(t *testing.T) {
+func TestExcludeFromMCP_RecordsTheDecision(t *testing.T) {
 	t.Parallel()
 
 	raw := &cobra.Command{Use: "post", Annotations: map[string]string{FeatureAnnotation: "post"}}
 	got := ExcludeFromMCP(&Command{Command: raw})
 
 	assert.Same(t, raw, got.Command, "helper returns the same command for chaining")
-	assert.Equal(t, map[string]string{FeatureAnnotation: "post"}, raw.Annotations)
+	assert.Equal(t, "post", raw.Annotations[FeatureAnnotation], "must not clobber other annotations")
+	assert.Equal(t, MCPExposureExcluded, MCPExposureOf(raw))
 	assert.False(t, IsExposedToMCP(raw))
+	assert.False(t, IsMCPExposureContradicted(raw))
+}
+
+func TestMCPExposure_AnExclusionWinsOnTheSameCommand(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		calls        []func(*Command) *Command
+		exposed      bool
+		contradicted bool
+	}{
+		"excluded then included":        {calls: []func(*Command) *Command{ExcludeFromMCP, IncludeInMCP}, contradicted: true},
+		"included then excluded":        {calls: []func(*Command) *Command{IncludeInMCP, ExcludeFromMCP}, contradicted: true},
+		"a default then excluded":       {calls: []func(*Command) *Command{IncludeInMCPByDefault, ExcludeFromMCP}},
+		"excluded then a default":       {calls: []func(*Command) *Command{ExcludeFromMCP, IncludeInMCPByDefault}},
+		"a default then included":       {calls: []func(*Command) *Command{IncludeInMCPByDefault, IncludeInMCP}, exposed: true},
+		"a default":                     {calls: []func(*Command) *Command{IncludeInMCPByDefault}, exposed: true},
+		"excluded twice is no conflict": {calls: []func(*Command) *Command{ExcludeFromMCP, ExcludeFromMCP}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			cmd := &Command{Command: &cobra.Command{Use: "post"}}
+			for _, call := range tc.calls {
+				call(cmd)
+			}
+
+			assert.Equal(t, tc.exposed, IsExposedToMCP(cmd.Command))
+			assert.Equal(t, tc.contradicted, IsMCPExposureContradicted(cmd.Command))
+		})
+	}
+}
+
+func TestIsExposedToMCP_AnExclusionBeatsTheDefaultsBeneathIt(t *testing.T) {
+	t.Parallel()
+
+	config := ExcludeFromMCP(&Command{Command: &cobra.Command{Use: "config"}}).Command
+	group := &cobra.Command{Use: "group"}
+	get := IncludeInMCPByDefault(&Command{Command: &cobra.Command{Use: "get"}}).Command
+	list := IncludeInMCPByDefault(&Command{Command: &cobra.Command{Use: "list"}}).Command
+	show := IncludeInMCP(&Command{Command: &cobra.Command{Use: "show"}}).Command
+	both := IncludeInMCP(IncludeInMCPByDefault(&Command{Command: &cobra.Command{Use: "both"}})).Command
+	redefaulted := IncludeInMCPByDefault(IncludeInMCP(&Command{Command: &cobra.Command{Use: "redefaulted"}})).Command
+
+	config.AddCommand(get, group, show, both, redefaulted)
+	group.AddCommand(list)
+
+	assert.False(t, IsExposedToMCP(get))
+	assert.False(t, IsExposedToMCP(list), "at any depth")
+	assert.True(t, IsExposedToMCP(show), "the author's own enable is the nearer decision")
+	assert.True(t, IsExposedToMCP(both), "the author's enable replaces the default")
+	assert.True(t, IsExposedToMCP(redefaulted), "a default never replaces the author's enable")
 }
 
 func TestIncludeInMCP_StampsExposed(t *testing.T) {
@@ -72,6 +125,9 @@ func TestExposureHelpers_NilSafe(t *testing.T) {
 
 	assert.NotPanics(t, func() { ExcludeFromMCP(nil) })
 	assert.NotPanics(t, func() { IncludeInMCP(nil) })
+	assert.NotPanics(t, func() { IncludeInMCPByDefault(nil) })
+	assert.False(t, IsExposedToMCP(nil))
+	assert.False(t, IsMCPExposureContradicted(nil))
 	assert.NotPanics(t, func() { IncludeInMCP(&Command{Command: nil}) })
 }
 
@@ -94,11 +150,9 @@ func TestMCPExposureOf(t *testing.T) {
 			want: MCPExposureInherit,
 		},
 		{
-			name: "a value from before spec 0232",
-			cmd: func() *cobra.Command {
-				return &cobra.Command{Use: "a", Annotations: map[string]string{MCPExposureAnnotation: "excluded"}}
-			},
-			want: MCPExposureInherit,
+			name: "excluded",
+			cmd:  func() *cobra.Command { return ExcludeFromMCP(&Command{Command: &cobra.Command{Use: "a"}}).Command },
+			want: MCPExposureExcluded,
 		},
 		{
 			name: "nil command",

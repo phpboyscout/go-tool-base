@@ -17,6 +17,7 @@ import (
 	cmdtelemetry "gitlab.com/phpboyscout/go-tool-base/pkg/cmd/telemetry"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
 // setupTestProps builds Props whose store is backed by a real temp config
@@ -166,4 +167,21 @@ func TestStatusCmd_JSON(t *testing.T) {
 	assert.True(t, envelope.Data.LocalOnly)
 	assert.NotEmpty(t, envelope.Data.MachineID)
 	assert.NotEmpty(t, envelope.Data.Backend)
+}
+
+func TestNewCmdTelemetry_ExcludingItTakesStatusOffMCP(t *testing.T) {
+	t.Parallel()
+
+	p, _ := setupTestProps(t)
+
+	for _, excluded := range []bool{false, true} {
+		cmd := cmdtelemetry.NewCmdTelemetry(p)
+		if excluded {
+			setup.ExcludeFromMCP(cmd)
+		}
+
+		status, _, err := cmd.Find([]string{"status"})
+		require.NoError(t, err)
+		assert.Equal(t, !excluded, setup.IsExposedToMCP(status))
+	}
 }

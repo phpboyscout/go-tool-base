@@ -112,8 +112,22 @@ setup.IncludeInMCP(mycmd.NewCmdDeploy(props))
 ```
 
 An enable covers that command alone. `deploy status` under an enabled `deploy`
-is off until it is enabled too. `setup.ExcludeFromMCP` is deprecated and does
-nothing, because off is the default.
+is off until it is enabled too. Your own commands need nothing to stay
+off, because off is the default.
+
+`setup.ExcludeFromMCP` keeps a command off, and the framework's defaults beneath
+it. Use it on a framework command you add yourself, such as `config`:
+
+```go
+return setup.ExcludeFromMCP(gtbconfig.NewCmdConfig(p)) // config get, list and validate stay off
+```
+
+- A subcommand you enable yourself, in code or by path, is still on. `Withhold`
+  below covers those too.
+- On the same command, the exclusion wins. If the code also calls
+  `setup.IncludeInMCP` on it, `mcp start`, `mcp stream` and `mcp tools` warn and
+  name it. If its path is on `Enable`, they refuse to run, with
+  `mcp.ErrEnabledPathExcluded`.
 
 The generator records the same decision in `.gtb/manifest.yaml`:
 
