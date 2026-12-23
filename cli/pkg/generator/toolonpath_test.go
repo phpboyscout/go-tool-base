@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 // A stubbed runner runs no real tool, so a test that stubs it never depends
@@ -14,10 +16,10 @@ func TestToolOnPath_FollowsTheRunner(t *testing.T) {
 
 	const absent = "gtb-no-such-tool"
 
-	realRunner := New(nil, &Config{})
+	realRunner := New(&props.Props{}, &Config{})
 	assert.False(t, realRunner.toolOnPath(absent), "the real runner looks on the real PATH")
 
-	stubbed := New(nil, &Config{})
+	stubbed := New(&props.Props{}, &Config{})
 	stubbed.runCommand = func(context.Context, string, string, ...string) ([]byte, error) { return nil, nil }
 	assert.True(t, stubbed.toolOnPath(absent), "a stubbed runner has every tool")
 
