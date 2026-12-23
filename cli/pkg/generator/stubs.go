@@ -226,7 +226,7 @@ func isUntouchedStub(f *dst.File, funcName string, sentinels ...string) bool {
 	return false
 }
 
-// withoutDeclared is data without the hooks and initialiser that another file of
+// withoutDeclared is data without the functions that another file of
 // the command's package declares, which a stub in main.go would redeclare (#235).
 // A file that cannot be read declares nothing, so that it stops no generation,
 // except that a new main.go leaves the initialiser to it (#240).
@@ -267,6 +267,11 @@ func dropDeclared(f *dst.File, data *templates.CommandData) {
 		"Init":             &data.WithInitializer,
 	} {
 		*enabled = *enabled && !declares(f, prefix+data.PascalName)
+	}
+
+	// A whole file from a script or a prompt is written as asked.
+	if data.FullFileContent == "" && declares(f, "Run"+data.PascalName) {
+		data.PureGroup = true
 	}
 }
 

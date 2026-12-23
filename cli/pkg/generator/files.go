@@ -206,7 +206,7 @@ func (g *Generator) updateExecutionFile(ctx context.Context, mainFile string, da
 	}
 
 	if !decision.Write() {
-		return g.ensureHookStubs(ctx, mainFile, data)
+		return g.ensureHookStubs(ctx, mainFile, g.onlyCalled(filepath.Dir(mainFile), data))
 	}
 
 	return g.finishExecutionFile(ctx, mainFile, data)

@@ -64,6 +64,10 @@ lands on your program rather than on the file:
 - a missing hook stub leaves `cmd.go` calling a function that does not exist,
   which is a compile error.
 
+A stub is only added when another file in the folder calls the function and none
+declares it. So you can move `Run<Name>` to a file of its own, and the generator
+won't add a second one to `main.go`.
+
 So a hand-tuned `cmd.go` with an ignore rule keeps your edits *and* keeps
 picking up new subcommands. That is almost always what you want.
 
