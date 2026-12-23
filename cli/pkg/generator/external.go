@@ -2,7 +2,6 @@ package generator
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,13 +58,15 @@ func (g *Generator) AttachExternalCommand(ctx context.Context, spec ExternalComm
 
 	m.Properties.ExternalCommands = merged
 
-	if err := g.syncDerivedFromManifest(m); err != nil {
+	if err := g.syncChangeFromManifest(m); err != nil {
 		return err
 	}
 
 	if err := g.writeManifest(m); err != nil {
 		return err
 	}
+
+	g.reportConflicts()
 
 	g.pinExternalRequire(ctx, spec.Module, spec.Version)
 
@@ -143,13 +144,15 @@ func (g *Generator) AttachExternalAdapter(ctx context.Context) error {
 
 	m.Properties.ExternalCommandsAdapter = true
 
-	if err := g.syncDerivedFromManifest(m); err != nil {
+	if err := g.syncChangeFromManifest(m); err != nil {
 		return err
 	}
 
 	if err := g.writeManifest(m); err != nil {
 		return err
 	}
+
+	g.reportConflicts()
 
 	if _, ok := g.props.FS.(*afero.OsFs); ok {
 		g.runSkeletonPostProcessing(ctx, g.config.Path)
@@ -192,13 +195,15 @@ func (g *Generator) DetachExternalCommand(ctx context.Context, module string) er
 
 	m.Properties.ExternalCommands = kept
 
-	if err := g.syncDerivedFromManifest(m); err != nil {
+	if err := g.syncChangeFromManifest(m); err != nil {
 		return err
 	}
 
 	if err := g.writeManifest(m); err != nil {
 		return err
 	}
+
+	g.reportConflicts()
 
 	if _, ok := g.props.FS.(*afero.OsFs); ok {
 		// go mod tidy prunes the require now that the import is gone.
@@ -219,26 +224,14 @@ func (g *Generator) ListExternalCommands() ([]ManifestExternalCommand, bool, err
 	return m.Properties.ExternalCommands, m.Properties.ExternalCommandsAdapter, nil
 }
 
-// scaffoldExternalAdapter writes the adapter seed file when absent. It is
-// preserve-if-exists: an existing adapter (author-owned) is never overwritten,
-// so re-running attach adapter — or a regenerate — keeps the author's Commands
-// body intact.
+// scaffoldExternalAdapter writes the adapter's starting file. It is the
+// author's from then on, so an existing one is never written.
 func (g *Generator) scaffoldExternalAdapter() error {
 	path := filepath.Join(g.config.Path, filepath.FromSlash(externalAdapterRelPath))
 
-	if exists, _ := afero.Exists(g.props.FS, path); exists {
-		return nil
-	}
+	_, err := g.files().render(path, starterFile, []byte(templates.SkeletonExternalAdapter()))
 
-	if err := g.props.FS.MkdirAll(filepath.Dir(path), os.FileMode(DefaultDirMode)); err != nil {
-		return errors.Newf("failed to create external adapter directory: %w", err)
-	}
-
-	if err := afero.WriteFile(g.props.FS, path, []byte(templates.SkeletonExternalAdapter()), os.FileMode(DefaultFileMode)); err != nil {
-		return errors.Newf("failed to write external adapter: %w", err)
-	}
-
-	return nil
+	return errors.Wrap(err, "scaffolding the external adapter")
 }
 
 // rootDeclares is every name the generated root declares that an import cannot

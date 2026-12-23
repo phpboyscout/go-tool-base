@@ -136,8 +136,20 @@ func TestGenerateSkeleton_ForgeChannelCarriesNoStaticPieces(t *testing.T) {
 	assert.Contains(t, root, `Type:  "github"`)
 	assert.NotContains(t, root, "BaseURL")
 
+	// A script of that name gtb has no record of is the author's.
+	script := []byte("#!/bin/sh\n")
+	require.NoError(t, afero.WriteFile(fs, "/work/scripts/move-pointer.sh", script, 0o755))
+	require.NoError(t, g.GenerateSkeleton(context.Background(), cfg))
+
+	exists, _ = afero.Exists(fs, "/work/scripts/move-pointer.sh")
+	assert.True(t, exists, "a script gtb did not write is kept")
+
 	// Leave the static channel: the file and the directive go.
-	require.NoError(t, afero.WriteFile(fs, "/work/scripts/move-pointer.sh", []byte("#!/bin/sh\n"), 0o755))
+	m, err := g.loadManifest()
+	require.NoError(t, err)
+
+	m.Hashes["scripts/move-pointer.sh"] = calculateHash(script)
+	require.NoError(t, g.writeManifest(m))
 	require.NoError(t, g.GenerateSkeleton(context.Background(), cfg))
 
 	exists, _ = afero.Exists(fs, "/work/scripts/move-pointer.sh")

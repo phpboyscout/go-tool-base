@@ -65,7 +65,7 @@ type PluginKeyChange struct {
 
 // PluginKeyPlan is a checked PluginKeyChange, ready to write.
 type PluginKeyPlan struct {
-	fs     afero.Fs
+	files  projectFiles
 	root   string
 	writes map[string][]byte
 
@@ -123,7 +123,7 @@ func (g *Generator) PlanPluginKeys(change PluginKeyChange) (*PluginKeyPlan, erro
 }
 
 func (g *Generator) planPluginKeys(root string, change PluginKeyChange) (*PluginKeyPlan, error) {
-	plan := &PluginKeyPlan{fs: g.props.FS, root: root, writes: map[string][]byte{}}
+	plan := &PluginKeyPlan{files: g.files(), root: root, writes: map[string][]byte{}}
 
 	existing, err := g.embeddedPluginKeys(root)
 	if err != nil {
@@ -227,7 +227,9 @@ func (p *PluginKeyPlan) addPartner(trusted *verify.TrustSet, partner PluginPartn
 // stage records body for rel unless the project already holds it. It reports
 // whether the file is new.
 func (p *PluginKeyPlan) stage(rel string, body []byte) (bool, error) {
-	current, err := afero.ReadFile(p.fs, filepath.Join(p.root, rel))
+	full := filepath.Join(p.root, rel)
+
+	current, err := afero.ReadFile(p.files.g.props.FS, full)
 
 	switch {
 	case err == nil && bytes.Equal(current, body):
@@ -241,6 +243,10 @@ func (p *PluginKeyPlan) stage(rel string, body []byte) (bool, error) {
 		return false, errors.Wrapf(ErrPluginFileDiffers, "%s is given twice with different content", rel)
 	}
 
+	if err := p.files.refuseSealed(full); err != nil {
+		return false, err
+	}
+
 	p.writes[rel] = body
 
 	return true, nil
@@ -249,14 +255,8 @@ func (p *PluginKeyPlan) stage(rel string, body []byte) (bool, error) {
 // Write writes the staged files.
 func (p *PluginKeyPlan) Write() error {
 	for _, rel := range slices.Sorted(maps.Keys(p.writes)) {
-		full := filepath.Join(p.root, rel)
-
-		if err := p.fs.MkdirAll(filepath.Dir(full), DefaultDirMode); err != nil {
-			return errors.Wrapf(err, "creating %s", filepath.Dir(rel))
-		}
-
-		if err := afero.WriteFile(p.fs, full, p.writes[rel], DefaultFileMode); err != nil {
-			return errors.Wrapf(err, "writing %s", rel)
+		if err := p.files.supply(filepath.Join(p.root, rel), p.writes[rel]); err != nil {
+			return err
 		}
 
 		p.Added = append(p.Added, rel)

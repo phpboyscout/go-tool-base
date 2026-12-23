@@ -96,6 +96,32 @@ func TestPlanPluginKeys_AddsAKeyOnceAndRefusesADifferentOne(t *testing.T) {
 	assert.Equal(t, "plugins@example.test", email)
 }
 
+// The person has just supplied the file, so a plain rule does not hold it back
+// and a sealed one stops the run before a file is written (spec 0234 D3).
+func TestPlanPluginKeys_OnlyASealedRuleRefusesASuppliedKey(t *testing.T) {
+	t.Parallel()
+
+	keys := map[string][]byte{
+		"a.asc": pgpPublic(t, pgpEntity(t, "plugins@example.test")),
+		"b.asc": pgpPublic(t, pgpEntity(t, "plugins@example.test")),
+	}
+	rule := pluginfeature.TrustKeysDir + "/b.asc"
+
+	g, fs := pluginTestGenerator(t)
+	require.NoError(t, afero.WriteFile(fs, "/proj/.gtb/ignore", []byte(rule+"\n"), DefaultFileMode))
+
+	plan, err := g.PlanPluginKeys(PluginKeyChange{Keys: keys})
+	require.NoError(t, err)
+	require.NoError(t, plan.Write())
+	assert.Len(t, plan.Added, 2)
+
+	g, fs = pluginTestGenerator(t)
+	require.NoError(t, afero.WriteFile(fs, "/proj/.gtb/ignore", []byte(rule+" sealed\n"), DefaultFileMode))
+
+	_, err = g.PlanPluginKeys(PluginKeyChange{Keys: keys})
+	require.ErrorContains(t, err, rule+" is sealed in .gtb/ignore")
+}
+
 func TestPlanPluginKeys_RefusesAKeyItCannotEmbed(t *testing.T) {
 	t.Parallel()
 

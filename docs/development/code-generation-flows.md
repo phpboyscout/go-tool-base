@@ -342,7 +342,7 @@ The `cli/pkg/generator` package is split into focused files:
 | `files.go` | `GenerateCommandFile`, `generateRegistrationFile`, `handleExecutionFile`, `handleInitializerFile`, `generateAssetFiles` |
 | `stubs.go` | `ensureHookStubs`, `ensureImport` |
 | `hash.go` | `calculateHash`, `resolveCommandFileConflict`, `promptOverwrite` |
-| `project_files.go` | `projectFiles`: `render`, `wire`, `cleanUp`, the one place a project file is written or deleted (spec 0234). The files not moved onto it yet are counted in `internal/repopolicy/generator_writes_test.go` |
+| `project_files.go` | `projectFiles`: `render`, `renderTracked`, `wire`, `supply`, `cleanUp`, `cleanUpFramework`, the one place a project file is written or deleted (spec 0234). An `owner` says whose a file is: `ownedByHash`, `frameworkFile`, `starterFile`, `sharedLines`. The files not moved onto it yet are counted in `internal/repopolicy/generator_writes_test.go` |
 | `conflict.go` | `resolveConflict` (the shared decision), `conflictDecision`, `conflictLog`, `reportConflicts`, `isNonInteractive`, `recordChildCheck` |
 | `regenerate.go` | `RegenerateProject`, `regenerateCommandRecursive`, `regenerateRootCommand`, `buildSkeletonRootData`, `buildSkeletonSubcommands`, `regenerateSkeletonFiles`, `persistProjectHashes` |
 | `removal.go` | `Remove`, `performRemoval`, `cleanupDocumentation` |

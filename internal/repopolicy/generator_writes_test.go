@@ -17,10 +17,11 @@ import (
 // are writers of something else, or have not moved onto it yet (spec 0234 D11).
 var generatorWriters = map[string]int{
 	// These stay.
-	"cli/pkg/generator/project_files.go":        7,  // the gate
+	"cli/pkg/generator/project_files.go":        11, // the gate
 	"cli/pkg/generator/materialise.go":          12, // the staged commit and its rollback
 	"cli/pkg/generator/manifest.go":             1,  // the manifest
 	"cli/pkg/generator/manifest_scan.go":        1,  // the .gtb folder
+	"cli/pkg/generator/skeleton.go":             1,  // the .gtb folder of a new project
 	"cli/pkg/generator/provenance.go":           3,  // part of the manifest
 	"cli/pkg/generator/ignore.go":               4,  // .gtb/ignore
 	"cli/pkg/generator/templatesource_fetch.go": 9,  // the template cache
@@ -30,24 +31,10 @@ var generatorWriters = map[string]int{
 	"cli/pkg/generator/tty_windows.go":          1,  // opens the terminal
 
 	// These move onto the gate, one group per merge request (spec 0234).
-	"cli/pkg/agent/tools.go":                      1,
-	"cli/pkg/generator/adapters.go":               4,
-	"cli/pkg/generator/docs.go":                   12,
-	"cli/pkg/generator/docs_migrate.go":           3,
-	"cli/pkg/generator/external.go":               2,
-	"cli/pkg/generator/feature_specs.go":          1,
-	"cli/pkg/generator/gitlab_rotation_wiring.go": 1,
-	"cli/pkg/generator/gomod_seed.go":             2,
-	"cli/pkg/generator/plugin_keys.go":            2,
-	"cli/pkg/generator/plugin_revocation.go":      6,
-	"cli/pkg/generator/removal.go":                2,
-	"cli/pkg/generator/retired.go":                1,
-	"cli/pkg/generator/rotation_wiring.go":        1,
-	"cli/pkg/generator/settings_skeleton.go":      2,
-	"cli/pkg/generator/signing.go":                2,
-	"cli/pkg/generator/signing_goreleaser.go":     3,
-	"cli/pkg/generator/skeleton.go":               9,
-	"cli/pkg/generator/templatesource_apply.go":   1,
+	"cli/pkg/agent/tools.go":            1,
+	"cli/pkg/generator/docs.go":         12,
+	"cli/pkg/generator/docs_migrate.go": 3,
+	"cli/pkg/generator/removal.go":      2,
 }
 
 // writingCalls are the names that write, delete, rename or create a folder on

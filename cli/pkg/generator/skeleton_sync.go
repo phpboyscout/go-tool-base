@@ -43,25 +43,3 @@ func (g *Generator) syncSkeletonGoFiles(m Manifest) error {
 
 	return nil
 }
-
-// managedGeneratedFile reports whether a hashless generated file may be
-// written: `sealed` is "never written, wiring included", a plain rule is
-// "leave it alone" (#32). Either refusal is recorded so the run's summary is
-// true.
-func (g *Generator) managedGeneratedFile(rel string) bool {
-	switch g.ignoreRules().State(rel) {
-	case StateSealed:
-		g.props.Logger.Warn("sealed, not written", "path", rel)
-		g.conflicts.recordSealed(rel)
-
-		return false
-	case StateIgnored:
-		g.props.Logger.Debug("ignored by .gtb/ignore, leaving untouched", "path", rel)
-		g.conflicts.recordIgnored(rel)
-
-		return false
-	case StateManaged:
-	}
-
-	return true
-}

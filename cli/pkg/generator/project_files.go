@@ -1,10 +1,12 @@
 package generator
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 
 	"github.com/spf13/afero"
 
@@ -33,6 +35,12 @@ const (
 	commandMain
 	commandConfig
 	starterFile
+	// frameworkFile is rewritten from the manifest and records no hash, so
+	// different content in one is reported rather than asked about.
+	frameworkFile
+	// sharedLines is a file gtb edits its own lines of. The caller has kept the
+	// rest, so there is nothing to ask, and any rule stops the edit.
+	sharedLines
 )
 
 // handedOver lists the files that are the author's from the moment they exist
@@ -70,7 +78,23 @@ func (p projectFiles) render(path string, owner fileOwner, content []byte) (conf
 		return decision, err
 	}
 
-	return decision, p.write(path, content)
+	return decision, p.write(path, content, DefaultFileMode)
+}
+
+// renderTracked is render for a skeleton or template file, whose hash the
+// caller holds. Some are scripts the project runs, so they are executable.
+func (p projectFiles) renderTracked(path, storedHash string, content []byte) (conflictDecision, error) {
+	relPath, err := p.contain(path)
+	if err != nil {
+		return conflictDecision{}, err
+	}
+
+	decision := p.g.resolveConflict(path, relPath, storedHash, content)
+	if !decision.Write() {
+		return decision, nil
+	}
+
+	return decision, p.write(path, content, os.ModePerm)
 }
 
 // renderCalledMain creates a missing main.go that other files in its folder
@@ -90,21 +114,81 @@ func (p projectFiles) renderCalledMain(path string, content []byte) error {
 		return errors.Newf("%s already exists, so gtb will not write a stub over it", path)
 	}
 
-	return p.write(path, content)
+	return p.write(path, content, DefaultFileMode)
 }
 
 func (p projectFiles) decideRender(path string, owner fileOwner, content []byte) (conflictDecision, error) {
-	handover, isHandedOver := handedOver[owner]
-	if !isHandedOver {
+	switch owner {
+	case ownedByHash:
 		return p.g.resolveCommandFileConflict(path, content), nil
+	case frameworkFile:
+		return p.decideFramework(path, content)
+	case sharedLines:
+		return p.unlessRuled(path), nil
+	case commandMain, commandConfig, starterFile:
 	}
 
+	return p.decideHandedOver(path, handedOver[owner].force)
+}
+
+func (p projectFiles) decideFramework(path string, content []byte) (conflictDecision, error) {
+	decision := p.unlessRuled(path)
+	if !decision.Write() {
+		return decision, nil
+	}
+
+	relPath := p.g.relProjectPath(path)
+
+	existing, err := afero.ReadFile(p.g.props.FS, path)
+
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return conflictDecision{}, errors.Newf("failed to read %s: %w", relPath, err)
+	case !bytes.Equal(existing, content):
+		p.g.conflicts.recordReplaced(relPath, existing)
+	}
+
+	return decision, nil
+}
+
+func (p projectFiles) unlessRuled(path string) conflictDecision {
+	if p.managed(p.g.relProjectPath(path)) {
+		return conflictDecision{Outcome: conflictWrite}
+	}
+
+	return conflictDecision{Outcome: conflictIgnored}
+}
+
+// managed reports whether no rule covers a file that records no hash. A rule
+// that does is noted for the end-of-run summary.
+func (p projectFiles) managed(relPath string) bool {
+	relPath = filepath.ToSlash(relPath)
+
+	switch p.g.ignoreRules().State(relPath) {
+	case StateSealed:
+		p.g.props.Logger.Warn("sealed, not written", "path", relPath)
+		p.g.conflicts.recordSealed(relPath)
+
+		return false
+	case StateIgnored:
+		p.g.props.Logger.Debug("ignored by .gtb/ignore, leaving untouched", "path", relPath)
+		p.g.conflicts.recordIgnored(relPath)
+
+		return false
+	case StateManaged:
+	}
+
+	return true
+}
+
+func (p projectFiles) decideHandedOver(path string, replaceable bool) (conflictDecision, error) {
 	exists, err := p.exists(path)
 	if err != nil {
 		return conflictDecision{}, err
 	}
 
-	if exists && (!handover.force || !p.g.config.Force) {
+	if exists && (!replaceable || !p.g.config.Force) {
 		return conflictDecision{Outcome: conflictKeep}, nil
 	}
 
@@ -148,16 +232,21 @@ func (p projectFiles) wire(path, what string, content []byte) error {
 		return nil
 	}
 
-	fs := p.g.props.FS
-
-	info, err := fs.Stat(path)
+	info, err := p.g.props.FS.Stat(path)
 	if err != nil {
 		return errors.Wrapf(err, "wiring %s", path)
 	}
 
+	return p.replace(path, content, info.Mode().Perm())
+}
+
+// replace writes through a temporary file renamed into place, so a failed
+// write leaves what was there.
+func (p projectFiles) replace(path string, content []byte, mode os.FileMode) error {
+	fs := p.g.props.FS
 	temporary := path + ".tmp"
 
-	if err := afero.WriteFile(fs, temporary, content, info.Mode().Perm()); err != nil {
+	if err := afero.WriteFile(fs, temporary, content, mode); err != nil {
 		_ = fs.Remove(temporary)
 
 		return errors.Wrapf(err, "writing %s", path)
@@ -170,6 +259,41 @@ func (p projectFiles) wire(path, what string, content []byte) error {
 	}
 
 	return nil
+}
+
+// refuseSealed fails when a sealed rule covers a file the person has just
+// supplied. Plans call it before anything is written.
+func (p projectFiles) refuseSealed(path string) error {
+	relPath, err := p.contain(path)
+	if err != nil {
+		return err
+	}
+
+	if !p.g.ignoreRules().IsSealed(relPath) {
+		return nil
+	}
+
+	return errors.WithHintf(errors.Newf("%s is sealed in .gtb/ignore, so gtb will not write it", relPath),
+		"Remove the rule that covers it, or write the file yourself.")
+}
+
+// supply writes a file the person has just handed to the command, such as a
+// plugin key. Nothing is asked, and only a sealed rule refuses it (spec 0234 D3).
+func (p projectFiles) supply(path string, content []byte) error {
+	if err := p.refuseSealed(path); err != nil {
+		return err
+	}
+
+	if err := p.g.props.FS.MkdirAll(filepath.Dir(path), DefaultDirMode); err != nil {
+		return errors.Wrapf(err, "creating the folder of %s", path)
+	}
+
+	return p.replace(path, content, DefaultFileMode)
+}
+
+// withdraw deletes a file supply has just created, to undo half a change.
+func (p projectFiles) withdraw(path string) error {
+	return errors.Wrapf(p.g.props.FS.Remove(path), "removing %s", path)
 }
 
 // cleanUp deletes a file gtb no longer needs, and reports whether it went. Only
@@ -214,18 +338,71 @@ func (p projectFiles) cleanUp(path, storedHash string) (bool, error) {
 	return true, nil
 }
 
+// cleanUpFramework deletes a framework file the manifest no longer calls for,
+// and the folders that leaves empty, unless a rule covers it.
+func (p projectFiles) cleanUpFramework(relPath string) error {
+	path := filepath.Join(p.g.config.Path, relPath)
+	if _, err := p.contain(path); err != nil {
+		return err
+	}
+
+	exists, err := p.exists(path)
+	if err != nil || !exists || !p.managed(relPath) {
+		return err
+	}
+
+	if err := p.g.props.FS.Remove(path); err != nil {
+		return errors.Newf("failed to remove %s: %w", relPath, err)
+	}
+
+	return p.dropEmptyFolders(filepath.Dir(relPath))
+}
+
+// dropEmptyFolders deletes relDir and its parents while they hold nothing.
+func (p projectFiles) dropEmptyFolders(relDir string) error {
+	for dir := filepath.Clean(relDir); dir != "."; dir = filepath.Dir(dir) {
+		full := filepath.Join(p.g.config.Path, dir)
+
+		entries, err := afero.ReadDir(p.g.props.FS, full)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+
+		if err != nil {
+			return errors.Newf("failed to read %s: %w", dir, err)
+		}
+
+		if slices.ContainsFunc(entries, func(e os.FileInfo) bool { return !p.gone(filepath.Join(full, e.Name())) }) {
+			return nil
+		}
+
+		if err := p.g.props.FS.Remove(full); err != nil {
+			return errors.Newf("failed to remove %s: %w", dir, err)
+		}
+	}
+
+	return nil
+}
+
+// gone reports a path a staged run has deleted, which its reads still show.
+func (p projectFiles) gone(path string) bool {
+	staged, ok := p.g.props.FS.(*stagedFS)
+
+	return ok && staged.deleted[filepath.Clean(path)]
+}
+
 func (p projectFiles) exists(path string) (bool, error) {
 	exists, err := afero.Exists(p.g.props.FS, path)
 
 	return exists, errors.Wrapf(err, "checking %s", path)
 }
 
-func (p projectFiles) write(path string, content []byte) error {
+func (p projectFiles) write(path string, content []byte, mode os.FileMode) error {
 	if err := p.g.props.FS.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
 		return errors.Wrapf(err, "creating the folder of %s", path)
 	}
 
-	return errors.Wrapf(afero.WriteFile(p.g.props.FS, path, content, DefaultFileMode), "writing %s", path)
+	return errors.Wrapf(afero.WriteFile(p.g.props.FS, path, content, mode), "writing %s", path)
 }
 
 // format runs go fmt on a file the gate has just written. A failure is left for

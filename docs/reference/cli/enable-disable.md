@@ -209,6 +209,8 @@ the host's link and keeps its keys and options for the next `enable`.
 
 What it checks, all before writing anything:
 
+- A plain `.gtb/ignore` rule doesn't hold back a file you hand the command. A
+  `sealed` one stops the run before anything is written.
 - Each `--public-key` and `--partner` file holds exactly one public key. A private
   key, or a second armoured block after the first, is refused.
 - Each partner is endorsed by a plugin key, embedded already or given in the

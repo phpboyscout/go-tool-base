@@ -92,10 +92,9 @@ type conflictLog struct {
 	// replaced names framework files a run rewrote over different content. They
 	// carry no hash, so an edit and an older skeleton look the same (#259).
 	replaced []string
-	// noteRewrites is set by regenerate project, which the template commands
-	// also run. Other commands that rewrite these files, such as enable
-	// signing, report nothing, though their rewrite can be over an edit too.
-	noteRewrites bool
+	// prior holds the framework files as the manifest rendered them before this
+	// command changed it, so a verb reports an edit and not its own change.
+	prior map[string][]byte
 	// adoptable names working groups that could take the new model but were left
 	// alone, so the run that changes one group can offer the choice for the rest.
 	adoptable []string
@@ -166,8 +165,12 @@ func (l *conflictLog) recordSealed(relPath string) {
 	l.sealed = append(l.sealed, relPath)
 }
 
-func (l *conflictLog) recordReplaced(relPath string) {
-	if l.noteRewrites && !slices.Contains(l.replaced, relPath) {
+func (l *conflictLog) recordReplaced(relPath string, existing []byte) {
+	if prior, ok := l.prior[relPath]; ok && bytes.Equal(prior, existing) {
+		return
+	}
+
+	if !slices.Contains(l.replaced, relPath) {
 		l.replaced = append(l.replaced, relPath)
 	}
 }
@@ -223,7 +226,7 @@ func (l *conflictLog) reset() {
 	l.ignored = nil
 	l.sealed = nil
 	l.replaced = nil
-	l.noteRewrites = false
+	l.prior = nil
 	l.pendingChecks = nil
 }
 

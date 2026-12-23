@@ -145,11 +145,17 @@ the rule:
 WARN rewrote a framework file whose content differed from the skeleton; if that was an edit of yours, it is gone path=pkg/cmd/root/cmd.go remedy="gtb ignore add pkg/cmd/root/cmd.go"
 ```
 
-It says the same when a gtb upgrade or a manifest change alters what the
-skeleton renders, because without a hash the run cannot tell that from an
-edit. Only a regenerate reports it: `regenerate project`, and the
-`gtb template` commands that run one. A command that rewrites the root to wire
-a feature, such as `gtb enable signing`, does not, even over an edit.
+A gtb upgrade that alters what the skeleton renders is reported the same way,
+because without a hash the run cannot tell that from an edit. Every command
+that rewrites these files says so, `gtb enable`, `gtb disable`, `gtb set`,
+`gtb attach` and `gtb detach` included. They leave out the change you asked
+them to make, so the warning means the file held something else as well.
+
+A run also removes files it no longer needs: a retired workflow, a script from
+a release channel you left, an adapter for a feature you turned off, a file a
+template now replaces. It deletes a skeleton file only while the file still
+matches its recorded hash. One you have edited, or that `.gtb/ignore` covers,
+stays, and the run names it.
 
 Any other file the manifest has no hash for, but which exists with different
 content, was not created by gtb: a project scaffolded into an existing repository, or a

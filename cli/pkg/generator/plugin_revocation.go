@@ -52,8 +52,8 @@ type PluginRevocationChange struct {
 
 // PluginRevocationPlan is a checked PluginRevocationChange, ready to write.
 type PluginRevocationPlan struct {
-	fs  afero.Fs
-	dir string
+	files projectFiles
+	dir   string
 
 	list, signature, url []byte
 
@@ -83,7 +83,7 @@ func ReadPluginRevocationList(fs afero.Fs, src string) (list, signature []byte, 
 // by the project's rotation authority, unexpired, add no key, and be newer
 // than the list already embedded. A URL must be one the host will fetch.
 func (g *Generator) PlanPluginRevocation(change PluginRevocationChange) (*PluginRevocationPlan, error) {
-	plan := &PluginRevocationPlan{fs: g.props.FS, dir: filepath.Join(g.config.Path, pluginfeature.RevocationDir)}
+	plan := &PluginRevocationPlan{files: g.files(), dir: filepath.Join(g.config.Path, pluginfeature.RevocationDir)}
 
 	if change.List == nil && change.URL == nil {
 		return plan, nil
@@ -106,7 +106,29 @@ func (g *Generator) PlanPluginRevocation(change PluginRevocationChange) (*Plugin
 		}
 	}
 
-	return plan, nil
+	return plan, plan.refuseSealed()
+}
+
+// refuseSealed runs once the change is known, so a rule on one file of the pair
+// stops both.
+func (p *PluginRevocationPlan) refuseSealed() error {
+	var names []string
+
+	if p.list != nil {
+		names = append(names, pluginfeature.RevocationListFile, pluginfeature.RevocationSignatureFile)
+	}
+
+	if p.url != nil {
+		names = append(names, pluginfeature.RevocationURLFile)
+	}
+
+	for _, name := range names {
+		if err := p.files.refuseSealed(filepath.Join(p.dir, name)); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // rotationAuthority is the authority the built tool verifies lists against:
@@ -193,8 +215,8 @@ func (p *PluginRevocationPlan) planList(authority *trust.RotationAuthority, chan
 // embeddedEpoch is the epoch of the list the project already embeds, zero
 // when it embeds none.
 func (p *PluginRevocationPlan) embeddedEpoch(authority *trust.RotationAuthority) (uint64, error) {
-	list, listErr := afero.ReadFile(p.fs, filepath.Join(p.dir, pluginfeature.RevocationListFile))
-	signature, sigErr := afero.ReadFile(p.fs, filepath.Join(p.dir, pluginfeature.RevocationSignatureFile))
+	list, listErr := afero.ReadFile(p.files.g.props.FS, filepath.Join(p.dir, pluginfeature.RevocationListFile))
+	signature, sigErr := afero.ReadFile(p.files.g.props.FS, filepath.Join(p.dir, pluginfeature.RevocationSignatureFile))
 
 	refuse := func(file string, err error) error {
 		return errors.WithHint(errors.Wrapf(errors.Join(ErrPluginRevocationEmbedded, err), "%s", path.Join(pluginfeature.RevocationDir, file)),
@@ -236,7 +258,7 @@ func (p *PluginRevocationPlan) planURL(raw string) error {
 	want := []byte(raw + "\n")
 	rel := path.Join(pluginfeature.RevocationDir, pluginfeature.RevocationURLFile)
 
-	have, err := afero.ReadFile(p.fs, filepath.Join(p.dir, pluginfeature.RevocationURLFile))
+	have, err := afero.ReadFile(p.files.g.props.FS, filepath.Join(p.dir, pluginfeature.RevocationURLFile))
 
 	switch {
 	case err == nil && bytes.Equal(bytes.TrimSpace(have), []byte(raw)):
@@ -261,10 +283,6 @@ func (p *PluginRevocationPlan) Write() error {
 		return nil
 	}
 
-	if err := p.fs.MkdirAll(p.dir, DefaultDirMode); err != nil {
-		return errors.Wrapf(err, "creating %s", pluginfeature.RevocationDir)
-	}
-
 	if p.list != nil {
 		if err := p.writePair(); err != nil {
 			return err
@@ -283,7 +301,7 @@ func (p *PluginRevocationPlan) Write() error {
 func (p *PluginRevocationPlan) writePair() error {
 	signaturePath := filepath.Join(p.dir, pluginfeature.RevocationSignatureFile)
 
-	oldSignature, err := afero.ReadFile(p.fs, signaturePath)
+	oldSignature, err := afero.ReadFile(p.files.g.props.FS, signaturePath)
 	if err != nil && !missing(err) {
 		return errors.Wrapf(err, "reading %s", pluginfeature.RevocationSignatureFile)
 	}
@@ -301,26 +319,16 @@ func (p *PluginRevocationPlan) writePair() error {
 
 func (p *PluginRevocationPlan) restoreSignature(signaturePath string, old []byte) error {
 	if old == nil {
-		return errors.Wrap(p.fs.Remove(signaturePath), "removing the new signature")
+		return errors.Wrap(p.files.withdraw(signaturePath), "removing the new signature")
 	}
 
-	return errors.Wrap(afero.WriteFile(p.fs, signaturePath, old, DefaultFileMode), "restoring the old signature")
+	return errors.Wrap(p.files.supply(signaturePath, old), "restoring the old signature")
 }
 
-// replace writes body to a temporary file beside name and renames it into
-// place.
 func (p *PluginRevocationPlan) replace(name string, body []byte) error {
 	rel := path.Join(pluginfeature.RevocationDir, name)
-	final := filepath.Join(p.dir, name)
-	temporary := final + ".tmp"
 
-	if err := afero.WriteFile(p.fs, temporary, body, DefaultFileMode); err != nil {
-		return errors.Wrapf(err, "writing %s", rel)
-	}
-
-	if err := p.fs.Rename(temporary, final); err != nil {
-		_ = p.fs.Remove(temporary)
-
+	if err := p.files.supply(filepath.Join(p.dir, name), body); err != nil {
 		return errors.Wrapf(err, "writing %s", rel)
 	}
 

@@ -154,7 +154,7 @@ func (g *Generator) commitSetting(ctx context.Context, m *Manifest) error {
 		return err
 	}
 
-	if err := g.syncDerivedFromManifest(m); err != nil {
+	if err := g.syncChangeFromManifest(m); err != nil {
 		return err
 	}
 
@@ -165,6 +165,8 @@ func (g *Generator) commitSetting(ctx context.Context, m *Manifest) error {
 	if err := g.writeManifest(m); err != nil {
 		return err
 	}
+
+	g.reportConflicts()
 
 	if _, ok := g.props.FS.(*afero.OsFs); ok {
 		g.runSkeletonPostProcessing(ctx, g.config.Path)

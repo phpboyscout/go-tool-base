@@ -32,7 +32,7 @@ func TestRenderGoFiles(t *testing.T) {
 		t.Parallel()
 
 		fs := afero.NewMemMapFs()
-		require.NoError(t, newFaultGenerator(fs).renderGoFiles("/work", valid()))
+		require.NoError(t, newFaultGenerator(fs).renderGoFiles(valid()))
 
 		got, err := afero.ReadFile(fs, "/work/cmd/tool/main.go")
 		require.NoError(t, err)
@@ -45,19 +45,19 @@ func TestRenderGoFiles(t *testing.T) {
 		f := jen.NewFile("main")
 		f.Id("not valid go (")
 
-		err := newFaultGenerator(afero.NewMemMapFs()).renderGoFiles("/work", map[string]*jen.File{"bad.go": f})
+		err := newFaultGenerator(afero.NewMemMapFs()).renderGoFiles(map[string]*jen.File{"bad.go": f})
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to render jennifer file")
+		assert.Contains(t, err.Error(), "failed to render bad.go")
 	})
 
 	for name, refuse := range map[string]string{
-		"failed to create directory": "/work/cmd/tool",
-		"failed to create file":      "/work/cmd/tool/main.go",
+		"creating the folder of": "/work/cmd/tool",
+		"writing":                "/work/cmd/tool/main.go",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			err := newFaultGenerator(faultFs{Fs: afero.NewMemMapFs(), refuse: refuse}).renderGoFiles("/work", valid())
+			err := newFaultGenerator(faultFs{Fs: afero.NewMemMapFs(), refuse: refuse}).renderGoFiles(valid())
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), name)
 		})
@@ -85,8 +85,8 @@ func TestWriteGitkeep(t *testing.T) {
 	})
 
 	for name, refuse := range map[string]string{
-		"failed to create directory": dir,
-		"failed to write":            gitkeep,
+		"creating the folder of": dir,
+		"writing":                gitkeep,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

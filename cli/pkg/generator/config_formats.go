@@ -73,7 +73,7 @@ func configFormatsFile(name string) string {
 func (g *Generator) syncConfigFormatsFile(name string, formats []string, sources []ManifestConfigSource) error {
 	modules := configLinkModules(formats, sources)
 	if len(modules) == 0 {
-		return g.removeGeneratedFile(configFormatsFile(name))
+		return g.files().cleanUpFramework(configFormatsFile(name))
 	}
 
 	return g.writeGeneratedGoFile(configFormatsFile(name), templates.SkeletonConfigFormats(modules))

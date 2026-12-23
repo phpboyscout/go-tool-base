@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -299,11 +298,11 @@ func (g *Generator) syncAdapterFiles(m *Manifest) error {
 		)); err != nil {
 			return err
 		}
-	} else if err := g.removeGeneratedFile(chatFile); err != nil {
+	} else if err := g.files().cleanUpFramework(chatFile); err != nil {
 		return err
 	}
 
-	if err := g.syncChatDefaultsBundle(g.config.Path, name, withDefaults); err != nil {
+	if err := g.syncChatDefaultsBundle(name, withDefaults); err != nil {
 		return err
 	}
 
@@ -312,7 +311,7 @@ func (g *Generator) syncAdapterFiles(m *Manifest) error {
 		if err := g.writeGeneratedGoFile(forgeFile, templates.SkeletonForgeAdapters(forges, forgeModules(m.Properties.Features))); err != nil {
 			return err
 		}
-	} else if err := g.removeGeneratedFile(forgeFile); err != nil {
+	} else if err := g.files().cleanUpFramework(forgeFile); err != nil {
 		return err
 	}
 
@@ -325,22 +324,6 @@ func (g *Generator) syncAdapterFiles(m *Manifest) error {
 	}
 
 	return g.syncFeatureFiles(scaffold.Vars{Name: name, ModulePath: manifestModulePath(*m)}, templates.Descriptions, m.Properties.Features)
-}
-
-// removeGeneratedFile deletes a generated file the manifest no longer calls
-// for; absence is not an error, and a .gtb/ignore rule keeps it.
-func (g *Generator) removeGeneratedFile(relPath string) error {
-	if !g.managedGeneratedFile(relPath) {
-		return nil
-	}
-
-	fullPath := filepath.Join(g.config.Path, relPath)
-
-	if err := g.props.FS.Remove(fullPath); err != nil && !os.IsNotExist(err) {
-		return errors.Newf("failed to remove %s: %w", relPath, err)
-	}
-
-	return nil
 }
 
 // chatFileWanted: chat.go exists while the manifest links a provider, and
@@ -368,31 +351,21 @@ func chatBundleDir(name string) string {
 }
 
 // syncChatDefaultsBundle writes the defaults bundle (embedded defaults and the
-// init template, same content) under the project root, or removes it when the
-// manifest has no default. The root is a parameter because generate writes to
-// its destination path and regenerate to g.config.Path.
-func (g *Generator) syncChatDefaultsBundle(root, name string, d ManifestChatDefault) error {
-	dir := filepath.Join(root, chatBundleDir(name))
-
-	if d.IsZero() {
-		if err := g.props.FS.RemoveAll(dir); err != nil && !os.IsNotExist(err) {
-			return errors.Newf("failed to remove %s: %w", dir, err)
-		}
-
-		return nil
-	}
-
-	content := chatDefaultsYAML(d)
-
+// init template, same content), or removes it when the manifest has no default.
+func (g *Generator) syncChatDefaultsBundle(name string, d ManifestChatDefault) error {
 	for _, rel := range []string{"assets/config.yaml", "assets/init/config.yaml"} {
-		full := filepath.Join(dir, rel)
+		rel = filepath.Join(chatBundleDir(name), filepath.FromSlash(rel))
 
-		if err := g.props.FS.MkdirAll(filepath.Dir(full), DefaultDirMode); err != nil {
-			return errors.Newf("failed to create directory %s: %w", filepath.Dir(full), err)
+		if d.IsZero() {
+			if err := g.files().cleanUpFramework(rel); err != nil {
+				return err
+			}
+
+			continue
 		}
 
-		if err := afero.WriteFile(g.props.FS, full, content, DefaultFileMode); err != nil {
-			return errors.Newf("failed to write %s: %w", full, err)
+		if err := g.writeGeneratedBytes(rel, chatDefaultsYAML(d)); err != nil {
+			return err
 		}
 	}
 

@@ -1,8 +1,10 @@
 package generator
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -38,6 +40,10 @@ func TestSyncAdapterFiles_RefusalFailsTheSync(t *testing.T) {
 			t.Parallel()
 
 			g, fs := newPureGenerator(t, &Config{Path: "/proj"})
+			if strings.HasPrefix(tt.name, "removing") {
+				require.NoError(t, afero.WriteFile(fs, tt.refuse, []byte("package main\n"), DefaultFileMode))
+			}
+
 			g.props.FS = faultFs{Fs: fs, refuse: tt.refuse}
 
 			m := &Manifest{Properties: ManifestProperties{Name: "tool", Features: tt.features, Chat: tt.chat}}

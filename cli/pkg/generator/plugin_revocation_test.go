@@ -116,6 +116,24 @@ func TestPlanPluginRevocation_EmbedsASignedList(t *testing.T) {
 	}, plan.Added)
 }
 
+// Sealing one of the pair stops both, so a list never lands beside the wrong
+// signature.
+func TestPlanPluginRevocation_RefusesASealedFile(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{pluginfeature.RevocationListFile, pluginfeature.RevocationSignatureFile} {
+		authority := newRotationSigner(t)
+		g, fs := revocationProject(t, authority, true)
+		rule := pluginfeature.RevocationDir + "/" + name
+		require.NoError(t, afero.WriteFile(fs, filepath.Join(g.config.Path, ".gtb", "ignore"), []byte(rule+" sealed\n"), DefaultFileMode))
+
+		g.rules = nil
+
+		_, err := g.PlanPluginRevocation(planList(authority.list(t, 2)))
+		require.ErrorContains(t, err, rule+" is sealed in .gtb/ignore")
+	}
+}
+
 func TestPlanPluginRevocation_RefusesWithoutARotationAuthority(t *testing.T) {
 	t.Parallel()
 

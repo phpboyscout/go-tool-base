@@ -352,7 +352,7 @@ The entry point, the version package and the generate directives
 (`cmd/<name>/main.go`, `internal/version/version.go`, `pkg/cmd/root/generate.go`)
 are rewritten by `syncSkeletonGoFiles`, a step of the shared
 `syncDerivedFromManifest` that every manifest writer runs (spec 0197 D7), under
-the same `.gtb/ignore` gate as the root (`managedGeneratedFile`). They carry no
+the same `.gtb/ignore` check as the root (`projectFiles`). They carry no
 hash and were once written only at generation, so a project scaffolded by an
 older gtb kept an entry point the current root no longer compiled against
 ([#84](https://gitlab.com/phpboyscout/go-tool-base/-/issues/84)).

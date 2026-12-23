@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -563,8 +564,23 @@ func (g *Generator) describeGitInit(config SkeletonConfig) []string {
 	return actions
 }
 
+// useProjectPath points the generator at the project being generated, which the
+// caller may have named only in the skeleton's own config. The config is copied,
+// because it is the caller's.
+func (g *Generator) useProjectPath(path string) {
+	if g.config.Path == path {
+		return
+	}
+
+	cfg := *g.config
+	cfg.Path = path
+	g.config = &cfg
+	g.rules = nil
+}
+
 func (g *Generator) generateSkeleton(ctx context.Context, config SkeletonConfig) error {
 	g.props.Logger.Info("generating skeleton", "name", config.Name, "path", config.Path)
+	g.useProjectPath(config.Path)
 
 	pluginKeys, err := g.planSkeletonPluginKeys(config)
 	if err != nil {
@@ -637,6 +653,8 @@ func resolveSkeletonConfig(config SkeletonConfig) (SkeletonConfig, error) {
 // generateSkeletonFiles performs the core skeleton file generation: Go files,
 // template files, and manifest. It does not run post-processing shell commands.
 func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
+	g.useProjectPath(config.Path)
+
 	org, repoName, err := repoParts(config)
 	if err != nil {
 		return err
@@ -1050,27 +1068,27 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 		goFiles[configFormatsFile(data.Name)] = templates.SkeletonConfigFormats(data.ConfigFormatModules)
 	}
 
-	if err := g.renderGoFiles(destPath, goFiles); err != nil {
+	if err := g.renderGoFiles(goFiles); err != nil {
 		return err
 	}
 
-	if err := g.writeSkeletonExtras(destPath, data); err != nil {
+	if err := g.writeSkeletonExtras(data); err != nil {
 		return err
 	}
 
-	return g.syncChatDefaultsBundle(destPath, data.Name, data.ChatDefault)
+	return g.syncChatDefaultsBundle(data.Name, data.ChatDefault)
 }
 
 // writeSkeletonExtras writes what sits beside the Go sources: the signing key
 // directories and the enabled described features' files.
-func (g *Generator) writeSkeletonExtras(destPath string, data skeletonTemplateData) error {
+func (g *Generator) writeSkeletonExtras(data skeletonTemplateData) error {
 	if data.Signing.Enabled {
-		if err := g.writeSigningKeyDirs(destPath); err != nil {
+		if err := g.writeSigningKeyDirs(); err != nil {
 			return err
 		}
 	}
 
-	return g.writeFeatureFilesAt(destPath, scaffold.Vars{Name: data.Name, ModulePath: data.ModulePath}, data.Scaffolds)
+	return g.writeFeatureFiles(scaffold.Vars{Name: data.Name, ModulePath: data.ModulePath}, data.Scaffolds)
 }
 
 // addSigningGoFiles adds the trustkeys package, and its test unless the author
@@ -1090,57 +1108,22 @@ func (g *Generator) addSigningGoFiles(goFiles map[string]*jen.File, destPath str
 	return nil
 }
 
-// renderGoFiles writes each jennifer file under destPath.
-func (g *Generator) renderGoFiles(destPath string, goFiles map[string]*jen.File) error {
-	for path, f := range goFiles {
-		fullPath := filepath.Join(destPath, path)
-
-		g.props.Logger.Debug("generating Go file", "path", path)
-
-		if err := g.props.FS.MkdirAll(filepath.Dir(fullPath), os.ModePerm); err != nil {
-			return errors.Newf("failed to create directory %s: %w", filepath.Dir(fullPath), err)
+// renderGoFiles writes each jennifer file, keyed by project-relative path.
+func (g *Generator) renderGoFiles(goFiles map[string]*jen.File) error {
+	for _, rel := range slices.Sorted(maps.Keys(goFiles)) {
+		if err := g.writeGeneratedGoFile(rel, goFiles[rel]); err != nil {
+			return err
 		}
-
-		out, err := g.props.FS.Create(fullPath)
-		if err != nil {
-			return errors.Newf("failed to create file %s: %w", fullPath, err)
-		}
-
-		if err := f.Render(out); err != nil {
-			_ = out.Close()
-
-			return errors.Newf("failed to render jennifer file %s: %w", path, err)
-		}
-
-		if err := out.Close(); err != nil {
-			return errors.Newf("failed to close file %s: %w", fullPath, err)
-		}
-
-		g.props.Logger.Debug("wrote Go file", "path", fullPath)
 	}
 
 	return nil
 }
 
-// writeGitkeep ensures an empty .gitkeep exists in dir, creating the
-// directory if needed. It is a no-op when the file already exists so
-// author-added sibling files are left untouched.
+// writeGitkeep ensures dir exists by giving it a .gitkeep.
 func (g *Generator) writeGitkeep(dir string) error {
-	if err := g.props.FS.MkdirAll(dir, os.ModePerm); err != nil {
-		return errors.Newf("failed to create directory %s: %w", dir, err)
-	}
+	_, err := g.files().render(filepath.Join(dir, ".gitkeep"), starterFile, nil)
 
-	gitkeepPath := filepath.Join(dir, ".gitkeep")
-
-	if exists, _ := afero.Exists(g.props.FS, gitkeepPath); exists {
-		return nil
-	}
-
-	if err := afero.WriteFile(g.props.FS, gitkeepPath, []byte{}, os.ModePerm); err != nil {
-		return errors.Newf("failed to write %s: %w", gitkeepPath, err)
-	}
-
-	return nil
+	return err
 }
 
 // generateSkeletonTemplateFilesWithSources renders the embedded skeleton
@@ -1161,12 +1144,6 @@ func (g *Generator) generateSkeletonTemplateFilesWithSources(destPath string, da
 	}
 
 	suppressed := collectSuppressedPrefixes(resolved)
-
-	// On an incremental regenerate, embedded files written by a prior run may
-	// already be on disk for a path a `replaces:` now suppresses. Remove those
-	// stranded files (and drop them from tracking) so suppression takes effect
-	// rather than leaving a now-orphaned embedded file behind (D3).
-	g.removeStrandedSuppressed(destPath, suppressed, storedHashes)
 
 	// go.mod is not here: it is edited in place by seedGoMod and never
 	// hash-compared, so a project's own requirements survive (spec 0200 D1).
@@ -1210,6 +1187,10 @@ func (g *Generator) generateSkeletonTemplateFilesWithSources(destPath string, da
 		return nil, nil, err
 	}
 
+	if err := g.removeStrandedSuppressed(suppressed, storedHashes, collectedHashes); err != nil {
+		return nil, nil, err
+	}
+
 	return collectedHashes, updatedSources, nil
 }
 
@@ -1246,7 +1227,7 @@ func (g *Generator) walkSkeletonAssets(fsys fs.FS, assetRoot, destPath string, d
 		// A file that belongs to a release channel the project is not on
 		// is not rendered, and removed if an earlier channel left it.
 		if omittedReleaseAsset(relPath, data) {
-			return g.removeReleaseAsset(destPath, relPath)
+			return g.dropSkeletonFile(relPath, storedHashes, "this release configuration does not call it")
 		}
 
 		// A `replaces:` descriptor suppresses this embedded scaffold path
@@ -1304,16 +1285,6 @@ func omittedReleaseAsset(relPath string, data any) bool {
 	return conditional && !keep(d)
 }
 
-// removeReleaseAsset deletes a release file an earlier release configuration
-// left in the project; a file that is not there is nothing to do.
-func (g *Generator) removeReleaseAsset(destPath, relPath string) error {
-	if err := g.props.FS.Remove(filepath.Join(destPath, relPath)); err != nil && !os.IsNotExist(err) {
-		return errors.Newf("failed to remove %s: %w", relPath, err)
-	}
-
-	return nil
-}
-
 // hashIgnoredFile notes an ignored file in the run's conflict log. These
 // skeleton paths are skipped before the template renders, so they never reach
 // the shared resolver — without this the end-of-run "N files ignored" count
@@ -1341,10 +1312,6 @@ func (g *Generator) hashIgnoredFile(relPath string) {
 // It returns the SHA256 hash of the content that was written.
 func (g *Generator) renderAndHashSkeletonTemplate(fullPath, relPath, tmplStr string, data any, storedHashes map[string]string) (string, error) {
 	g.props.Logger.Debug("rendering skeleton template", "path", relPath)
-
-	if err := g.props.FS.MkdirAll(filepath.Dir(fullPath), os.ModePerm); err != nil {
-		return "", errors.Newf("failed to create directory %s: %w", filepath.Dir(fullPath), err)
-	}
 
 	content, err := renderSkeletonBytes(fullPath, tmplStr, data)
 	if err != nil {
@@ -1376,10 +1343,6 @@ func renderSkeletonBytes(name, tmplStr string, data any) ([]byte, error) {
 // a user-edited overlay output is protected identically (D8). It returns the
 // written content hash.
 func (g *Generator) renderPreRenderedSkeletonFile(fullPath, relPath string, content []byte, storedHashes map[string]string) (string, error) {
-	if err := g.props.FS.MkdirAll(filepath.Dir(fullPath), os.ModePerm); err != nil {
-		return "", errors.Newf("failed to create directory %s: %w", filepath.Dir(fullPath), err)
-	}
-
 	return g.writeRenderedSkeletonFile(fullPath, relPath, content, storedHashes)
 }
 
@@ -1416,17 +1379,13 @@ func (g *Generator) writeRenderedSkeletonFile(fullPath, relPath string, newConte
 		}
 	}
 
-	// If the file already exists, verify the user has not customised it.
-	if exists {
-		g.props.Logger.Debug("checking for conflicts on existing file", "path", relPath)
-
-		if decision := g.resolveConflict(fullPath, relPath, storedHashes[relPath], newContent); !decision.Write() {
-			return decision.RecordHash, nil
-		}
+	decision, err := g.files().renderTracked(fullPath, storedHashes[relPath], newContent)
+	if err != nil {
+		return "", errors.Newf("failed to write file %s: %w", fullPath, err)
 	}
 
-	if err := afero.WriteFile(g.props.FS, fullPath, newContent, os.ModePerm); err != nil {
-		return "", errors.Newf("failed to write file %s: %w", fullPath, err)
+	if !decision.Write() {
+		return decision.RecordHash, nil
 	}
 
 	hash := calculateHash(newContent)

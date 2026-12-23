@@ -110,11 +110,9 @@ func (g *Generator) seedGoMod(projectPath, modulePath, goVersion, frameworkVersi
 
 	g.reportSeed(report)
 
-	if err := g.props.FS.MkdirAll(projectPath, DefaultDirMode); err != nil {
-		return errors.Wrapf(err, "create %s", projectPath)
-	}
+	_, err = g.files().render(path, sharedLines, out)
 
-	return afero.WriteFile(g.props.FS, path, out, DefaultFileMode)
+	return err
 }
 
 func (g *Generator) reportSeed(report gomod.Report) {

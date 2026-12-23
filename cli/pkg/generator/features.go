@@ -193,13 +193,15 @@ func (g *Generator) ApplyFeatures(ctx context.Context, desired map[string]bool) 
 	// One command leaves a consistent tree: the root's SetFeatures wiring,
 	// the derived fields a newly enabled feature needs (the ai feature's
 	// provider list), and the adapter files that follow them (spec 0197 D7).
-	if err := g.syncDerivedFromManifest(m); err != nil {
+	if err := g.syncChangeFromManifest(m); err != nil {
 		return nil, err
 	}
 
 	if err := g.writeManifest(m); err != nil {
 		return nil, err
 	}
+
+	g.reportConflicts()
 
 	g.warnProvidersOutliveAi(m, changed)
 

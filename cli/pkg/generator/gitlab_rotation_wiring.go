@@ -96,7 +96,7 @@ func (g *Generator) writeRotationHalf(fullPath, relPath string, before, after []
 		return nil
 	}
 
-	if err := afero.WriteFile(g.props.FS, fullPath, after, DefaultFileMode); err != nil {
+	if _, err := g.files().render(fullPath, sharedLines, after); err != nil {
 		return errors.Newf("failed to write %s: %w", relPath, err)
 	}
 

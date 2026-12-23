@@ -72,7 +72,7 @@ func projectReplacingCI(t *testing.T, key string) (g *Generator, project, outsid
 	m, err := DecodeManifestFile(p.FS, ManifestPathFor(project))
 	require.NoError(t, err)
 
-	m.Hashes = map[string]string{key: "aa"}
+	m.Hashes = map[string]string{key: calculateHash([]byte("keep"))}
 	m.Properties.Templates = []TemplateSource{{Type: TemplateSourceLocal, Name: "set", Location: filepath.Join(dir, "set")}}
 	require.NoError(t, EncodeManifestFile(p.FS, ManifestPathFor(project), m))
 
@@ -129,7 +129,7 @@ func TestRegenerateProject_RemovesAReplacedFile(t *testing.T) {
 	g, project, _, _ := projectReplacingCI(t, ".github/workflows/old.yaml")
 	old := filepath.Join(project, ".github", "workflows", "old.yaml")
 	require.NoError(t, os.MkdirAll(filepath.Dir(old), 0o755))
-	require.NoError(t, os.WriteFile(old, []byte("x"), 0o600))
+	require.NoError(t, os.WriteFile(old, []byte("keep"), 0o600))
 
 	require.NoError(t, g.RegenerateProject(context.Background()))
 	assert.NoFileExists(t, old)

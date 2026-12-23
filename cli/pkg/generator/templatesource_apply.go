@@ -9,6 +9,9 @@ package generator
 // before this runs.
 
 import (
+	"maps"
+	"slices"
+
 	"gitlab.com/phpboyscout/go/errors"
 )
 
@@ -149,38 +152,21 @@ func (g *Generator) writeOverlayFile(destPath string, f renderedOverlayFile, sto
 	return g.renderPreRenderedSkeletonFile(fullPath, f.relPath, f.content, storedHashes)
 }
 
-// removeStrandedSuppressed deletes on-disk files for tracked paths that a
-// `replaces:` descriptor now suppresses, so an incremental regenerate does not
-// leave an orphaned embedded file from a prior run. Only previously-tracked
-// paths (in storedHashes) are removed — never a user-authored file the
-// generator never wrote. Paths the overlay will re-supply are re-created by the
-// subsequent overlay render, so removing them here is safe.
-func (g *Generator) removeStrandedSuppressed(destPath string, suppressed []string, storedHashes map[string]string) {
-	if len(suppressed) == 0 {
-		return
+// removeStrandedSuppressed cleans up the tracked files a `replaces:` descriptor
+// now suppresses, so an incremental regenerate leaves no orphan from an earlier
+// run. It runs after the overlays, and leaves the paths one of them supplied.
+func (g *Generator) removeStrandedSuppressed(suppressed []string, storedHashes, collectedHashes map[string]string) error {
+	for _, rel := range slices.Sorted(maps.Keys(storedHashes)) {
+		if _, supplied := collectedHashes[rel]; supplied || !isSuppressed(rel, suppressed) {
+			continue
+		}
+
+		if err := g.dropSkeletonFile(rel, storedHashes, "a template replaces it"); err != nil {
+			return err
+		}
 	}
 
-	for relPath := range storedHashes {
-		if !isSuppressed(relPath, suppressed) {
-			continue
-		}
-
-		if reachedThroughLink(g.props.FS, destPath, relPath) {
-			g.props.Logger.Warn("leaving a replaced file in place: one of its folders is a symbolic link", "path", relPath)
-
-			continue
-		}
-
-		full := joinProjectPath(destPath, relPath)
-		if err := g.props.FS.Remove(full); err != nil {
-			g.props.Logger.Debug("could not remove suppressed file", "path", relPath, "error", err)
-
-			continue
-		}
-
-		delete(storedHashes, relPath)
-		g.props.Logger.Debug("removed suppressed embedded file", "path", relPath)
-	}
+	return nil
 }
 
 // sourceLabel returns a stable human label for a source for logs and errors:

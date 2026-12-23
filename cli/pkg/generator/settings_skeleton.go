@@ -3,7 +3,6 @@ package generator
 import (
 	"bytes"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 
@@ -69,27 +68,18 @@ func (s skeletonSync) apply(rel string, content []byte) error {
 		return nil
 	}
 
-	full := joinProjectPath(s.g.config.Path, rel)
-
 	if content == nil {
-		if err := s.g.removeGeneratedFile(rel); err != nil {
-			return err
-		}
-
-		delete(s.hashes, rel)
-
-		return nil
+		return s.g.dropSkeletonFile(rel, s.hashes, "the setting that needed it changed")
 	}
 
-	if err := s.g.props.FS.MkdirAll(filepath.Dir(full), os.ModePerm); err != nil {
-		return errors.Newf("failed to create directory for %s: %w", rel, err)
+	decision, err := s.g.files().renderTracked(joinProjectPath(s.g.config.Path, rel), s.hashes[rel], content)
+	if err != nil {
+		return err
 	}
 
-	if err := afero.WriteFile(s.g.props.FS, full, content, os.ModePerm); err != nil {
-		return errors.Newf("failed to write %s: %w", rel, err)
+	if decision.Write() {
+		s.hashes[rel] = calculateHash(content)
 	}
-
-	s.hashes[rel] = calculateHash(content)
 
 	return nil
 }

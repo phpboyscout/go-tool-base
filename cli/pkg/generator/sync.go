@@ -1,6 +1,13 @@
 package generator
 
-import "gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
+import (
+	"github.com/spf13/afero"
+
+	"gitlab.com/phpboyscout/go/errors"
+
+	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
+)
 
 // syncDerivedFromManifest is the one function that brings a project's
 // generated files into line with its manifest: the derived fields an older
@@ -30,6 +37,17 @@ func (g *Generator) syncDerivedFromManifest(m *Manifest) error {
 	g.warnAboutManifest(m)
 	g.noteDormantMCPPaths(*m)
 
+	if err := g.renderFrameworkFiles(m); err != nil {
+		return err
+	}
+
+	// After every generated Go file is on disk, so the imports the seed reads
+	// are this run's (spec 0200 D2).
+	return g.seedGoMod(g.config.Path, manifestModulePath(*m), resolveGoVersion(m.Version.Go), g.currentVersion(),
+		usesReleaseManifestTool(m.ReleaseSource.Backend, m.ReleaseSource.Type, m.Properties.Signing))
+}
+
+func (g *Generator) renderFrameworkFiles(m *Manifest) error {
 	if err := g.regenerateRootCommand(*m); err != nil {
 		return err
 	}
@@ -44,14 +62,60 @@ func (g *Generator) syncDerivedFromManifest(m *Manifest) error {
 
 	g.warnKeptSigningPosture(*m)
 
-	if err := g.syncAdapterFiles(m); err != nil {
-		return err
+	return g.syncAdapterFiles(m)
+}
+
+// syncChangeFromManifest is syncDerivedFromManifest for a command that has
+// changed m, and not written it yet. The command rewrites framework files as its
+// job, so only content the manifest on disk would not have rendered is reported.
+func (g *Generator) syncChangeFromManifest(m *Manifest) error {
+	prior, err := g.priorFrameworkFiles()
+	if err != nil {
+		g.props.Logger.Debug("could not tell gtb's own changes from edits; every rewritten file is reported", "error", err)
 	}
 
-	// After every generated Go file is on disk, so the imports the seed reads
-	// are this run's (spec 0200 D2).
-	return g.seedGoMod(g.config.Path, manifestModulePath(*m), resolveGoVersion(m.Version.Go), g.currentVersion(),
-		usesReleaseManifestTool(m.ReleaseSource.Backend, m.ReleaseSource.Type, m.Properties.Signing))
+	g.conflicts.prior = prior
+
+	return g.syncDerivedFromManifest(m)
+}
+
+// priorFrameworkFiles renders the framework files from the manifest on disk
+// into memory, keyed by project-relative path.
+func (g *Generator) priorFrameworkFiles() (map[string][]byte, error) {
+	m, err := g.loadManifest()
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := deriveMissingManifestFields(m); err != nil {
+		return nil, err
+	}
+
+	staged := newStagedFS(g.props.FS)
+	quiet := *g.props
+	quiet.Logger, quiet.FS = logger.NewNoop(), staged
+
+	held, log := g.props, g.conflicts
+	g.props, g.conflicts = &quiet, conflictLog{}
+	err = g.renderFrameworkFiles(m)
+	g.props, g.conflicts = held, log
+
+	if err != nil {
+		return nil, err
+	}
+
+	prior := make(map[string][]byte, len(staged.written))
+
+	for path := range staged.written {
+		content, err := afero.ReadFile(staged.layer, path)
+		if err != nil {
+			return nil, errors.Wrapf(err, "reading the earlier %s", path)
+		}
+
+		prior[g.relProjectPath(path)] = content
+	}
+
+	return prior, nil
 }
 
 // warnAboutManifest logs what ManifestWarnings has to say, once per run, on

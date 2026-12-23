@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -106,60 +105,20 @@ func ApplySigningDefaults(s ManifestSigning) ManifestSigning {
 	return s
 }
 
-// writeGeneratedGoFile renders a jen file to path under the project root,
-// creating parent directories as needed, unless a .gtb/ignore rule covers it.
-// It writes every hashless framework file beside the root.
+// writeGeneratedGoFile renders a framework-owned Go file at relPath.
 func (g *Generator) writeGeneratedGoFile(relPath string, f *jen.File) error {
-	if !g.managedGeneratedFile(relPath) {
-		return nil
-	}
-
-	return g.renderGeneratedGoFile(relPath, f)
-}
-
-// renderGeneratedGoFile is writeGeneratedGoFile for a caller that has already
-// consulted the rules.
-func (g *Generator) renderGeneratedGoFile(relPath string, f *jen.File) error {
 	var rendered bytes.Buffer
 	if err := f.Render(&rendered); err != nil {
 		return errors.Newf("failed to render %s: %w", relPath, err)
 	}
 
-	return g.writeGeneratedBytes(g.config.Path, relPath, rendered.Bytes())
+	return g.writeGeneratedBytes(relPath, rendered.Bytes())
 }
 
-// writeGeneratedBytes writes body to relPath under root, creating parent
-// directories, and records a replaced file whose content changed.
-func (g *Generator) writeGeneratedBytes(root, relPath string, body []byte) error {
-	fullPath := filepath.Join(root, relPath)
+func (g *Generator) writeGeneratedBytes(relPath string, body []byte) error {
+	_, err := g.files().render(filepath.Join(g.config.Path, relPath), frameworkFile, body)
 
-	if err := g.props.FS.MkdirAll(filepath.Dir(fullPath), DefaultDirMode); err != nil {
-		return errors.Newf("failed to create directory %s: %w", filepath.Dir(fullPath), err)
-	}
-
-	existing, err := afero.ReadFile(g.props.FS, fullPath)
-
-	switch {
-	case err == nil:
-		if !bytes.Equal(existing, body) {
-			g.conflicts.recordReplaced(relPath)
-		}
-	case !os.IsNotExist(err):
-		return errors.Newf("failed to read %s: %w", relPath, err)
-	}
-
-	out, err := g.props.FS.Create(fullPath)
-	if err != nil {
-		return errors.Newf("failed to create file %s: %w", fullPath, err)
-	}
-
-	defer func() { _ = out.Close() }()
-
-	if _, err := out.Write(body); err != nil {
-		return errors.Newf("failed to write %s: %w", relPath, err)
-	}
-
-	return nil
+	return err
 }
 
 // generatedGoHeader opens every Go file gtb renders.
@@ -229,7 +188,7 @@ func (g *Generator) syncSigningFiles(m Manifest) error {
 		return err
 	}
 
-	if err := g.writeSigningKeyDirs(g.config.Path); err != nil {
+	if err := g.writeSigningKeyDirs(); err != nil {
 		return err
 	}
 
@@ -259,7 +218,7 @@ func (g *Generator) removeGeneratedSigningGo() error {
 		return nil
 	}
 
-	return g.removeGeneratedFile(signingGoPath)
+	return g.files().cleanUpFramework(signingGoPath)
 }
 
 // CurrentSigning returns the project's current manifest signing block, so a
@@ -339,7 +298,7 @@ func (g *Generator) applySigningPosture(ctx context.Context, signing ManifestSig
 
 	// The shared sync re-renders the root (the Signing: field is added or
 	// dropped) and the signing-owned files (spec 0197 D7).
-	if err := g.syncDerivedFromManifest(m); err != nil {
+	if err := g.syncChangeFromManifest(m); err != nil {
 		return err
 	}
 
@@ -553,9 +512,9 @@ func (g *Generator) writeManifest(m *Manifest) error {
 	return g.marshalManifestFile(ManifestPathFor(g.config.Path), m)
 }
 
-func (g *Generator) writeSigningKeyDirs(root string) error {
+func (g *Generator) writeSigningKeyDirs() error {
 	for _, dir := range signingKeyDirs {
-		if err := g.writeGitkeep(filepath.Join(root, dir)); err != nil {
+		if err := g.writeGitkeep(filepath.Join(g.config.Path, dir)); err != nil {
 			return err
 		}
 	}

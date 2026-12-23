@@ -71,7 +71,6 @@ func (g *Generator) regenerateProject(ctx context.Context) error {
 	}
 
 	g.conflicts.reset()
-	g.conflicts.noteRewrites = true
 
 	// Route the whole regeneration (docs migration, file writes and the
 	// manifest/hash persistence) through a staged overlay and commit it to the
@@ -474,7 +473,7 @@ func (g *Generator) regenerateRootCommand(m Manifest) error {
 	// The root carries no hash, so it cannot conflict, but a rule still
 	// outranks the write (#32): `sealed` is "never written, wiring included",
 	// and a plain rule is "leave it alone". Recorded so the summary is true.
-	if !g.managedGeneratedFile(rootCommandRelPath) {
+	if !g.files().managed(rootCommandRelPath) {
 		return nil
 	}
 
@@ -502,7 +501,7 @@ func (g *Generator) regenerateRootCommand(m Manifest) error {
 
 	g.props.Logger.Debug("writing root command", "path", rootCmdPath)
 
-	return g.renderGeneratedGoFile("pkg/cmd/root/cmd.go", f)
+	return g.writeGeneratedGoFile("pkg/cmd/root/cmd.go", f)
 }
 
 // warnOnKeyCaseChange tells the author when the root about to be written

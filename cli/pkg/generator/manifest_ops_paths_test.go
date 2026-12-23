@@ -112,8 +112,8 @@ func TestScaffoldExternalAdapter_Failures(t *testing.T) {
 	adapter := filepath.Join("/work", externalAdapterRelPath)
 
 	for want, refuse := range map[string]string{
-		"failed to create external adapter directory": filepath.Dir(adapter),
-		"failed to write external adapter":            adapter,
+		"creating the folder of": filepath.Dir(adapter),
+		"writing":                adapter,
 	} {
 		t.Run(want, func(t *testing.T) {
 			t.Parallel()

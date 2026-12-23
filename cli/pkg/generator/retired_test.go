@@ -55,7 +55,8 @@ func TestRetireSkeletonFiles(t *testing.T) {
 
 		exists, _ := afero.Exists(fs, "/work/"+rp)
 		assert.True(t, exists)
-		assert.True(t, log.ContainsLevel(logger.WarnLevel, rp))
+		assert.True(t, log.ContainsLevel(logger.WarnLevel, "not gtb's to delete"))
+		assert.NotEmpty(t, g.conflicts.keptReason(rp), "the summary names it")
 	})
 
 	t.Run("a file the generator has no record of stays, and the author is told", func(t *testing.T) {
@@ -69,7 +70,8 @@ func TestRetireSkeletonFiles(t *testing.T) {
 
 		exists, _ := afero.Exists(fs, "/work/"+rp)
 		assert.True(t, exists)
-		assert.True(t, log.ContainsLevel(logger.WarnLevel, rp))
+		assert.True(t, log.ContainsLevel(logger.WarnLevel, "not gtb's to delete"))
+		assert.NotEmpty(t, g.conflicts.keptReason(rp), "the summary names it")
 	})
 
 	t.Run("the Homebrew cask script cicd's component replaced is retired", func(t *testing.T) {

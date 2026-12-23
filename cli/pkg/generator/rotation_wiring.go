@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/afero"
 	"gopkg.in/yaml.v3"
 
 	"gitlab.com/phpboyscout/go/errors"
@@ -87,7 +86,7 @@ func (g *Generator) applyRotationWiring(fullPath, relPath string, content []byte
 		return content, nil
 	}
 
-	if err := afero.WriteFile(g.props.FS, fullPath, updated, DefaultFileMode); err != nil {
+	if _, err := g.files().render(fullPath, sharedLines, updated); err != nil {
 		return nil, errors.Newf("failed to write %s: %w", relPath, err)
 	}
 

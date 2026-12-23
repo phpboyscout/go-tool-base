@@ -41,7 +41,7 @@ func (g *Generator) syncLinkFiles(name string, features []ManifestFeature) error
 		g.warnIgnoredLink(rel, d, featureEnabledIn(features, string(d.ID)))
 
 		if !featureEnabledIn(features, string(d.ID)) {
-			if err := g.removeGeneratedFile(rel); err != nil {
+			if err := g.files().cleanUpFramework(rel); err != nil {
 				return err
 			}
 

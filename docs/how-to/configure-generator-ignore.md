@@ -74,6 +74,22 @@ does not compile. It holds only the functions that are missing. When nothing
 calls into it, as with a hand-written `cmd.go`, it stays gone. Use `sealed` when
 you mean it should stay gone whatever calls it.
 
+### Files with their own rule
+
+Most files have a recorded hash, so the generator can tell an edited one from
+its own and asks before replacing it. These are different:
+
+| Files | What a run does | To change that |
+|---|---|---|
+| The root command, `cmd/<name>/main.go`, `internal/version/version.go`, `pkg/cmd/root/generate.go`, the adapter files beside the entry point, the chat defaults, the signing files | rewrites them from the manifest, and says so when one held something else | add a rule |
+| `README.md`, `docs/index.md`, `justfile`, a command's `assets/`, the external-command adapter | creates them when missing, then never writes them | nothing to do, they are yours |
+| `go.mod`, and the release-config edits a signing command makes | edits only its own lines | add a rule, plain or `sealed` |
+| Trust keys, plugin keys, partner keys and the plugin revocation list | writes only the file you hand to a command such as `gtb enable plugins --public-key`, and a plain rule doesn't stop that | add a `sealed` rule, which stops the command before it writes anything |
+
+A rule also stops the generator **deleting** a file it no longer needs, such as
+an adapter for a feature you turned off. Without a rule, a skeleton file is
+deleted only while it is still as the generator wrote it.
+
 ### When you really do mean "never touch this"
 
 Add the `sealed` attribute:

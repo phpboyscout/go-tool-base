@@ -4,8 +4,6 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/spf13/afero"
-
 	"gitlab.com/phpboyscout/go/errors"
 
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
@@ -125,14 +123,10 @@ func (g *Generator) syncFeatureFiles(vars scaffold.Vars, descriptions []scaffold
 		for _, file := range files {
 			rel := filepath.FromSlash(file.Path)
 
-			if !g.managedGeneratedFile(rel) {
-				continue
-			}
-
 			if enabled {
-				err = g.writeGeneratedBytes(g.config.Path, rel, file.Body)
+				err = g.writeGeneratedBytes(rel, file.Body)
 			} else {
-				err = g.removeFeatureFile(rel)
+				err = g.files().cleanUpFramework(rel)
 			}
 
 			if err != nil {
@@ -144,42 +138,8 @@ func (g *Generator) syncFeatureFiles(vars scaffold.Vars, descriptions []scaffold
 	return nil
 }
 
-func (g *Generator) removeFeatureFile(rel string) error {
-	if err := g.removeGeneratedFile(rel); err != nil {
-		return err
-	}
-
-	for dir := filepath.Dir(rel); dir != "."; dir = filepath.Dir(dir) {
-		full := filepath.Join(g.config.Path, dir)
-
-		exists, err := afero.DirExists(g.props.FS, full)
-		if err != nil {
-			return errors.Newf("failed to read %s: %w", dir, err)
-		}
-
-		if !exists {
-			continue
-		}
-
-		empty, err := afero.IsEmpty(g.props.FS, full)
-		if err != nil {
-			return errors.Newf("failed to read %s: %w", dir, err)
-		}
-
-		if !empty {
-			return nil
-		}
-
-		if err := g.props.FS.Remove(full); err != nil {
-			return errors.Newf("failed to remove %s: %w", dir, err)
-		}
-	}
-
-	return nil
-}
-
-// writeFeatureFilesAt writes the specs' files into a new project at root.
-func (g *Generator) writeFeatureFilesAt(root string, vars scaffold.Vars, specs []scaffold.Spec) error {
+// writeFeatureFiles writes the specs' files into a new project.
+func (g *Generator) writeFeatureFiles(vars scaffold.Vars, specs []scaffold.Spec) error {
 	for _, spec := range specs {
 		files, err := spec.RenderFiles(vars)
 		if err != nil {
@@ -187,7 +147,7 @@ func (g *Generator) writeFeatureFilesAt(root string, vars scaffold.Vars, specs [
 		}
 
 		for _, file := range files {
-			if err := g.writeGeneratedBytes(root, filepath.FromSlash(file.Path), file.Body); err != nil {
+			if err := g.writeGeneratedBytes(filepath.FromSlash(file.Path), file.Body); err != nil {
 				return err
 			}
 		}

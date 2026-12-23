@@ -137,7 +137,7 @@ func (g *Generator) enableGoreleaserSigns(fullPath, relPath string, content []by
 	}
 
 	updated := appendTopLevelBlock(content, block)
-	if err := afero.WriteFile(g.props.FS, fullPath, updated, DefaultFileMode); err != nil {
+	if _, err := g.files().render(fullPath, sharedLines, updated); err != nil {
 		return errors.Newf("failed to write %s: %w", relPath, err)
 	}
 
@@ -163,7 +163,7 @@ func (g *Generator) refreshGoreleaserSigns(fullPath, relPath string, content []b
 	}
 
 	updated := appendTopLevelBlock(removeGtbSignsBlock(content), block)
-	if err := afero.WriteFile(g.props.FS, fullPath, updated, DefaultFileMode); err != nil {
+	if _, err := g.files().render(fullPath, sharedLines, updated); err != nil {
 		return errors.Newf("failed to write %s: %w", relPath, err)
 	}
 
@@ -191,7 +191,7 @@ func (g *Generator) disableGoreleaserSigns(fullPath, relPath string, content []b
 	}
 
 	updated := removeGtbSignsBlock(content)
-	if err := afero.WriteFile(g.props.FS, fullPath, updated, DefaultFileMode); err != nil {
+	if _, err := g.files().render(fullPath, sharedLines, updated); err != nil {
 		return errors.Newf("failed to write %s: %w", relPath, err)
 	}
 
