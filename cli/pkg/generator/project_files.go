@@ -358,6 +358,37 @@ func (p projectFiles) cleanUpFramework(relPath string) error {
 	return p.dropEmptyFolders(filepath.Dir(relPath))
 }
 
+// removeCommand deletes a command's folder and the docs pages of its tree,
+// because the person named the command. planRemoval has already checked every
+// file in them.
+func (p projectFiles) removeCommand(relDir string, pages []string) error {
+	dir := filepath.Join(p.g.config.Path, relDir)
+	if _, err := p.contain(dir); err != nil {
+		return err
+	}
+
+	if err := p.g.props.FS.RemoveAll(dir); err != nil {
+		return errors.Newf("failed to remove command directory: %w", err)
+	}
+
+	for _, page := range pages {
+		path := filepath.Join(p.g.config.Path, page)
+		if _, err := p.contain(path); err != nil {
+			return err
+		}
+
+		if err := p.g.props.FS.Remove(path); err != nil {
+			return errors.Newf("failed to remove %s: %w", page, err)
+		}
+
+		if err := p.dropEmptyFolders(filepath.Dir(page)); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // dropEmptyFolders deletes relDir and its parents while they hold nothing.
 func (p projectFiles) dropEmptyFolders(relDir string) error {
 	for dir := filepath.Clean(relDir); dir != "."; dir = filepath.Dir(dir) {

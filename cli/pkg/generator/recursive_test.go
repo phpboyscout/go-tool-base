@@ -143,6 +143,7 @@ func NewCmdP(props *props.Props) *setup.Command {
 	require.NoError(t, afero.WriteFile(fs, ".gtb/manifest.yaml", data, 0644))
 
 	g := New(p, &Config{Path: ".", Name: "c", Parent: "p"})
+	g.lastCommit = allCommitted
 	err := g.Remove(context.Background())
 	require.NoError(t, err)
 

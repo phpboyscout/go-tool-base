@@ -218,6 +218,7 @@ func TestRemove_RefusesACoveredCommand(t *testing.T) {
 
 	require.NoError(t, afero.WriteFile(fs, "/work/pkg/cmd/keys/mint/cmd.go", []byte("package mint\n"), DefaultFileMode))
 
+	g.lastCommit = allCommitted
 	err := g.Remove(context.Background())
 	require.ErrorIs(t, err, ErrCommandProtected)
 	require.ErrorContains(t, err, "pkg/cmd/keys/mint/*")

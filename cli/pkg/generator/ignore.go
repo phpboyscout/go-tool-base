@@ -194,6 +194,24 @@ func (r *IgnoreRules) Explain(relPath string) (rule string, negated, matched boo
 	return rule, negated, matched
 }
 
+// sealedBy is the pattern of the rule that seals a path, in the form gtb ignore
+// unseal takes, or empty.
+func (r *IgnoreRules) sealedBy(relPath string) string {
+	if !r.IsSealed(relPath) {
+		return ""
+	}
+
+	pattern := ""
+
+	for _, rule := range r.rules {
+		if rule.sealed != nil && *rule.sealed && matchesRule(filepath.ToSlash(relPath), rule) {
+			pattern = rule.pattern
+		}
+	}
+
+	return pattern
+}
+
 // Rules returns the original rule lines in file order (with any ! or trailing
 // / preserved). It backs `gtb ignore list`, which must surface every active
 // rule and flag those that currently match no tracked file.

@@ -30,14 +30,32 @@ gtb remove command --name <name> [flags]
 | `--name, -n` | — | Command name to remove (kebab-case). |
 | `--parent` | `root` | Parent command name. |
 | `--path, -p` | `.` | Project root. |
-| `--force, -f` | `false` | Remove the command even if a `.gtb/ignore` rule covers its `cmd.go`. |
+| `--force, -f` | `false` | Also delete files a plain `.gtb/ignore` rule covers and files that are not in the last commit. Never deletes a sealed file. |
+| `--dry-run` | `false` | Print what would be deleted, or why the run would be refused, and change nothing. |
 
-A command whose `cmd.go` a [`.gtb/ignore`](../../how-to/configure-generator-ignore.md)
-rule covers is refused, because removal deletes the whole folder and the rule
-says those files are yours. The error names the rule. Pass `--force` to remove
-the command anyway. Removal also deletes the
-command's documentation page (resolved through the project's docs layout, flat
-or Diátaxis) and de-registers it from its parent.
+Removal deletes the command's whole folder, its subcommands included, and their
+documentation pages. It also takes the command out of its parent, the manifest and
+any rule `gtb generate command protect` added for it. The run lists each subcommand
+it removes, and each file that gtb did not write or that has changed since.
+
+It works all of that out first, and refuses without changing anything when:
+
+| What it finds | With `--force` |
+|---|---|
+| a file in the command's folder is under a plain [`.gtb/ignore`](../../how-to/configure-generator-ignore.md) rule | the file is deleted |
+| a file in the command's folder is sealed | still refused: run `gtb ignore unseal` first |
+| a file it would delete is not in the last git commit as it stands | the file is deleted, and git cannot give it back |
+| the parent's `cmd.go` is sealed and still registers the command | still refused: take the registration out by hand, or unseal the parent |
+
+The refusal names every file of the first three kinds. The git check covers
+uncommitted, edited and git-ignored files. It leaves out a `cmd.go`, `init.go` or
+`main_test.go` that is still as gtb wrote it. A command you generated and never
+committed is refused too, because its `main.go` is only on your disk. Without git, a
+repository or a first commit, every other file counts as uncommitted.
+
+A documentation page under a rule is kept and named, and the command still goes. So
+is anything in the command's docs folder that is not one of these commands' pages,
+such as an image.
 
 A parent whose `cmd.go` you edited loses the registration and keeps the rest, and
 the run warns. Its recorded hash does not move, so the next `regenerate project`
@@ -64,9 +82,5 @@ or a package below the command that the parent calls into. It stops as well if
 it cannot read the project to check, or cannot find the parent's `cmd.go` or its
 constructor to take the registration out. Take the registration or the import
 out by hand and run it again.
-
-A parent sealed with `gtb ignore seal` is never written, so `remove` leaves its
-registration and import in place and still deletes the command. Take them out
-by hand.
 
 > Run with `--help` for the complete, authoritative flag set.

@@ -85,6 +85,10 @@ A verb that changes one command's `cmd.go` (`generate command`,
 `generate add-flag`, `annotate`, `enable mcp`, `disable mcp`) is refused while any
 rule covers that file, and changes nothing.
 
+`gtb remove command` is refused while a rule covers any file in the command's folder
+or its subcommands' folders. `--force` deletes files under a plain rule, and never a
+sealed one.
+
 ### Files with their own rule
 
 Most files have a recorded hash, so the generator can tell an edited one from

@@ -910,60 +910,80 @@ func joinContained(root, rel string) (target, contained string, err error) {
 	return target, contained, nil
 }
 
-func (g *Generator) deregisterSubcommand() (parentRegistration, error) {
-	g.props.Logger.Debug("deregistering subcommand", "command", g.config.Name)
+// deregistration is a parent's cmd.go without one subcommand, worked out and not
+// yet written. file is nil when the parent has nothing to take out.
+type deregistration struct {
+	file    *dst.File
+	path    string
+	written parentRegistration
+}
 
+func (g *Generator) planDeregistration() (deregistration, error) {
 	ctx, err := g.prepareSubcommandContext()
 	if err != nil {
-		return parentUntouched, err
+		return deregistration{}, err
 	}
 
 	if err := g.refuseOtherImporters(ctx); err != nil {
-		return parentUntouched, err
+		return deregistration{}, err
 	}
-
-	if g.files().sealed(ctx.parentFile, "deregistering subcommand "+g.config.Name) {
-		return parentUntouched, nil
-	}
-
-	g.props.Logger.Debug("reading parent command file for deregistration", "path", ctx.parentFile)
 
 	fsrc, err := afero.ReadFile(g.props.FS, ctx.parentFile)
 	if err != nil {
-		return parentUntouched, errors.Wrap(err, "failed to read parent command file")
+		return deregistration{}, errors.Wrap(err, "failed to read parent command file")
 	}
-
-	written := g.registrationOver(fsrc)
 
 	f, err := decorator.Parse(fsrc)
 	if err != nil {
-		return parentUntouched, errors.Wrap(err, "failed to parse parent command file")
+		return deregistration{}, errors.Wrap(err, "failed to parse parent command file")
+	}
+
+	if relPath := g.relProjectPath(ctx.parentFile); g.ignoreRules().IsSealed(relPath) {
+		return deregistration{path: ctx.parentFile}, g.refuseSealedParent(f, ctx, relPath)
 	}
 
 	g.resolveImportAlias(f, ctx)
 
 	targetFunc, err := g.findSubcommandTargetFunction(f, ctx.parentName, ctx.parentFile)
 	if err != nil {
-		return parentUntouched, err
+		return deregistration{}, err
 	}
 
-	g.props.Logger.Debug("Removing subcommand registration statements")
 	g.removeSubcommandRegistration(targetFunc, ctx)
 
 	// Any registration left, followed or not, names the import or a variable.
 	if namesAny(targetFunc.Body, ctx.initVars) || namesImport(f, ctx) {
-		return parentUntouched, notRemovable(ctx.parentFile+" registers "+g.config.Name, g.config.Name)
+		return deregistration{}, notRemovable(ctx.parentFile+" registers "+g.config.Name, g.config.Name)
 	}
 
 	// After the check, which resolves what is left through this import.
-	g.props.Logger.Debug("removing import", "import", ctx.importPath)
 	g.removeSubcommandImport(f, ctx.importPath)
 
-	if err := g.saveAstFile(f, ctx.parentFile); err != nil {
-		return parentUntouched, err
+	return deregistration{file: f, path: ctx.parentFile, written: g.registrationOver(fsrc)}, nil
+}
+
+// refuseSealedParent fails while a parent gtb may not edit still imports the
+// command, because deleting the command would leave a project that doesn't
+// build.
+func (g *Generator) refuseSealedParent(f *dst.File, ctx *subcommandContext, relPath string) error {
+	imported := slices.ContainsFunc(f.Imports, func(imp *dst.ImportSpec) bool {
+		return imp.Path.Value == strconv.Quote(ctx.importPath)
+	})
+	if !imported {
+		return nil
 	}
 
-	return written, nil
+	return errors.WithHintf(
+		errors.Newf("%w: %s is sealed in .gtb/ignore and still registers %s", ErrRegistrationNotRemovable, relPath, g.config.Name),
+		"Nothing was changed. Take the registration out of %s by hand, or run: gtb ignore unseal '%s'", relPath, g.ignoreRules().sealedBy(relPath))
+}
+
+func (g *Generator) deregisterSubcommand(plan deregistration) error {
+	if plan.file == nil {
+		return nil
+	}
+
+	return g.saveAstFile(plan.file, plan.path)
 }
 
 func notRemovable(why, command string) error {

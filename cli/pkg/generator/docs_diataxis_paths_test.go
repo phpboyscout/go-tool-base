@@ -131,6 +131,7 @@ func NewCmdParent(props *props.Props) *cobra.Command {
 	p := &props.Props{FS: fs, Logger: logger.NewNoop(), Tool: props.Tool{Name: "demo"}}
 	g := New(p, &Config{Path: workDir, Name: "child", Parent: "parent"})
 
+	g.lastCommit = allCommitted
 	require.NoError(t, g.Remove(context.Background()))
 
 	exists, _ := afero.Exists(fs, docPath)

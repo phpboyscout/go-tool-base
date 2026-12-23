@@ -1,7 +1,9 @@
 package remove
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -97,6 +99,7 @@ func TestNewCmdCommand_Flags(t *testing.T) {
 		{flag: "path", shorthand: "p", def: "."},
 		{flag: "parent", def: "root"},
 		{flag: "force", shorthand: "f", def: "false"},
+		{flag: "dry-run", def: "false"},
 	}
 
 	for _, tt := range tests {
@@ -122,7 +125,7 @@ func TestRemoveCommand_RemovesCommandAndUpdatesManifest(t *testing.T) {
 
 	p, fs := newProject(t)
 
-	require.NoError(t, execute(p, "--name", "alpha", "--path", projectRoot))
+	require.NoError(t, execute(p, "--name", "alpha", "--path", projectRoot, "--force"))
 
 	exists, err := afero.DirExists(fs, projectRoot+"/pkg/cmd/alpha")
 	require.NoError(t, err)
@@ -209,9 +212,48 @@ func TestCommandOptions_RunHonoursCancelledContext(t *testing.T) {
 	cancel()
 
 	opts := &CommandOptions{Name: "alpha", Path: projectRoot, Parent: "root"}
-	require.ErrorIs(t, opts.Run(ctx, p), context.Canceled)
+	require.ErrorIs(t, opts.Run(ctx, p, io.Discard), context.Canceled)
 
 	exists, err := afero.Exists(fs, projectRoot+"/pkg/cmd/alpha/main.go")
 	require.NoError(t, err)
 	assert.True(t, exists)
+}
+
+// The project is in memory, so git can give nothing back.
+func TestRemoveCommand_UncommittedWorkNeedsForce(t *testing.T) {
+	t.Parallel()
+
+	for _, extra := range [][]string{nil, {"--dry-run"}} {
+		p, fs := newProject(t)
+
+		err := execute(p, append([]string{"--name", "alpha", "--path", projectRoot}, extra...)...)
+		require.ErrorIs(t, err, generator.ErrWorkNotCommitted)
+
+		exists, statErr := afero.Exists(fs, projectRoot+"/pkg/cmd/alpha/main.go")
+		require.NoError(t, statErr)
+		assert.True(t, exists)
+	}
+}
+
+func TestRemoveCommand_DryRunPrintsAndChangesNothing(t *testing.T) {
+	t.Parallel()
+
+	p, fs := newProject(t)
+
+	var out bytes.Buffer
+
+	cmd := NewCmdCommand(p)
+	cmd.SetArgs([]string{"--name", "alpha", "--path", projectRoot, "--force", "--dry-run"})
+	cmd.SetOut(&out)
+	require.NoError(t, cmd.Execute())
+
+	assert.Contains(t, out.String(), "pkg/cmd/alpha/main.go")
+
+	exists, err := afero.Exists(fs, projectRoot+"/pkg/cmd/alpha/main.go")
+	require.NoError(t, err)
+	assert.True(t, exists)
+
+	manifest, err := afero.ReadFile(fs, projectRoot+"/.gtb/manifest.yaml")
+	require.NoError(t, err)
+	assert.Equal(t, twoCommandManifest, string(manifest))
 }

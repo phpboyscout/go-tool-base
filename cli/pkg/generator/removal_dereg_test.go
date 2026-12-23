@@ -56,8 +56,7 @@ func NewCmdRoot(p *props.Props) *setup.Command {
 	p := &props.Props{FS: fs, Logger: logger.NewNoop()}
 	g := New(p, &Config{Path: workDir, Name: "foo"}) // Parent empty => root-level
 
-	_, err := g.deregisterSubcommand()
-	require.NoError(t, err)
+	require.NoError(t, g.DeregisterSubcommand())
 
 	out, err := afero.ReadFile(fs, filepath.Join(workDir, "pkg/cmd/root/cmd.go"))
 	require.NoError(t, err)
@@ -165,7 +164,7 @@ func NewCmdServe(p *props.Props) *setup.Command {
 	)
 
 	type project struct {
-		unrecorded, sealed bool
+		unrecorded bool
 	}
 
 	removeIn := func(t *testing.T, pr project, onDisk string, children []string, force bool) (content, recorded string) {
@@ -181,10 +180,6 @@ func NewCmdServe(p *props.Props) *setup.Command {
 			m.Commands[0].Hashes = nil
 		}
 
-		if pr.sealed {
-			require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte("pkg/cmd/serve/cmd.go sealed\n"), 0o644))
-		}
-
 		for _, child := range children {
 			m.Commands[0].Commands = append(m.Commands[0].Commands, ManifestCommand{Name: child})
 			require.NoError(t, afero.WriteFile(fs, "/work/pkg/cmd/serve/"+child+"/cmd.go", []byte("package "+child+"\n"), 0o644))
@@ -197,7 +192,9 @@ func NewCmdServe(p *props.Props) *setup.Command {
 		require.NoError(t, afero.WriteFile(fs, parent, []byte(onDisk), 0o644))
 
 		p := &props.Props{FS: fs, Logger: logger.NewNoop(), Tool: props.Tool{Name: "demo"}}
-		require.NoError(t, New(p, &Config{Path: "/work", Name: "health", Parent: "serve", Force: force}).Remove(context.Background()))
+		g := New(p, &Config{Path: "/work", Name: "health", Parent: "serve", Force: force})
+		g.lastCommit = allCommitted
+		require.NoError(t, g.Remove(context.Background()))
 
 		out, err := afero.ReadFile(fs, parent)
 		require.NoError(t, err)
@@ -243,14 +240,6 @@ func NewCmdServe(p *props.Props) *setup.Command {
 				assert.Empty(t, recorded, "a file gtb has no hash for stays unrecorded")
 			})
 		}
-
-		t.Run(name+", sealed", func(t *testing.T) {
-			t.Parallel()
-
-			content, recorded := removeIn(t, project{sealed: true}, source+edit, children, true)
-			assert.Equal(t, source+edit, content, "a sealed parent is not written")
-			assert.Equal(t, calculateHash([]byte(source)), recorded)
-		})
 
 		t.Run(name+", unedited", func(t *testing.T) {
 			t.Parallel()

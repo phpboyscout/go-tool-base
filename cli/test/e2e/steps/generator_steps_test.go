@@ -229,6 +229,7 @@ func initGeneratorSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I build the generated project$`, iBuildTheGeneratedProject)
 	ctx.Step(`^I run the built tool with "([^"]*)"$`, iRunTheBuiltToolWith)
 	ctx.Step(`^I delete the generated "([^"]*)" file$`, iDeleteTheGeneratedFile)
+	ctx.Step(`^I commit the generated project$`, iCommitTheGeneratedProject)
 	ctx.Step(`^I record the state of the generated project$`, iRecordTheStateOfTheGeneratedProject)
 	ctx.Step(`^the generated project is unchanged$`, theGeneratedProjectIsUnchanged)
 }
@@ -793,6 +794,26 @@ func iDeleteTheGeneratedFile(ctx context.Context, relPath string) error {
 	w := getGeneratorWorld(ctx)
 
 	return os.Remove(filepath.Join(w.projectDir, relPath))
+}
+
+func iCommitTheGeneratedProject(ctx context.Context) error {
+	w := getGeneratorWorld(ctx)
+
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"add", "."},
+		{"-c", "user.name=e2e", "-c", "user.email=e2e@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "test: commit"},
+	} {
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir = w.projectDir
+		cmd.Env = w.isolatedEnv()
+
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("git %s: %w\n%s", args[0], err, out)
+		}
+	}
+
+	return nil
 }
 
 func iRunGTBInTheProjectWith(ctx context.Context, args string) context.Context {

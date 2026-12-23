@@ -10,7 +10,10 @@ func (g *Generator) RegisterSubcommand() error {
 }
 
 func (g *Generator) DeregisterSubcommand() error {
-	_, err := g.deregisterSubcommand()
+	plan, err := g.planDeregistration()
+	if err != nil {
+		return err
+	}
 
-	return err
+	return g.deregisterSubcommand(plan)
 }

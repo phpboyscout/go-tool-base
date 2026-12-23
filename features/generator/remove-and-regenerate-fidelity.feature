@@ -10,7 +10,8 @@ Feature: remove command and regenerate preserve a buildable, faithful project
     When I run gtb in the project with "generate command --name foo --short widget"
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file contains "foo.NewCmdFoo"
-    When I run gtb in the project with "remove command --name foo"
+    When I commit the generated project
+    And I run gtb in the project with "remove command --name foo"
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file does not contain "foo.NewCmdFoo"
     And the generated "pkg/cmd/root/cmd.go" file does not contain "pkg/cmd/foo"
@@ -21,7 +22,8 @@ Feature: remove command and regenerate preserve a buildable, faithful project
     And I run gtb in the project with "generate command --name foo --short widget"
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file contains "foo.NewCmdFoo"
-    When I run gtb in the project with "remove command --name foo"
+    When I commit the generated project
+    And I run gtb in the project with "remove command --name foo"
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file does not contain "foo.NewCmdFoo"
     And the generated "pkg/cmd/root/cmd.go" file does not contain "pkg/cmd/foo"
@@ -33,7 +35,8 @@ Feature: remove command and regenerate preserve a buildable, faithful project
     And I run gtb in the project with "generate command --name status --parent serve --short status-it"
     Then the project exit code is 0
     And the generated "pkg/cmd/serve/cmd.go" file contains "setup.GroupRunE"
-    When I run gtb in the project with "remove command --name status --parent serve"
+    When I commit the generated project
+    And I run gtb in the project with "remove command --name status --parent serve"
     Then the project exit code is 0
     And the generated "pkg/cmd/serve/cmd.go" file does not contain "setup.GroupRunE"
     And the generated "pkg/cmd/serve/cmd.go" file does not contain "status.NewCmdStatus"
@@ -46,6 +49,7 @@ Feature: remove command and regenerate preserve a buildable, faithful project
     And I run gtb in the project with "generate command --name status --parent serve --short status-it"
     And I run gtb in the project with "generate command --name health --parent serve --short health-it"
     And I hand-edit the generated "pkg/cmd/serve/cmd.go" file
+    And I commit the generated project
     And I run gtb in the project with "remove command --name health --parent serve"
     Then the project exit code is 0
     And the project output contains "has been modified since it was generated"
@@ -77,6 +81,7 @@ Feature: remove command and regenerate preserve a buildable, faithful project
     And I hand-edit the generated "pkg/cmd/serve/cmd.go" file
     And I delete the generated ".gtb/manifest.yaml" file
     And I run gtb in the project with "regenerate manifest"
+    And I commit the generated project
     And I run gtb in the project with "remove command --name health --parent serve"
     Then the project exit code is 0
     And the generated "pkg/cmd/serve/cmd.go" file contains "hand-edited, do not clobber"
@@ -99,7 +104,8 @@ Feature: remove command and regenerate preserve a buildable, faithful project
     And I run gtb in the project with "generate command --name extra --parent serve --short extra-it"
     Then the project exit code is 0
     And the generated "pkg/cmd/serve/cmd.go" file contains "extra.NewCmdExtra"
-    When I run gtb in the project with "remove command --name extra --parent serve"
+    When I commit the generated project
+    And I run gtb in the project with "remove command --name extra --parent serve"
     And I run gtb in the project with "remove command --name status --parent serve --force"
     Then the project exit code is 0
     And the generated "pkg/cmd/serve/cmd.go" file contains "hand-edited, do not clobber"
@@ -116,6 +122,45 @@ Feature: remove command and regenerate preserve a buildable, faithful project
     When I run gtb in the project with "remove command --name guarded --force"
     Then the project exit code is 0
     And the generated "pkg/cmd/guarded/cmd.go" file does not exist
+
+  Scenario: remove refuses to delete work git cannot give back
+    # Issue #316: the whole folder went, whatever was in it.
+    Given a freshly generated gtb project
+    When I run gtb in the project with "generate command --name deploy --short deploy-it"
+    And I run gtb in the project with "generate command --name status --parent deploy --short status-it"
+    And I record the state of the generated project
+    And I run gtb in the project with "remove command --name deploy --dry-run"
+    Then the project exit code is not zero
+    And the generated project is unchanged
+    When I run gtb in the project with "remove command --name deploy"
+    Then the project exit code is not zero
+    And the project output contains "pkg/cmd/deploy/status/main.go"
+    And the generated project is unchanged
+    When I commit the generated project
+    And I run gtb in the project with "remove command --name deploy --dry-run"
+    Then the project exit code is 0
+    And the project output contains "pkg/cmd/deploy/status/main.go"
+    And the generated project is unchanged
+    When I run gtb in the project with "remove command --name deploy"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/deploy/cmd.go" file does not exist
+    And the generated "pkg/cmd/root/cmd.go" file does not contain "deploy.NewCmdDeploy"
+
+  Scenario: remove never deletes a sealed file
+    Given a freshly generated gtb project
+    When I run gtb in the project with "generate command --name deploy --short deploy-it"
+    And I run gtb in the project with "generate command --name status --parent deploy --short status-it"
+    And I run gtb in the project with "ignore seal pkg/cmd/deploy/status/main.go"
+    And I commit the generated project
+    And I record the state of the generated project
+    And I run gtb in the project with "remove command --name deploy --force"
+    Then the project exit code is not zero
+    And the project output contains "gtb ignore unseal 'pkg/cmd/deploy/status/main.go'"
+    And the generated project is unchanged
+    When I run gtb in the project with "ignore unseal pkg/cmd/deploy/status/main.go"
+    And I run gtb in the project with "remove command --name deploy --force"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/deploy/status/main.go" file does not exist
 
   Scenario: a protected command survives a forced regeneration
     # Issue #320: regenerate project --force replaced its files.

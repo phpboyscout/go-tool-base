@@ -49,7 +49,12 @@ of the two would leave the project uncompilable; both go together.
 **Help (`remove command --help`):**
 
 ```text
-Remove a command from the project, including filesystem cleanup, manifest update, and parent de-registration.
+Remove a command from the project: filesystem cleanup, manifest update,
+and parent de-registration.
+
+The run is refused, and changes nothing, when it would delete a file that a
+.gtb/ignore rule covers or that is not in the last commit. --force agrees to both,
+but never to deleting a sealed file.
 
 Examples:
   # Remove a command named 'test-command'
@@ -58,12 +63,20 @@ Examples:
   # Remove a subcommand 'child' under 'parent'
   gtb remove command --name child --parent parent
 
+  # See what would be deleted
+  gtb remove command --name test-command --dry-run
+
+  # Remove a command and its uncommitted or ignored files
+  gtb remove command --name secret --force
+
 Usage:
   gtb remove command [flags]
 
 Flags:
-  -h, --help            help for command
-  -n, --name string     Command name (kebab-case)
-      --parent string   Parent command name (default: root) (default "root")
-  -p, --path string     Path to project root (default ".")
+      --dry-run[=true|false]   Print what would be deleted, or why it would be refused, and change nothing
+  -f, --force[=true|false]     Also delete files a .gtb/ignore rule covers and files not in the last commit; never a sealed file
+  -h, --help[=true|false]      help for command
+  -n, --name string            Command name (kebab-case)
+      --parent string          Parent command name (default: root) (default "root")
+  -p, --path string            Path to project root (default ".")
 ```

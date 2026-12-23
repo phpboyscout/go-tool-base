@@ -3,47 +3,29 @@ package generator
 import (
 	"context"
 	"fmt"
-	"path"
+	"io"
 	"path/filepath"
-
-	"github.com/spf13/afero"
 
 	"gitlab.com/phpboyscout/go/errors"
 )
 
+// ErrWorkNotCommitted is a removal that would delete work git could not give
+// back.
+var ErrWorkNotCommitted = errors.NewSentinel("gtb.generator.work_not_committed", "work is not in the last commit")
+
+// Remove deletes a command and everything beneath it. It works out the whole
+// removal first, so a refusal leaves the project as it was (spec 0234 D6).
 func (g *Generator) Remove(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	if err := g.verifyProject(); err != nil {
-		return err
-	}
-
-	cmdDir, err := g.getCommandPath()
+	plan, err := g.planRemoval(ctx)
 	if err != nil {
 		return err
 	}
 
-	// Refuse to delete a protected command unless --force is given: the operator
-	// marked it protected precisely because it carries hand-written logic that
-	// RemoveAll would destroy (main.go included). Mirrors SetMCPEnabled.
-	if err := g.checkRemovalProtection(); err != nil {
+	plan.log(g.props.Logger)
+
+	if err := g.performRemoval(plan); err != nil {
 		return err
 	}
-
-	// Resolve the doc path while the command is still in the manifest — the
-	// Diátaxis parent/leaf and has-children resolution depends on it, and
-	// performRemoval deletes the entry.
-	docPath := g.resolveCommandDocPath(cmdDir)
-
-	g.props.Logger.Info("removing command", "name", g.config.Name, "path", cmdDir)
-
-	if err := g.performRemoval(cmdDir); err != nil {
-		return err
-	}
-
-	g.cleanupDocumentation(docPath)
 
 	// The mirror of the first-child reshape on add: a parent that has just
 	// lost its last child is a leaf again, and its cmd.go still wired
@@ -52,7 +34,6 @@ func (g *Generator) Remove(ctx context.Context) error {
 		g.props.Logger.Warn("failed to reshape the parent after its last child was removed", "error", err)
 	}
 
-	// Also regenerate indices
 	if err := g.generateCommandsIndex(); err != nil {
 		g.props.Logger.Warn("failed to regenerate commands index", "error", err)
 	}
@@ -66,89 +47,63 @@ func (g *Generator) Remove(ctx context.Context) error {
 	return nil
 }
 
-func (g *Generator) performRemoval(cmdDir string) error {
-	// 1. Deregister from parent
-	written, err := g.deregisterSubcommand()
-
-	switch {
-	case err != nil:
-		return err
-	case written == parentWrittenOverEdit:
-		g.props.Logger.Warn("removed the command from a parent that has been modified since it was generated; the parent's recorded hash is left as it was, so the next regenerate reports the conflict",
-			"parent", filepath.Join(g.getParentPathParts()...))
-	case written == parentWrittenUnrecorded:
-		g.props.Logger.Info("removed the command from a parent the manifest records no hash for; the parent stays unrecorded, so regenerate keeps it",
-			"parent", filepath.Join(g.getParentPathParts()...))
-	case written == parentWritten:
-		if err := g.updateParentCmdHash(); err != nil {
-			g.props.Logger.Warn("failed to update parent command hash after deregistration", "error", err)
-		}
-	}
-
-	// 2. Remove from manifest
-	if err := g.removeFromManifest(); err != nil {
+// PreviewRemove prints what Remove would delete, or fails as it would. It
+// changes nothing.
+func (g *Generator) PreviewRemove(ctx context.Context, w io.Writer) error {
+	plan, err := g.planRemoval(ctx)
+	if err != nil {
 		return err
 	}
 
-	// 3. Delete command directory
-	if err := g.props.FS.RemoveAll(cmdDir); err != nil {
-		return errors.Newf("failed to remove command directory: %w", err)
-	}
+	plan.Print(w)
 
 	return nil
 }
 
-// checkRemovalProtection refuses to remove a command whose cmd.go a rule
-// covers, unless --force was passed.
-func (g *Generator) checkRemovalProtection() error {
-	if g.config.Force {
-		return nil
+func (g *Generator) performRemoval(plan removalPlan) error {
+	if err := g.deregisterSubcommand(plan.parent); err != nil {
+		return err
 	}
 
-	commandPath := path.Join(append(g.getParentPathParts(), g.config.Name)...)
+	parent := filepath.Join(g.getParentPathParts()...)
 
-	rule := g.ignoreRules().covering(commandFileOf(commandPath))
-	if rule == "" {
-		return nil
+	switch plan.parent.written {
+	case parentWrittenOverEdit:
+		g.props.Logger.Warn("removed the command from a parent that has been modified since it was generated; the parent's recorded hash is left as it was, so the next regenerate reports the conflict",
+			"parent", parent)
+	case parentWrittenUnrecorded:
+		g.props.Logger.Info("removed the command from a parent the manifest records no hash for; the parent stays unrecorded, so regenerate keeps it",
+			"parent", parent)
+	case parentWritten:
+		if err := g.updateParentCmdHash(); err != nil {
+			g.props.Logger.Warn("failed to update parent command hash after deregistration", "error", err)
+		}
+	case parentUntouched:
 	}
 
-	return errors.Wrapf(ErrCommandProtected, "refusing to remove %q, which the .gtb/ignore rule %q covers; pass --force to override", commandPath, rule)
+	if err := g.removeFromManifest(); err != nil {
+		return err
+	}
+
+	if err := g.files().removeCommand(plan.dir, plan.pages); err != nil {
+		return err
+	}
+
+	return g.dropRules(plan.rules)
 }
 
-// resolveCommandDocPath returns the absolute documentation output path for the
-// command being removed, resolved through the same prepareDocsContext machinery
-// generation uses so it honours the project's docs layout (Diátaxis or legacy
-// flat) and the real parent path. It MUST be called before the command is
-// deleted from the manifest. Returns "" when the path cannot be resolved.
-func (g *Generator) resolveCommandDocPath(cmdDir string) string {
-	relPath, err := filepath.Rel(g.config.Path, cmdDir)
-	if err != nil {
-		relPath = ""
-	}
-
-	_, docPath := g.prepareDocsContext(g.config.Name, relPath, false)
-
-	return docPath
-}
-
-func (g *Generator) cleanupDocumentation(docPath string) {
-	if docPath == "" {
-		return
-	}
-
-	// A leaf's Diátaxis doc is a single <path>.md file; a command whose doc is
-	// <path>/index.md (flat layout, or a Diátaxis command with children) owns
-	// the enclosing directory, so remove that whole directory with the subtree.
-	target := docPath
-	if filepath.Base(docPath) == "index.md" {
-		target = filepath.Dir(docPath)
-	}
-
-	if exists, _ := afero.Exists(g.props.FS, target); exists {
-		if err := g.props.FS.RemoveAll(target); err != nil {
-			g.props.Logger.Warn("failed to remove documentation", "path", target, "error", err)
+// dropRules takes the commands' own rules out of .gtb/ignore. Left behind, they
+// would refuse a new command of the same name.
+func (g *Generator) dropRules(rules []string) error {
+	for _, rule := range rules {
+		if _, err := RemoveIgnorePattern(g.props.FS, g.config.Path, rule); err != nil {
+			return err
 		}
 	}
+
+	g.rules = nil
+
+	return nil
 }
 
 // reshapeParentIfLeafAgain re-renders the parent canonically when the command

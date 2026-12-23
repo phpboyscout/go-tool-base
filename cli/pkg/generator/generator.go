@@ -168,6 +168,8 @@ type Generator struct {
 	// cacheFS holds the template cache. It stays put when a run swaps
 	// props.FS for a buffer, because the cache is not the project's output.
 	cacheFS afero.Fs
+	// lastCommit says what git could give back; nil asks git itself.
+	lastCommit committedFunc
 	// rules caches the project's .gtb/ignore for the run, so both write paths
 	// resolve against the same set. Loaded lazily by ignoreRules.
 	rules *IgnoreRules

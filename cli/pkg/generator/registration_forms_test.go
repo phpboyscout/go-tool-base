@@ -121,6 +121,7 @@ func TestRemove_RefusesARegistrationItCannotTakeOut(t *testing.T) {
 			g, startPath, edited := registeredStop(t, form)
 
 			remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
+			remover.lastCommit = allCommitted
 			require.ErrorIs(t, remover.Remove(context.Background()), ErrRegistrationNotRemovable)
 
 			after, err := afero.ReadFile(g.props.FS, startPath)
@@ -149,6 +150,7 @@ func TestRemove_RefusesWhileAnotherFileImportsTheCommand(t *testing.T) {
 			require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(g.config.Path, importer.file), []byte(helper), 0o644))
 
 			remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
+			remover.lastCommit = allCommitted
 			err := remover.Remove(context.Background())
 			require.ErrorIs(t, err, ErrRegistrationNotRemovable)
 			assert.Contains(t, err.Error(), importer.file)
@@ -180,6 +182,7 @@ func TestRemove_RefusesAParentThatImportsAPackageBelowTheCommand(t *testing.T) {
 	require.NoError(t, afero.WriteFile(g.props.FS, startPath, []byte(through), 0o644))
 
 	remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
+	remover.lastCommit = allCommitted
 	err := remover.Remove(context.Background())
 	require.ErrorIs(t, err, ErrRegistrationNotRemovable)
 	assert.Contains(t, err.Error(), "pkg/cmd/start/cmd.go imports "+stopPath+"/sub")
@@ -200,6 +203,7 @@ func TestRemove_TakesOutACommandWithAChild(t *testing.T) {
 	generateCmd(t, p, path, "halt", "start/stop")
 
 	remover := New(p, &Config{Path: path, Name: "stop", Parent: "start"})
+	remover.lastCommit = allCommitted
 	remover.runCommand = func(context.Context, string, string, ...string) ([]byte, error) { return []byte("done"), nil }
 	require.NoError(t, remover.Remove(context.Background()))
 
@@ -231,6 +235,7 @@ func TestRemove_StopsWhenItCannotDeregister(t *testing.T) {
 			break_(t, g.props.FS, startPath)
 
 			remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
+			remover.lastCommit = allCommitted
 			require.Error(t, remover.Remove(context.Background()))
 
 			exists, err := afero.Exists(g.props.FS, filepath.Join(g.config.Path, "pkg", "cmd", "start", "stop", "cmd.go"))
@@ -254,6 +259,7 @@ func TestRemove_StopsWhenAFileCannotBeRead(t *testing.T) {
 			p.FS = unreadableFile{Fs: g.props.FS, path: filepath.Join(g.config.Path, unreadable)}
 
 			remover := New(&p, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
+			remover.lastCommit = allCommitted
 			err := remover.Remove(context.Background())
 			require.ErrorIs(t, err, ErrRegistrationNotRemovable)
 			assert.Contains(t, err.Error(), "cannot be read")
@@ -275,6 +281,7 @@ func TestRemove_LeavesAnotherCommandInAVariableNamedLikeIt(t *testing.T) {
 	require.NoError(t, afero.WriteFile(g.props.FS, startPath, []byte(strings.Replace(edited, "\n\treturn cmd\n", "\n"+haltNamedLikeStop+"\n\treturn cmd\n", 1)), 0o644))
 
 	remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
+	remover.lastCommit = allCommitted
 	require.NoError(t, remover.Remove(context.Background()))
 
 	after, err := afero.ReadFile(g.props.FS, startPath)
@@ -314,6 +321,7 @@ func TestRemove_RefusesACommandImportedTwice(t *testing.T) {
 	require.NoError(t, afero.WriteFile(g.props.FS, startPath, []byte(twice), 0o644))
 
 	remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
+	remover.lastCommit = allCommitted
 	require.ErrorIs(t, remover.Remove(context.Background()), ErrRegistrationNotRemovable)
 
 	after, err := afero.ReadFile(g.props.FS, startPath)
@@ -330,6 +338,7 @@ func TestRemove_TakesOutARegistrationThroughAVariable(t *testing.T) {
 			g, startPath, _ := registeredStop(t, form)
 
 			remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
+			remover.lastCommit = allCommitted
 			require.NoError(t, remover.Remove(context.Background()))
 
 			after, err := afero.ReadFile(g.props.FS, startPath)
@@ -380,5 +389,6 @@ func NewCmdStop(_ *props.Props) *setup.Command {
 	assert.Contains(t, string(after), "stop.NewCmdStop(")
 
 	remover := New(p, &Config{Path: path, Name: "stop", Parent: "start"})
+	remover.lastCommit = allCommitted
 	require.NoError(t, remover.Remove(context.Background()), "the parent's own function is not the registration being removed")
 }

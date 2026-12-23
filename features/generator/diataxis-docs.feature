@@ -45,7 +45,8 @@ Feature: Diátaxis-structured documentation generation
     When I run gtb in the project with "generate command --name start --parent deploy --short start-it"
     Then the project exit code is 0
     And the generated "docs/reference/cli/deploy/index.md" file exists
-    When I run gtb in the project with "remove command --name start --parent deploy"
+    When I commit the generated project
+    And I run gtb in the project with "remove command --name start --parent deploy"
     Then the project exit code is 0
     And the generated "docs/reference/cli/deploy.md" file exists
     And the generated "docs/reference/cli/deploy/index.md" file does not exist

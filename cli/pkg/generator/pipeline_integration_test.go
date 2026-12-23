@@ -182,6 +182,7 @@ func TestFullLifecycle_SkeletonToCommandsToRemoval(t *testing.T) {
 	// --- Step 3: Remove the nested subcommand ---
 	g := New(p, &Config{Path: path, Name: "canary", Parent: "deploy"})
 
+	g.lastCommit = allCommitted
 	require.NoError(t, g.Remove(context.Background()))
 
 	// canary directory should be gone
@@ -202,6 +203,7 @@ func TestFullLifecycle_SkeletonToCommandsToRemoval(t *testing.T) {
 	// --- Step 4: Remove a root-level command ---
 	g = New(p, &Config{Path: path, Name: "status", Parent: "root"})
 
+	g.lastCommit = allCommitted
 	require.NoError(t, g.Remove(context.Background()))
 
 	statusDir := filepath.Join(path, "pkg", "cmd", "status")
