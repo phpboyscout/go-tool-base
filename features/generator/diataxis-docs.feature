@@ -50,3 +50,19 @@ Feature: Diátaxis-structured documentation generation
     Then the project exit code is 0
     And the generated "docs/reference/cli/deploy.md" file exists
     And the generated "docs/reference/cli/deploy/index.md" file does not exist
+
+  # A project with no docs_layout recorded is on the flat layout.
+  Scenario: migrating a flat docs tree keeps what gtb does not recognise
+    Given a freshly generated gtb project
+    When I run gtb in the project with "generate command --name deploy --short deploy-tool"
+    Then the project exit code is 0
+    When I delete the generated "docs/reference/cli/deploy.md" file
+    And I remove the line "docs_layout: diataxis" from the project manifest
+    And the project has a file "docs/commands/deploy/index.md" holding 'My deploy page'
+    And the project has a file "docs/commands/deploy/diagram.png"
+    When I run gtb in the project with "regenerate project --force"
+    Then the project exit code is 0
+    And the generated "docs/reference/cli/deploy.md" file contains "My deploy page"
+    And the generated "docs/commands/deploy/index.md" file does not exist
+    And the generated "docs/commands/deploy/diagram.png" file exists
+    And the project manifest contains "docs_layout: diataxis"

@@ -106,8 +106,8 @@ The layout is recorded as `docs_layout` in `.gtb/manifest.yaml`:
 A flat-layout project keeps its layout on every ordinary `regenerate`, GTB never
 moves a downstream author's docs tree out from under them. To migrate, run
 `regenerate project --force`, which relocates existing pages into the quadrant
-tree (preserving your hand-written content), stamps `docs_layout: diataxis`, and
-removes the old trees. See
+tree (preserving your hand-written content), and stamps `docs_layout: diataxis`. It
+moves every page or none, and leaves files it doesn't recognise where they are. See
 [Regenerating Components](../../how-to/framework-cli/regenerate-components.md)
 for the procedure.
 

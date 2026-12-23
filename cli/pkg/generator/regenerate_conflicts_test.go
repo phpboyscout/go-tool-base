@@ -602,9 +602,9 @@ func TestRegenerateConflicts_AMarkedCommandsIndexIsLeftToTheIndexUpdate(t *testi
 func TestRegenerateConflicts_ALooselyMarkedIndexWithAnAdoptedHashIsKept(t *testing.T) {
 	t.Parallel()
 
-	const (
-		s = commandsIndexMarkerStart
-		e = commandsIndexMarkerEnd
+	var (
+		s = commandsIndex.start
+		e = commandsIndex.end
 	)
 
 	for name, tc := range map[string]struct{ rel, page string }{
@@ -633,23 +633,40 @@ func TestRegenerateConflicts_ALooselyMarkedIndexWithAnAdoptedHashIsKept(t *testi
 	}
 }
 
-// Without its markers the page is an ordinary generated file again, so an
-// edit to it is still protected as a conflict.
-func TestRegenerateConflicts_AnUnmarkedCommandsIndexStillConflicts(t *testing.T) {
+// An index page someone rewrote is theirs, whatever the overwrite policy, and
+// its recorded hash stays so that the next run knows it too.
+func TestRegenerateConflicts_ARewrittenIndexIsKept(t *testing.T) {
 	t.Parallel()
 
-	g, fs, buf := newIssue13Project(t, "deny", "")
+	const page = "# CLI\n\nHand-written, no markers.\n"
 
-	const rel = "docs/reference/cli/index.md"
+	for _, rel := range []string{skeletonCommandsIndex, "docs/explanation/components/index.md"} {
+		t.Run(rel, func(t *testing.T) {
+			t.Parallel()
 
-	require.NoError(t, fs.MkdirAll("/work/docs/reference/cli", 0o755))
-	require.NoError(t, afero.WriteFile(fs, "/work/"+rel, []byte("# CLI\n\nHand-written, no markers.\n"), 0o644))
+			g, fs, _ := newIssue13Project(t, "allow", "")
+			require.NoError(t, afero.WriteFile(fs, "/work/"+rel, []byte(page), 0o644))
 
-	_, err := g.writeRenderedSkeletonFile("/work/"+rel, rel, []byte("# stub\n"), map[string]string{rel: "cafebabe"})
+			hash, err := g.writeRenderedSkeletonFile("/work/"+rel, rel, []byte("# stub\n"), map[string]string{rel: "cafebabe"})
+			require.NoError(t, err)
+			assert.Equal(t, "cafebabe", hash)
+			assert.Equal(t, page, readOrAbsent(t, fs, "/work/"+rel))
+		})
+	}
+}
+
+// A template overlay may ship an index without markers, which follows the
+// overlay for as long as nobody edits it.
+func TestRegenerateConflicts_AnUneditedOverlayIndexFollowsItsTemplate(t *testing.T) {
+	t.Parallel()
+
+	const page = "# CLI\n\nFrom the overlay.\n"
+
+	g, fs, _ := newIssue13Project(t, "deny", "")
+	require.NoError(t, afero.WriteFile(fs, "/work/"+skeletonCommandsIndex, []byte(page), 0o644))
+
+	_, err := g.writeRenderedSkeletonFile("/work/"+skeletonCommandsIndex, skeletonCommandsIndex, []byte("# newer\n"),
+		map[string]string{skeletonCommandsIndex: CalculateHash([]byte(page))})
 	require.NoError(t, err)
-
-	got, err := afero.ReadFile(fs, "/work/"+rel)
-	require.NoError(t, err)
-	assert.Equal(t, "# CLI\n\nHand-written, no markers.\n", string(got))
-	assert.True(t, buf.ContainsLevel(logger.WarnLevel, "conflict detected"))
+	assert.Equal(t, "# newer\n", readOrAbsent(t, fs, "/work/"+skeletonCommandsIndex))
 }
