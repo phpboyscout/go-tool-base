@@ -51,6 +51,18 @@ func (s *stagedFS) recordWrite(name string) {
 	delete(s.deleted, clean)
 }
 
+// LstatIfPossible keeps a link in the base visible as one, which the embedded
+// interface would hide.
+func (s *stagedFS) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	if l, ok := s.Fs.(afero.Lstater); ok {
+		return l.LstatIfPossible(name)
+	}
+
+	info, err := s.Stat(name)
+
+	return info, false, err
+}
+
 func (s *stagedFS) Create(name string) (afero.File, error) {
 	f, err := s.Fs.Create(name)
 	if err == nil {
