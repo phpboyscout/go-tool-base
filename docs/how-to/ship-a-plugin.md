@@ -27,7 +27,8 @@ A plugin named `deploy` for the tool `mytool` is the executable
 
 It can't share a name with one of the tool's own commands or aliases. A plugin
 whose name is taken is skipped with a warning, and `doctor` fails naming it.
-`plugin` and `plugins` are always taken.
+`plugin`, `plugins`, `help`
+and `completion` are always taken.
 
 ## Build for each platform
 

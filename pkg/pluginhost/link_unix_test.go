@@ -197,6 +197,8 @@ func TestPluginTrust_Refuses(t *testing.T) {
 	}{
 		"no name":                      {args: []string{"trust"}},
 		"the command's own name":       {args: []string{"trust", "plugins"}, is: pluginhost.ErrReservedPluginName},
+		"cobra's help":                 {args: []string{"trust", "help"}, is: pluginhost.ErrReservedPluginName},
+		"cobra's completion":           {args: []string{"trust", "completion"}, is: pluginhost.ErrReservedPluginName},
 		"--system with no system file": {args: []string{"trust", "heavy", "--system", "--forget"}, is: pluginhost.ErrSystemTrustUnsupported},
 		"--system to trust, even as root": {
 			arrange: asRootWithSystemDir(t),

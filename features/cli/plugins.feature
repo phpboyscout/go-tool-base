@@ -60,3 +60,18 @@ Feature: Plugin trust
     And stderr contains "was revoked on"
     When I run gtb with "plugin trust heavy"
     Then the exit code is not 0
+
+  Scenario: A plugin cannot take the name of a command cobra adds
+    Given a plugin "help" signed by the plugin key
+    And a plugin "completion" signed by the plugin key
+    When I run gtb with "help version"
+    Then the exit code is 0
+    And stdout contains "gtb version"
+    When I run gtb with "completion bash"
+    Then the exit code is 0
+    And stdout contains "bash completion"
+    When I run gtb with "plugin trust help"
+    Then the exit code is not 0
+    When I run gtb with "doctor"
+    Then stdout contains "help"
+    And stdout contains "completion"

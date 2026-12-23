@@ -17,18 +17,21 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
-// ErrReservedPluginName is a plugin named like the host's own command, which
-// the root would skip (spec 0223 D53).
+// ErrReservedPluginName is a plugin with one of the ReservedNames, which the
+// root would skip (spec 0223 D26, D53).
 var ErrReservedPluginName = errors.NewSentinel("gtb.pluginhost.reserved_name",
-	"that name is the plugin command's own")
+	"that name is taken by one of the tool's own commands")
 
 // ErrSystemTrustRefused is --system used where it cannot apply.
 var ErrSystemTrustRefused = errors.NewSentinel("gtb.pluginhost.system_trust_refused",
 	"system plugin trust refused")
 
-// ReservedNames are the names a plugin cannot take: the host's command and
-// its alias.
-var ReservedNames = []string{"plugin", "plugins"}
+// ReservedNames are the names a plugin can take in no tool: the host's command
+// and its alias, and the commands cobra adds when the tree runs.
+var ReservedNames = []string{
+	"plugin", "plugins",
+	"help", "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd,
+}
 
 const listColumnGap = 2
 

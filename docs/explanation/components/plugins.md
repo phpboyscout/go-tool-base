@@ -95,7 +95,8 @@ cannot be repointed to other bytes after the check. This holds with
 verification off too, where nothing else would notice.
 
 A plugin whose name is already taken by a command, or an alias, is skipped with
-a warning, and doctor fails naming it. `plugin` and `plugins` are always taken.
+a warning, and doctor fails naming it. `plugin`, `plugins`, `help`
+and `completion` are always taken.
 
 ## Trusting a plugin
 

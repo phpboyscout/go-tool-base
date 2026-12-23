@@ -75,6 +75,34 @@ func TestDiscoveredCommands_AnExistingNameWins(t *testing.T) {
 	assert.Contains(t, skipped, `"dep"`, "an alias is a taken name")
 }
 
+// TestDiscoveredCommands_CobrasOwnNamesAreTaken: cobra adds these commands only
+// when the tree runs, and only if the name is free, so nothing is on the root
+// yet to lose to (#318).
+func TestDiscoveredCommands_CobrasOwnNamesAreTaken(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"help", "completion", "__complete", "__completeNoDesc"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			const feature = p.FeatureID("discovery-cobra")
+
+			reg := discoveredRegistry(t, feature, func(*p.Props) []*setup.Command { return []*setup.Command{runnable(name)} })
+			props := &p.Props{
+				Tool:   p.Tool{Name: "owned", Features: p.SetFeatures(p.Enable(feature))},
+				Logger: logger.NewNoop(),
+				FS:     afero.NewMemMapFs(),
+				Assets: p.NewAssets(),
+			}
+			root := NewCmdRootWithOptions(props, WithRegistry(reg))
+
+			assert.Empty(t, commandNamed(root, name))
+			require.Len(t, setup.SkippedCommands(root.Command), 1)
+			assert.Contains(t, setup.SkippedCommands(root.Command)[0], `"`+name+`"`)
+		})
+	}
+}
+
 // TestDiscoveredCommands_NothingSkippedNotesNothing: a root with no clash has
 // nothing for doctor to report.
 func TestDiscoveredCommands_NothingSkippedNotesNothing(t *testing.T) {

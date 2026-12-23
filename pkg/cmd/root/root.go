@@ -1739,7 +1739,7 @@ func registerDiscovered(rootCmd *setup.Command, props *p.Props, feature p.Featur
 		return
 	}
 
-	if owner := commandTaking(rootCmd, cmd.Name()); owner != "" {
+	if owner := discoveredNameOwner(rootCmd, cmd.Name()); owner != "" {
 		note := fmt.Sprintf("feature %q found a %q command, which %s already provides; skipped. Rename or remove the one %q found.",
 			feature, cmd.Name(), owner, feature)
 		props.Logger.Warn(note)
@@ -1854,6 +1854,17 @@ func commandTaking(root *setup.Command, name string) string {
 	}
 
 	return ""
+}
+
+// discoveredNameOwner is commandTaking, counting the names cobra claims only
+// when the tree runs, and only if nothing else holds them.
+func discoveredNameOwner(root *setup.Command, name string) string {
+	switch name {
+	case cobraHelpCommandName, cobraCompletionCommandName, cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+		return "the tool itself"
+	}
+
+	return commandTaking(root, name)
 }
 
 // skipConfigGate marks a built-in command so the root pre-run relaxes its
