@@ -67,6 +67,10 @@ func decodeManifest(data []byte) (Manifest, error) {
 
 	m.slashHashKeys()
 
+	if err := validateHashPaths(&m); err != nil {
+		return Manifest{}, err
+	}
+
 	return m, nil
 }
 

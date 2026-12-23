@@ -810,6 +810,7 @@ func TestSuppressedPrefixesAndIsSuppressed(t *testing.T) {
 
 	assert.True(t, isSuppressed(".gitlab-ci.yml", prefixes))   // file-exact
 	assert.True(t, isSuppressed(".gitlab/ci/x.yml", prefixes)) // dir-prefix
+	assert.True(t, isSuppressed(".gitlab//ci/../ci/x.yml", prefixes))
 	assert.False(t, isSuppressed("pkg/cmd/root.go", prefixes)) // unrelated
 	assert.False(t, isSuppressed("renovate.json", prefixes))   // not the .json5 entry
 }

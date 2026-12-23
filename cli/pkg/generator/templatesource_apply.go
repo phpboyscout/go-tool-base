@@ -165,6 +165,12 @@ func (g *Generator) removeStrandedSuppressed(destPath string, suppressed []strin
 			continue
 		}
 
+		if reachedThroughLink(g.props.FS, destPath, relPath) {
+			g.props.Logger.Warn("leaving a replaced file in place: one of its folders is a symbolic link", "path", relPath)
+
+			continue
+		}
+
 		full := joinProjectPath(destPath, relPath)
 		if err := g.props.FS.Remove(full); err != nil {
 			g.props.Logger.Debug("could not remove suppressed file", "path", relPath, "error", err)
