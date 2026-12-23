@@ -79,7 +79,7 @@ GTB accelerates development by providing a standardized Dependency Injection (`P
   <div class="feature-card">
     <div class="feature-icon">🔌</div>
     <h3>Model Context Protocol</h3>
-    <p>Expose your CLI commands automatically as MCP tools for external AI agents over the stdio transport.</p>
+    <p>Expose the CLI commands you choose as MCP tools for external AI agents, over stdio or HTTP.</p>
   </div>
   <div class="feature-card">
     <div class="feature-icon">📊</div>

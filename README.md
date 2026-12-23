@@ -61,7 +61,7 @@ Upgrade later with `brew upgrade --cask gtb`.
 ## 🚀 Key Advantages & Features
 
 - **🤖 AI Agentic Workflows**: Integrated support for Claude, Gemini, and OpenAI to power autonomous ReAct-style loops and built-in Q&A against your embedded docs.
-- **🔌 Model Context Protocol (MCP)**: Expose your CLI commands automatically as MCP tools for use by IDEs and external AI agents.
+- **🔌 Model Context Protocol (MCP)**: Expose the CLI commands you choose as MCP tools for use by IDEs and external AI agents.
 - **📦 Auto Updates & Lifecycle**: Zero-config version checking and self-update, straight from GitHub/GitLab releases, via the built-in `update` command.
 - **📕 TUI Documentation**: A built-in, interactive terminal browser for your markdown documentation. Forget generic man pages.
 - **🧱 Scaffold**: Generate production-ready, interface-driven CLI tool skeletons in seconds.
@@ -94,7 +94,7 @@ Every tool built on GTB inherits these essential capabilities:
 - **`init`**: Bootstraps local environments, configures GitHub/GitLab auth, and manages SSH keys.
 - **`version`**: Reports the current version and checks for available updates.
 - **`update`**: Downloads and installs the latest release binary from the project's forge (GitHub, GitLab, Gitea, Codeberg or Bitbucket).
-- **`mcp`**: Exposes CLI commands as Model Context Protocol (MCP) tools for use in IDEs.
+- **`mcp`**: Exposes the CLI commands you enable as Model Context Protocol (MCP) tools for use in IDEs.
 - **`docs`**: Interactive terminal browser for documentation with built-in AI Q&A.
 - **`doctor`**: Runs diagnostic checks to validate configuration, connectivity, and runtime environment.
 - **`changelog`**: Shows the tool's version history.

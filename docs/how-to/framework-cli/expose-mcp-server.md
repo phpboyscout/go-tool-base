@@ -10,7 +10,7 @@ authors: [Matt Cockayne <matt@phpboyscout.com>]
 
 Empower your AI assistants to interact directly with your CLI using the Model Context Protocol (MCP). This integration allows tools like Cursor, Claude Desktop, and VS Code (via Copilot) to understand and execute your CLI commands, enabling powerful workflows where your AI partner can perform actions, retrieve information, and automate tasks on your behalf.
 
-The `mcp` command transforms your CLI into an MCP server, automatically exposing your commands as callable tools for the LLM.
+The `mcp` command transforms your CLI into an MCP server, exposing the commands you choose as callable tools for the LLM.
 
 ## Usage
 

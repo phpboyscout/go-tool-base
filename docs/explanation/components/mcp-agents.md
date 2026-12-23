@@ -16,7 +16,7 @@ MCP is an open standard that allows AI models (like Claude or Gemini) to safely 
 
 ### How it Works
 
-When you build a CLI with GTB, the framework automatically maps your **Cobra command tree** to a set of **MCP Tool Definitions**:
+When you build a CLI with GTB, the framework turns each command you [choose to expose](#choosing-what-an-agent-can-run) into an **MCP tool definition**:
 
 - **Command Name** -> **Tool Name**
 - **Short Description** -> **Tool Description**
@@ -24,7 +24,9 @@ When you build a CLI with GTB, the framework automatically maps your **Cobra com
 
 ## Exposing your Tool
 
-Every GTB application includes a built-in `mcp` command group. `mcp start` runs a
+A tool has the `mcp` command group when its binary links `pkg/mcp`, which a
+generated project does by default. No command is exposed until you say so: see
+[Choosing what an agent can run](#choosing-what-an-agent-can-run). `mcp start` runs a
 JSON-RPC server over standard I/O, the default transport for editor and desktop
 integrations such as Claude Desktop:
 
@@ -46,14 +48,14 @@ mytool mcp stream
 To use your tool as an agent, you simply configure your preferred AI client (like Claude Desktop) to run your tool in MCP mode. The assistant will:
 
 1.  **Call `mytool mcp start`** on startup.
-2.  **Discover** all available commands as tools.
+2.  **Discover** the commands you have exposed as tools.
 3.  **Contextually call** your commands when a user's prompt requires it.
 
 ## Why use MCP?
 
 - **Universal Compatibility**: Write once, and your tool works across any AI assistant that supports the protocol.
-- **Zero Effort**: No extra code required. If it's a command in your CLI, it's a tool for the agent.
-- **Safety & Control**: The AI is restricted to the specific commands and parameters you've defined in your tool's manifest.
+- **Little effort**: no wrapper code. `gtb enable mcp <command>` exposes a command, and its flags and arguments become the tool's parameters.
+- **Safety & Control**: The AI is restricted to the commands you've exposed and the parameters they define.
 
 ---
 
