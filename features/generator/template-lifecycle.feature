@@ -9,9 +9,8 @@ Feature: Custom template-overlay source lifecycle
 
   The existing custom-templates feature only covers the security rejections and
   the group's --help listing. These scenarios cover the hermetic happy-path
-  lifecycle with a local-folder source (no network). The git pin-advancing
-  `template update` path needs a real clone and is exercised by the @vcs
-  integration suite (cli/pkg/generator/templatesource_integration_test.go).
+  lifecycle with a local-folder source, and with a git source cloned from a
+  server the scenario runs itself (no outside network).
 
   Covers https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0080-generator-custom-partial-templates.
 
@@ -37,3 +36,30 @@ Feature: Custom template-overlay source lifecycle
     Given a freshly generated gtb project
     When I run gtb in the project with "template remove nope"
     Then the project exit code is not zero
+
+  Scenario: Add and update a git source on an existing project
+    Given a freshly generated gtb project
+    And the project is a git repository
+    And a git server with a template repository providing a "OVERLAY.md" file
+    When I remember the generated ".git/config" file
+    And I remember the generated ".git/refs/heads/master" file
+    And I add the git template source as "house"
+    Then the project exit code is 0
+    And the generated "OVERLAY.md" file contains "overlay for feattool"
+    And the project manifest does not contain ".git/"
+    And the generated ".git/config" file is unchanged
+    And the generated ".git/refs/heads/master" file is unchanged
+    And no template clone is left in the temporary directory
+    When the template repository's "OVERLAY.md" file changes to "second overlay"
+    And I run gtb in the project with "template update house"
+    Then the project exit code is 0
+    And the generated "OVERLAY.md" file contains "second overlay"
+
+  Scenario: A git source that cannot be fetched leaves nothing behind
+    Given a freshly generated gtb project
+    And a git server with a template repository providing a "OVERLAY.md" file
+    When I add a git template source the server does not have
+    Then the project exit code is not zero
+    And the project output contains "failed to fetch git template source"
+    And the project manifest does not contain "name: missing"
+    And no template clone is left in the temporary directory

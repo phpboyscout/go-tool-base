@@ -39,6 +39,8 @@ type generatorWorld struct {
 	existingDir string
 	// toolPath is the generated project's own binary, once built.
 	toolPath string
+	// templates is the scenario's git template server, if it has one.
+	templates *templateGitServer
 }
 
 // isolatedEnv returns the environment for a gtb invocation: the real
@@ -80,6 +82,10 @@ func (w *generatorWorld) isolatedEnv() []string {
 
 	for name, value := range sharedCaches() {
 		env = append(env, name+"="+value)
+	}
+
+	if w.templates != nil {
+		env = append(env, w.templates.env()...)
 	}
 
 	return env
@@ -170,6 +176,10 @@ func initGeneratorSteps(ctx *godog.ScenarioContext) {
 			_ = os.RemoveAll(w.projectDir)
 		}
 
+		if w.templates != nil {
+			w.templates.close()
+		}
+
 		return ctx, nil
 	})
 
@@ -209,6 +219,7 @@ func initGeneratorSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I remove the line "([^"]*)" from the project manifest$`, iRemoveTheLineFromTheProjectManifest)
 	ctx.Step(`^the project manifest sets the old properties\.mcp\.mode to "([^"]*)"$`, theProjectManifestSetsTheOldMCPMode)
 	ctx.Step(`^the project manifest does not contain "([^"]*)"$`, theProjectManifestDoesNotContain)
+	initTemplateGitSteps(ctx)
 	ctx.Step(`^a local template overlay directory "([^"]*)" providing a "([^"]*)" file$`, aLocalTemplateOverlayDirectory)
 	ctx.Step(`^I hand-edit the generated "([^"]*)" file$`, iHandEditTheGeneratedFile)
 	ctx.Step(`^I break the generated "([^"]*)" file$`, iBreakTheGeneratedFile)
