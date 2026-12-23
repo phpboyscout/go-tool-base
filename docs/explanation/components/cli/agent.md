@@ -22,11 +22,11 @@ The agent does **not** have unrestricted shell access. It operates through a str
 | :--- | :--- | :--- |
 | `list_dir` | Explore the project structure | Lists files in the current sandbox. |
 | `read_file` | Read code content | Returns file contents to the LLM context. |
-| `write_file` | Create or update code | Writes code to the in-memory or on-disk filesystem. |
+| `write_file` | Create or update code | Writes a file this run wrote, or a new one. Any other file is [asked about first](#which-files-it-may-change). |
 | `go_build` | Verify compilation | Runs `go build ./...` and captures `stderr`. |
 | `go_test` | Verify functionality | Runs `go test ./...` and captures output. |
-| `go_get` | Fix dependencies | Runs `go get <package>` to resolve missing imports. |
-| `golangci_lint` | Enforce standards | Runs the project's linter configuration. |
+| `go_get` | Fix dependencies | Runs `go get <package>` to resolve missing imports. Refused when `go.mod` or `go.sum` is sealed in `.gtb/ignore`, as is `go_mod_tidy`. |
+| `golangci_lint` | Enforce standards | Runs the project's linter configuration. It reports and never fixes. |
 
 ## The Repair Loop
 
@@ -47,6 +47,23 @@ The `cli/pkg/generator` package orchestrates this agent.
 2.  It delegates to `ai.go` to create a `ChatClient` and an `Agent`.
 3.  The `Agent` is initialized with the `props.FS` (Filesystem) and `props.Logger`.
 4.  The loop executes, modifying the implementation files (`main.go`) directly.
+
+### Which files it may change
+
+The repair step follows the same file rules as the rest of the run.
+
+| File | What happens |
+| :--- | :--- |
+| One this run wrote | The agent can rewrite it. |
+| One that doesn't exist yet | The agent can create it. |
+| Any other file, including a `main.go` or docs page that was already there | You're asked first, and the file is kept if nobody can answer. |
+| One a `.gtb/ignore` rule covers | Refused, whatever the flags. |
+| Anything under `.gtb` or `.git` | Refused, whatever the flags. |
+
+`--force` and `--overwrite allow` answer yes only for a file gtb has a recorded
+hash for. `--overwrite deny` keeps every file the run didn't write. After a
+refusal the agent is told why, so it can fix the problem in another file or
+report what you need to change.
 
 ### Security Strategy: Sandboxing
 

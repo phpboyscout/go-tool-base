@@ -20,12 +20,18 @@ func testProps(fs afero.Fs) *props.Props {
 	return &props.Props{Logger: logger.NewNoop(), FS: fs}
 }
 
+// openGate allows everything and changes nothing.
+type openGate struct{}
+
+func (openGate) Repair(string, []byte) error { return nil }
+func (openGate) ModuleCommand(string) error  { return nil }
+
 // --- AgentVerifier ---------------------------------------------------------
 
 func TestNewAgentVerifier(t *testing.T) {
 	t.Parallel()
 
-	v := NewAgentVerifier(testProps(afero.NewMemMapFs()), true)
+	v := NewAgentVerifier(testProps(afero.NewMemMapFs()), true, openGate{})
 	require.NotNil(t, v)
 	assert.True(t, v.allowQuery)
 }
@@ -33,7 +39,7 @@ func TestNewAgentVerifier(t *testing.T) {
 func newAgentTest(t *testing.T) (*AgentVerifier, *chatmocks.MockChatClient) {
 	t.Helper()
 
-	return NewAgentVerifier(testProps(afero.NewMemMapFs()), false), chatmocks.NewMockChatClient(t)
+	return NewAgentVerifier(testProps(afero.NewMemMapFs()), false, openGate{}), chatmocks.NewMockChatClient(t)
 }
 
 func TestAgentVerifier_VerifyAndFix_Success(t *testing.T) {
@@ -89,7 +95,7 @@ func TestAgentVerifier_VerifyAndFix_ChatError(t *testing.T) {
 func TestAgentVerifier_VerifyAndFix_InteractiveSucceeds(t *testing.T) {
 	t.Parallel()
 
-	v := NewAgentVerifier(testProps(afero.NewMemMapFs()), true)
+	v := NewAgentVerifier(testProps(afero.NewMemMapFs()), true, openGate{})
 	m := chatmocks.NewMockChatClient(t)
 	m.EXPECT().SetTools(mock.Anything).Return(nil)
 	m.EXPECT().Chat(mock.Anything, mock.Anything).Return("SUCCESS", nil)

@@ -215,7 +215,28 @@ func ensurePathAllowed(afs afero.Fs, basePath, targetPath string) (string, error
 	return isPathAllowed(afs, basePath, targetPath)
 }
 
-func createSingleDirTool(name, description, successMsg string, command []string, failureErr error, afs afero.Fs, basePath string) gochat.Tool {
+// relativeToBase names a resolved path relative to the resolved base path.
+func relativeToBase(afs afero.Fs, basePath, resolved string) (string, error) {
+	base, err := isPathAllowed(afs, basePath, basePath)
+	if err != nil {
+		return "", err
+	}
+
+	rel, err := filepath.Rel(base, resolved)
+
+	return rel, errors.Wrap(err, "failed to name the path relative to the project")
+}
+
+func checkModule(afs afero.Fs, basePath, resolvedDir string, allowed ModuleCheck) error {
+	relDir, err := relativeToBase(afs, basePath, resolvedDir)
+	if err != nil {
+		return err
+	}
+
+	return allowed(relDir)
+}
+
+func createSingleDirTool(name, description, successMsg string, command []string, failureErr error, afs afero.Fs, basePath string, allowed ModuleCheck) gochat.Tool {
 	return gochat.Tool{
 		Name:        name,
 		Description: description,
@@ -233,6 +254,12 @@ func createSingleDirTool(name, description, successMsg string, command []string,
 			resolvedDir, err := ensurePathAllowed(afs, basePath, params.Dir)
 			if err != nil {
 				return nil, err
+			}
+
+			if allowed != nil {
+				if err := checkModule(afs, basePath, resolvedDir, allowed); err != nil {
+					return nil, err
+				}
 			}
 
 			//nolint:gosec // G204: argv is a fixed dev-tool allow-list (go build/test, golangci-lint) plus an operator-sanctioned dir, never raw model output
@@ -291,11 +318,20 @@ func ReadFileTool(afs afero.Fs, basePath string) gochat.Tool {
 	}
 }
 
-// WriteFileTool returns a tool for writing content to a file.
-func WriteFileTool(afs afero.Fs, basePath string) gochat.Tool {
+// FileWriter writes a file named relative to the base path, symlinks resolved,
+// or says why it will not. The model reads the error.
+type FileWriter func(relPath string, content []byte) error
+
+// ModuleCheck says why go get and go mod tidy may not run in a folder named
+// relative to the base path, or returns nil.
+type ModuleCheck func(relDir string) error
+
+// WriteFileTool returns a tool for writing content to a file through write,
+// which decides whether the file may be changed.
+func WriteFileTool(afs afero.Fs, basePath string, write FileWriter) gochat.Tool {
 	return gochat.Tool{
 		Name:        "write_file",
-		Description: "Writes content to a file at the given path, creating it if it doesn't exist.",
+		Description: "Writes content to a file at the given path, creating it if it doesn't exist. Refuses a file that belongs to the project's author, and says so.",
 		Parameters: jsonschema.Reflect(struct {
 			Path    string `json:"path" jsonschema:"description=The absolute path to the file"`
 			Content string `json:"content" jsonschema:"description=The content to write"`
@@ -314,8 +350,12 @@ func WriteFileTool(afs afero.Fs, basePath string) gochat.Tool {
 				return nil, err
 			}
 
-			const filePerm = 0600
-			if err := afero.WriteFile(afs, resolvedPath, []byte(params.Content), filePerm); err != nil {
+			relPath, err := relativeToBase(afs, basePath, resolvedPath)
+			if err != nil {
+				return nil, err
+			}
+
+			if err := write(relPath, []byte(params.Content)); err != nil {
 				return nil, errors.Wrap(err, "failed to write file")
 			}
 
@@ -494,6 +534,7 @@ func GoBuildTool(afs afero.Fs, basePath string) gochat.Tool {
 		ErrBuildFailed,
 		afs,
 		basePath,
+		nil,
 	)
 }
 
@@ -507,11 +548,12 @@ func GoTestTool(afs afero.Fs, basePath string) gochat.Tool {
 		ErrTestFailed,
 		afs,
 		basePath,
+		nil,
 	)
 }
 
-// GoGetTool returns a tool for running 'go get'.
-func GoGetTool(afs afero.Fs, basePath string) gochat.Tool {
+// GoGetTool returns a tool for running 'go get' where allowed lets it.
+func GoGetTool(afs afero.Fs, basePath string, allowed ModuleCheck) gochat.Tool {
 	return gochat.Tool{
 		Name:        "go_get",
 		Description: "Runs 'go get <package>' to add or update dependencies.",
@@ -530,6 +572,10 @@ func GoGetTool(afs afero.Fs, basePath string) gochat.Tool {
 
 			resolvedDir, err := ensurePathAllowed(afs, basePath, params.Dir)
 			if err != nil {
+				return nil, err
+			}
+
+			if err := checkModule(afs, basePath, resolvedDir, allowed); err != nil {
 				return nil, err
 			}
 
@@ -558,21 +604,23 @@ func GoGetTool(afs afero.Fs, basePath string) gochat.Tool {
 	}
 }
 
-// LinterTool returns a tool for running 'golangci-lint run --fix'.
+// LinterTool returns a tool for running 'golangci-lint run'. It never fixes,
+// because --fix would rewrite files past the write tool's checks.
 func LinterTool(afs afero.Fs, basePath string) gochat.Tool {
 	return createSingleDirTool(
 		"golangci_lint",
-		"Runs 'golangci-lint run --fix' in the specified directory to find and fix lint issues.",
-		"Linting passed (no issues or all issues fixed)",
-		[]string{"golangci-lint", "run", "--fix"},
+		"Runs 'golangci-lint run' in the specified directory to report lint issues. It changes nothing.",
+		"Linting passed (no issues)",
+		[]string{"golangci-lint", "run"},
 		ErrLinterFailed,
 		afs,
 		basePath,
+		nil,
 	)
 }
 
-// GoModTidyTool returns a tool for running 'go mod tidy'.
-func GoModTidyTool(afs afero.Fs, basePath string) gochat.Tool {
+// GoModTidyTool returns a tool for running 'go mod tidy' where allowed lets it.
+func GoModTidyTool(afs afero.Fs, basePath string, allowed ModuleCheck) gochat.Tool {
 	return createSingleDirTool(
 		"go_mod_tidy",
 		"Runs 'go mod tidy' in the specified directory to clean up go.mod and go.sum.",
@@ -581,5 +629,6 @@ func GoModTidyTool(afs afero.Fs, basePath string) gochat.Tool {
 		ErrGoModTidyFailed,
 		afs,
 		basePath,
+		allowed,
 	)
 }

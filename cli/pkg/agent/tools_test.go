@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -172,35 +171,26 @@ func TestReadFileTool_RejectsOutsidePath(t *testing.T) {
 	assert.ErrorIs(t, err, ErrPathInvalid)
 }
 
-func TestWriteFileTool_UsesAfero(t *testing.T) {
+func TestWriteFileTool_HandsTheFileToTheWriter(t *testing.T) {
 	t.Parallel()
 
-	afs := afero.NewMemMapFs()
-	basePath := "/project"
+	wrote := map[string]string{}
+	tool := WriteFileTool(afero.NewMemMapFs(), "/project", func(relPath string, content []byte) error {
+		wrote[relPath] = string(content)
 
-	_ = afs.MkdirAll(basePath, 0755)
-
-	tool := WriteFileTool(afs, basePath)
+		return nil
+	})
 
 	args, err := json.Marshal(map[string]string{
 		"path":    "/project/output.txt",
 		"content": "written content",
 	})
 	require.NoError(t, err)
-	result, err := tool.Handler(context.Background(), args)
 
+	result, err := tool.Handler(context.Background(), args)
 	require.NoError(t, err)
 	assert.Contains(t, result, "Successfully wrote")
-
-	// Verify file was written via afero
-	content, err := afero.ReadFile(afs, "/project/output.txt")
-	require.NoError(t, err)
-	assert.Equal(t, "written content", string(content))
-
-	// Verify file permissions
-	info, err := afs.Stat("/project/output.txt")
-	require.NoError(t, err)
-	assert.Equal(t, fs.FileMode(0600), info.Mode().Perm())
+	assert.Equal(t, map[string]string{"output.txt": "written content"}, wrote)
 }
 
 func TestWriteFileTool_RejectsOutsidePath(t *testing.T) {
@@ -208,7 +198,7 @@ func TestWriteFileTool_RejectsOutsidePath(t *testing.T) {
 
 	afs := afero.NewMemMapFs()
 
-	tool := WriteFileTool(afs, "/project")
+	tool := WriteFileTool(afs, "/project", noWrites)
 
 	args, err := json.Marshal(map[string]string{
 		"path":    "/etc/evil",
@@ -283,6 +273,7 @@ func TestSingleDirTool_MissingBinarySurfacesExecError(t *testing.T) {
 		ErrLinterFailed,
 		afs,
 		basePath,
+		nil,
 	)
 
 	args, err := json.Marshal(map[string]string{"dir": basePath})
@@ -319,6 +310,7 @@ func TestSingleDirTool_NonZeroExitMapsToFailureErr(t *testing.T) {
 		ErrLinterFailed,
 		afs,
 		basePath,
+		nil,
 	)
 
 	args, err := json.Marshal(map[string]string{"dir": basePath})

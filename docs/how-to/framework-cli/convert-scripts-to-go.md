@@ -98,6 +98,10 @@ targeted fixes until the project is stable or it hits its step budget. For the f
 mechanism (the tool set and the ReAct loop), see the
 [autonomous agent explanation](../../explanation/components/cli/agent.md).
 
+The agent can rewrite files this run wrote and add new ones. It asks before it changes
+any other file, and keeps it when there's no terminal. It never changes a file a
+`.gtb/ignore` rule covers.
+
 !!! important "Autonomous Reliability"
     The agent operates in a **secure, restricted environment**. It cannot execute arbitrary shell commands, but it has everything it needs to ensure your Go code is production-ready.
 
