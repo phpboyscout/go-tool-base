@@ -66,7 +66,7 @@ func TestEnableDisableSigning_OnExistingProject(t *testing.T) {
 
 	assert.FileExists(t, filepath.Join(path, "internal", "trustkeys", "trustkeys.go"))
 	assert.FileExists(t, filepath.Join(path, "internal", "trustkeys", "keys", ".gitkeep"))
-	assert.FileExists(t, filepath.Join(path, "pkg", "cmd", "root", "signing.go"))
+	assert.NoFileExists(t, filepath.Join(path, "pkg", "cmd", "root", "signing.go"))
 
 	cmdGo, err := os.ReadFile(filepath.Join(path, "pkg", "cmd", "root", "cmd.go"))
 	require.NoError(t, err)
