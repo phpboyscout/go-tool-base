@@ -106,10 +106,6 @@ func isAboveProtectedKey(folded string, segments, keys []string) bool {
 		return true
 	}
 
-	if segments[0] == "plugins" && len(segments) <= 2 {
-		return true
-	}
-
 	return slices.ContainsFunc(keys, func(key string) bool {
 		return strings.HasPrefix(key, folded+".")
 	})
@@ -140,19 +136,10 @@ func isForge(name string) bool {
 	return known || forge.Registered(name)
 }
 
-// isPluginHostKey covers the plugin host's settings and every secret pointer
-// under plugins.<name>, so an untrusted project file can neither redirect a
-// plugin's secret nor supply one (spec 0223 D63, D66). It needs no trust file:
-// a key is protected whether or not a plugin lists it.
+// isPluginHostKey covers the plugin host's settings and every plugin's section
+// (spec 0223 D63, D66).
 func isPluginHostKey(segments []string) bool {
-	switch {
-	case segments[0] == "plugin_host":
-		return true
-	case segments[0] == "plugins" && len(segments) > 2:
-		return slices.Contains([]string{"env", "keychain", "value"}, segments[len(segments)-1])
-	default:
-		return false
-	}
+	return segments[0] == "plugin_host" || segments[0] == "plugins"
 }
 
 // stripProtectedKeys removes every security-sensitive key from a decoded config
