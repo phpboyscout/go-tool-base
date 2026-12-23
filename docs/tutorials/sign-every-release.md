@@ -177,12 +177,12 @@ because the goreleaser component hands the job the release store's keys, and
 static keys outrank a web-identity token.
 
 On GitHub, set it under **Settings > Secrets and variables > Actions >
-Variables**. The generated workflow reads it in a step that only runs for tags:
+Variables**. The generated workflow reads it in its `release` job, which only runs
+for tags:
 
 ```yaml
       - name: Assume the signer role
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.SIGNER_ROLE_ARN }}
           aws-region: "eu-west-2"
@@ -196,11 +196,11 @@ even a leaked role ARN gets nobody else a signature.
 
 A pull request build has no OIDC token and shouldn't reach for KMS. GoReleaser
 still runs the signs block in snapshot mode, so the generated GitHub workflow
-adds `--skip=sign` to every build that isn't a tag:
+has a separate `snapshot` job for every build that isn't a tag. It has a
+read-only token and no secrets, and it skips signing:
 
 ```yaml
-      - if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        run: echo "flags=--snapshot --skip=sign" >> $GITHUB_ENV
+          args: release --clean --snapshot --skip=sign
 ```
 
 On GitLab the GoReleaser job only runs on tags, so merge requests never get

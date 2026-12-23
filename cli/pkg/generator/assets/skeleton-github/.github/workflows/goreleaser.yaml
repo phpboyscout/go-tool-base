@@ -1,3 +1,21 @@
+# A pull request builds a snapshot, with a read-only token and no secrets. A v*
+# tag builds the release, and only that job is given write permissions and the
+# release secrets.
+#
+# Setup required in the generated repository:
+#   - Settings > Rules > Rulesets: limit who can create v* tags. Pushing one
+#     starts a release.
+#   - A repository secret is available to any workflow on a branch of this
+#     repository. If people who may not release can push branches, keep the
+#     release secrets in an environment limited to v* tags and name it on the
+#     release job.
+{{- if .Signing.SignsWithKMS }}
+#   - Limit the KMS signer role's trust policy to version tags: its condition on
+#     token.actions.githubusercontent.com:sub should match
+#     repo:<owner>/<repository>:ref:refs/tags/v* and nothing wider. A job that
+#     names an environment sends repo:<owner>/<repository>:environment:<name>
+#     instead.
+{{- end }}
 name: goreleaser
 
 on:
@@ -12,52 +30,87 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  packages: write
-  issues: write
-  id-token: write
+  contents: read
 
 jobs:
-  goreleaser:
+  snapshot:
+    if: ${{ "{{" }} !startsWith(github.ref, 'refs/tags/v') {{ "}}" }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.15.1
+          python-version: 3.15.3
       - name: Install documentation tools
-        run: pip install zensical
-      - if: ${{ "{{" }} !startsWith(github.ref, 'refs/tags/v') {{ "}}" }}
-        run: echo "flags=--snapshot{{ if .Signing.SignsReleases }} --skip=sign{{ end }}" >> $GITHUB_ENV
+        run: pip install zensical==0.1.7
+
+      - name: Run GoReleaser (snapshot)
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean --snapshot{{ if .Signing.SignsReleases }} --skip=sign{{ end }}
+
+      - name: Upload PR artifacts
+        if: ${{ "{{" }} github.event_name == 'pull_request' {{ "}}" }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-binaries-${{ "{{" }} github.event.number {{ "}}" }}
+          path: dist/**
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: ${{ "{{" }} startsWith(github.ref, 'refs/tags/v') {{ "}}" }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      issues: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: 3.15.3
+      - name: Install documentation tools
+        run: pip install zensical==0.1.7
 {{- if .Signing.SignsReleases }}
 
-      # The signs block in .goreleaser.yaml calls sigillum. Only a release signs.
+      # The signs block in .goreleaser.yaml calls sigillum.
       - name: Install sigillum
-        if: ${{ "{{" }} startsWith(github.ref, 'refs/tags/v') {{ "}}" }}
         run: go install gitlab.com/phpboyscout/sigillum/cmd/sigillum@{{ .SigillumVersion }}
 {{- end }}
 {{- if .Signing.SignsWithKMS }}
 
       # SIGNER_ROLE_ARN is a repository variable naming the KMS signer role.
       - name: Assume the signer role
-        if: ${{ "{{" }} startsWith(github.ref, 'refs/tags/v') {{ "}}" }}
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ "{{" }} vars.SIGNER_ROLE_ARN {{ "}}" }}
           aws-region: {{ .Signing.KMSRegion | escapeYAML }}
           audience: sts.amazonaws.com
 {{- end }}
 
-      - name: Run GoReleaser ${{ "{{" }} env.flags {{ "}}" }}
-        uses: goreleaser/goreleaser-action@v7
+      - name: Run GoReleaser (release)
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         env:
           GITHUB_TOKEN: ${{ "{{" }} secrets.GITHUB_TOKEN {{ "}}" }}
 {{- if .HomebrewCask }}
@@ -75,14 +128,4 @@ jobs:
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean ${{ "{{" }} env.flags {{ "}}" }}
-
-      # Upload PR artifacts if on a PR branch
-      - name: Upload PR artifacts
-        if: ${{ "{{" }} github.event_name == 'pull_request' {{ "}}" }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: pr-binaries-${{ "{{" }} github.event.number {{ "}}" }}
-          path: dist/**
-          if-no-files-found: error
-          retention-days: 7
+          args: release --clean

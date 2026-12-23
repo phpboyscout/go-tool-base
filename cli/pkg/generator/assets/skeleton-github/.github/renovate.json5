@@ -6,6 +6,8 @@
   enabledManagers: [
     'gomod',
     'pre-commit',
+    'github-actions',
+    'custom.regex',
   ],
   automerge: false,
   prHourlyLimit: 10,
@@ -28,6 +30,19 @@
       '/go\\.mod$/',
     ],
   },
+  // The workflows pin zensical with pip, which no built-in manager reads.
+  customManagers: [
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^\\.github/workflows/.*\\.ya?ml$/',
+      ],
+      matchStrings: [
+        'pip install (?<depName>[a-z0-9-]+)==(?<currentValue>[\\d.]+)',
+      ],
+      datasourceTemplate: 'pypi',
+    },
+  ],
   semanticCommitType: 'chore',
   packageRules: [
     {

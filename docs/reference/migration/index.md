@@ -37,6 +37,7 @@ provides before/after code examples with a clear migration path.
 | v0.x | v1.0 | [Migrating to v1.0](v0.x-to-v1.0.md) |
 | v0.x | v0.x | [`errorhandling.Fatal` exits non-zero on usage/special errors](v0.x-errorhandling-fatal-exit-code.md) |
 | v0.x | v0.x | [`props.FeatureCmd` renamed to `props.FeatureID`](v0.x-featurecmd-to-featureid.md) |
+| v0.x | v0.x | [Generated GitHub projects build pull requests in a job of their own](v0.x-generated-github-release-workflow.md) |
 | v0.x | v0.x | [Forge credential precedence moved into GTB](v0.x-forge-credential-precedence.md) |
 | v0.x | v0.x | [`ReleaseSource.Params` removed; provider settings move to configuration](v0.x-release-source-params-removed.md) |
 | v0.x | v0.x | [Chat providers and forge adapters registered by the tool's `main`; gtb CLI moves to `cli/`](v0.x-adapters-registered-by-main.md) |

@@ -77,6 +77,17 @@
       datasourceTemplate: 'docker',
       depNameTemplate: 'python',
     },
+    {
+      customType: 'regex',
+      description: 'Track the Python packages the generator GitHub-workflow skeleton installs with pip.',
+      managerFilePatterns: [
+        '/^cli/pkg/generator/assets/skeleton-github/\\.github/workflows/.*\\.ya?ml$/',
+      ],
+      matchStrings: [
+        'pip install (?<depName>[a-z0-9-]+)==(?<currentValue>[\\d.]+)',
+      ],
+      datasourceTemplate: 'pypi',
+    },
   ],
   // This is a Go workspace, and Renovate tidies cli/ on its own, so a bump
   // the root module and cli/ share left cli/ on the old pins and

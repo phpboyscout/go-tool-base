@@ -19,15 +19,15 @@ jobs:
     name: lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
       - name: go mod tidy
         run: go mod tidy
       - name: golangci-lint
         id: lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: latest
           args: --timeout=30m
@@ -70,13 +70,13 @@ jobs:
       - name: Find existing comment
         if: always() && github.event_name == 'pull_request'
         id: find-comment
-        uses: peter-evans/find-comment@v4
+        uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
         with:
           issue-number: ${{ "{{" }} github.event.pull_request.number {{ "}}" }}
           body-includes: 'lint-summary-comment'
       - name: Create or update PR comment
         if: always() && github.event_name == 'pull_request'
-        uses: peter-evans/create-or-update-comment@v5
+        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         with:
           comment-id: ${{ "{{" }} steps.find-comment.outputs.comment-id {{ "}}" }}
           issue-number: ${{ "{{" }} github.event.pull_request.number {{ "}}" }}

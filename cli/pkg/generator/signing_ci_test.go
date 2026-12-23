@@ -2,6 +2,7 @@ package generator
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -70,72 +71,201 @@ func decodeYAMLMap(t *testing.T, content string) map[string]any {
 	return doc
 }
 
-// The ticket's first failure: a pull request build has no OIDC token, so a
-// snapshot must not reach the signs block (#153).
+type workflowStep struct {
+	Name string            `yaml:"name"`
+	If   string            `yaml:"if"`
+	Uses string            `yaml:"uses"`
+	Run  string            `yaml:"run"`
+	Env  map[string]string `yaml:"env"`
+	With map[string]any    `yaml:"with"`
+}
+
+type workflowJob struct {
+	If          string            `yaml:"if"`
+	Permissions map[string]string `yaml:"permissions"`
+	Steps       []workflowStep    `yaml:"steps"`
+}
+
+type workflow struct {
+	Permissions map[string]string      `yaml:"permissions"`
+	Jobs        map[string]workflowJob `yaml:"jobs"`
+}
+
+func (j workflowJob) step(t *testing.T, name string) (int, workflowStep) {
+	t.Helper()
+
+	i := slices.IndexFunc(j.Steps, func(s workflowStep) bool { return s.Name == name })
+	require.GreaterOrEqual(t, i, 0, "no step named %q", name)
+
+	return i, j.Steps[i]
+}
+
+func readReleaseWorkflow(t *testing.T, fs afero.Fs) (raw string, wf workflow) {
+	t.Helper()
+
+	raw = readGenerated(t, fs, "/work/"+githubReleaseWorkflow)
+	require.NoError(t, yaml.Unmarshal([]byte(raw), &wf), "%s", raw)
+
+	return raw, wf
+}
+
+// A pull request build has no OIDC token, so a snapshot must not reach the
+// signs block (#153).
 func TestGitHubWorkflow_SnapshotSkipsSigningOnlyWhenSigned(t *testing.T) {
 	t.Parallel()
 
-	_, fs := generateSigningCI(t, forge.GithubFeature, kmsSigning)
-	signed := readGenerated(t, fs, "/work/"+githubReleaseWorkflow)
-	decodeYAMLMap(t, signed)
-	assert.Contains(t, signed, `flags=--snapshot --skip=sign`)
+	args := func(signing ManifestSigning) any {
+		_, fs := generateSigningCI(t, forge.GithubFeature, signing)
+		_, wf := readReleaseWorkflow(t, fs)
+		_, run := wf.Jobs["snapshot"].step(t, "Run GoReleaser (snapshot)")
 
-	_, fs = generateSigningCI(t, forge.GithubFeature, ManifestSigning{})
-	unsigned := readGenerated(t, fs, "/work/"+githubReleaseWorkflow)
-	assert.Contains(t, unsigned, `flags=--snapshot"`)
-	assert.NotContains(t, unsigned, "--skip=sign")
-	assert.NotContains(t, unsigned, "SIGNER_ROLE_ARN")
-	assert.NotContains(t, unsigned, "cli/cmd/gtb")
+		return run.With["args"]
+	}
+
+	assert.Equal(t, "release --clean --snapshot --skip=sign", args(kmsSigning))
+	assert.Equal(t, "release --clean --snapshot", args(ManifestSigning{}))
 }
 
-// The ticket's second failure: a tag release needs the signer role and gtb, and
-// a non-tag run must get neither.
-func TestGitHubWorkflow_TagReleaseGetsRoleAndGtb(t *testing.T) {
+// Only the tag job may write to the repository, take an OIDC token or be given
+// a secret, whatever the project turns on.
+func TestGitHubWorkflow_OnlyTheTagJobGetsWritesAndSecrets(t *testing.T) {
+	t.Parallel()
+
+	cfg := homebrewConfig(forge.GithubFeature, "github.com", "acme/homebrew-tap")
+	cfg.Signing = kmsSigning
+
+	fs := afero.NewMemMapFs()
+	require.NoError(t, newSkeletonGeneratorForTest(t, fs).GenerateSkeleton(context.Background(), cfg))
+
+	raw, wf := readReleaseWorkflow(t, fs)
+	require.Len(t, wf.Jobs, 2)
+	assert.Equal(t, map[string]string{"contents": "read"}, wf.Permissions)
+
+	snapshot, release := wf.Jobs["snapshot"], wf.Jobs["release"]
+
+	assert.Equal(t, "${{ !startsWith(github.ref, 'refs/tags/v') }}", snapshot.If)
+	assert.Empty(t, snapshot.Permissions, "the snapshot job keeps the workflow's read-only token")
+
+	// Everything but the release job, so no key the structs above leave out hides one.
+	var whole map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(raw), &whole))
+
+	jobs, ok := whole["jobs"].(map[string]any)
+	require.True(t, ok)
+	delete(jobs, "release")
+	require.Contains(t, jobs, "snapshot")
+
+	rendered, err := yaml.Marshal(whole)
+	require.NoError(t, err)
+	assert.NotContains(t, string(rendered), "secrets")
+	assert.NotContains(t, string(rendered), "vars.")
+
+	_, checkout := snapshot.step(t, "Checkout")
+	assert.Equal(t, false, checkout.With["persist-credentials"])
+
+	assert.Equal(t, "${{ startsWith(github.ref, 'refs/tags/v') }}", release.If)
+	assert.Equal(t, "write", release.Permissions["contents"])
+	assert.Equal(t, "write", release.Permissions["id-token"])
+
+	_, run := release.step(t, "Run GoReleaser (release)")
+	assert.Equal(t, "release --clean", run.With["args"])
+	assert.Contains(t, run.Env, "GITHUB_TOKEN")
+	assert.Contains(t, run.Env, "HOMEBREW_TAP_TOKEN")
+	assert.Contains(t, run.Env, "APPLE_DEV_CERT")
+}
+
+var (
+	usesLine    = regexp.MustCompile(`(?m)uses: (\S+)(.*)$`)
+	pinnedUse   = regexp.MustCompile(`^[\w./-]+@[0-9a-f]{40}$`)
+	pinComment  = regexp.MustCompile(`^ # v\d+\.\d+\.\d+$`)
+	pipInstall  = regexp.MustCompile(`(?m)pip install (.*)$`)
+	pinnedWheel = regexp.MustCompile(`^[a-z0-9-]+==[\d.]+$`)
+)
+
+// Renovate reads the version comment to move a commit pin, so it has to be there.
+func TestGitHubWorkflows_PinWhatTheyRun(t *testing.T) {
 	t.Parallel()
 
 	_, fs := generateSigningCI(t, forge.GithubFeature, kmsSigning)
-	wf := readGenerated(t, fs, "/work/"+githubReleaseWorkflow)
 
-	type step struct {
-		Name string         `yaml:"name"`
-		If   string         `yaml:"if"`
-		Uses string         `yaml:"uses"`
-		Run  string         `yaml:"run"`
-		With map[string]any `yaml:"with"`
+	files, err := afero.Glob(fs, "/work/.github/workflows/*.yaml")
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+
+	for _, file := range files {
+		content := readGenerated(t, fs, file)
+
+		for _, m := range usesLine.FindAllStringSubmatch(content, -1) {
+			assert.Regexp(t, pinnedUse, m[1], file)
+			assert.Regexp(t, pinComment, m[2], file)
+		}
+
+		for _, m := range pipInstall.FindAllStringSubmatch(content, -1) {
+			assert.Regexp(t, pinnedWheel, m[1], file)
+		}
 	}
+}
 
-	var doc struct {
-		Jobs map[string]struct {
-			Steps []step `yaml:"steps"`
-		} `yaml:"jobs"`
+// Without these managers the pins above would never move.
+func TestGitHubRenovateConfig_KeepsThePinsCurrent(t *testing.T) {
+	t.Parallel()
+
+	_, fs := generateSigningCI(t, forge.GithubFeature, kmsSigning)
+
+	// Once its comments are gone, the file is YAML too, bar the doubled backslashes.
+	raw := regexp.MustCompile(`(?m)^\s*//.*$`).ReplaceAllString(readGenerated(t, fs, "/work/.github/renovate.json5"), "")
+
+	var cfg struct {
+		EnabledManagers []string `yaml:"enabledManagers"`
+		CustomManagers  []struct {
+			CustomType          string   `yaml:"customType"`
+			ManagerFilePatterns []string `yaml:"managerFilePatterns"`
+			MatchStrings        []string `yaml:"matchStrings"`
+			DatasourceTemplate  string   `yaml:"datasourceTemplate"`
+		} `yaml:"customManagers"`
 	}
-	require.NoError(t, yaml.Unmarshal([]byte(wf), &doc))
+	require.NoError(t, yaml.Unmarshal([]byte(strings.ReplaceAll(raw, `\\`, `\`)), &cfg))
 
-	byName := map[string]step{}
-	position := map[string]int{}
+	assert.Contains(t, cfg.EnabledManagers, "github-actions")
+	assert.Contains(t, cfg.EnabledManagers, "custom.regex")
 
-	for i, s := range doc.Jobs["goreleaser"].Steps {
-		byName[s.Name] = s
-		position[s.Name] = i
-	}
+	require.Len(t, cfg.CustomManagers, 1)
+	pip := cfg.CustomManagers[0]
+	assert.Equal(t, "regex", pip.CustomType)
+	assert.Equal(t, "pypi", pip.DatasourceTemplate)
 
-	const tagOnly = "${{ startsWith(github.ref, 'refs/tags/v') }}"
+	const docs = ".github/workflows/docs.yaml"
 
-	role := byName["Assume the signer role"]
-	assert.Equal(t, tagOnly, role.If)
+	require.Len(t, pip.ManagerFilePatterns, 1)
+	assert.Regexp(t, strings.Trim(pip.ManagerFilePatterns[0], "/"), docs)
+
+	require.Len(t, pip.MatchStrings, 1)
+	match := regexp.MustCompile(pip.MatchStrings[0]).FindStringSubmatch(readGenerated(t, fs, "/work/"+docs))
+	require.Len(t, match, 3)
+	assert.Equal(t, "zensical", match[1])
+	assert.NotEmpty(t, match[2])
+}
+
+// A tag release needs the signer role and sigillum before GoReleaser runs.
+func TestGitHubWorkflow_TagReleaseGetsRoleAndSigillum(t *testing.T) {
+	t.Parallel()
+
+	_, fs := generateSigningCI(t, forge.GithubFeature, kmsSigning)
+	_, wf := readReleaseWorkflow(t, fs)
+	job := wf.Jobs["release"]
+
+	roleAt, role := job.step(t, "Assume the signer role")
 	assert.Contains(t, role.Uses, "aws-actions/configure-aws-credentials@")
 	assert.Equal(t, "${{ vars.SIGNER_ROLE_ARN }}", role.With["role-to-assume"])
 	assert.Equal(t, "us-east-1", role.With["aws-region"])
 	assert.Equal(t, "sts.amazonaws.com", role.With["audience"])
 
-	install := byName["Install sigillum"]
-	assert.Equal(t, tagOnly, install.If)
+	installAt, install := job.step(t, "Install sigillum")
 	assert.Equal(t, sigillumInstall, install.Run)
 
-	run := "Run GoReleaser ${{ env.flags }}"
-	require.Contains(t, position, run)
-	assert.Less(t, position["Assume the signer role"], position[run])
-	assert.Less(t, position["Install sigillum"], position[run])
+	runAt, _ := job.step(t, "Run GoReleaser (release)")
+	assert.Less(t, roleAt, runAt)
+	assert.Less(t, installAt, runAt)
 }
 
 // A local-key backend has no role to assume, but still calls sigillum.
