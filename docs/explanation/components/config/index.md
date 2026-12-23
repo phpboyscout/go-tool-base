@@ -152,8 +152,7 @@ signature asset names), telemetry consent and where telemetry is sent, which
 forge and AI provider the tool talks to and at what address (`vcs.provider`,
 `gitlab.url.api`, `ai.provider`, `ai.base_url` and their siblings), every
 credential subtree (`*.auth.*`, `*.api.*`, Bitbucket's username, app password and
-keychain entry), the plugin host's settings (`plugin_host.*`) and every plugin secret pointer (a `.env`,
-`.keychain` or `.value` key under `plugins.<name>.`). The
+keychain entry), and everything under `plugin_host` and `plugins`. The
 [configuration reference](../../../reference/config/index.md) has the exact list. When any of
 these is stripped from an untrusted file, the framework logs a WARN naming the
 file and the ignored keys. Never a silent drop. A protected key matches whatever

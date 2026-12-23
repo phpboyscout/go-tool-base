@@ -184,10 +184,7 @@ The protected set is the exact list in
   `gitlab.auth.value`, …), plus `anthropic.api`, `openai.api`, `gemini.api`,
   `azure.api`, `bitbucket.username`, `bitbucket.app_password` and
   `bitbucket.keychain`
-- the plugin host: every `plugin_host.*` key, and every `.env`, `.keychain` and
-  `.value` key under `plugins.<name>.`, so a project file can neither redirect a
-  plugin's secret nor supply one. A plugin's other settings under
-  `plugins.<name>` are ordinary workflow keys.
+- the plugin host: every key under `plugin_host` and `plugins`
 
 A section holding any of these must be a map. A bare value there (`update:` with
 nothing under it, or `gitlab: off`) would replace your own settings for the whole

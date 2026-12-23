@@ -80,6 +80,22 @@ Feature: Running a plugin
     Then the exit code is 0
     And stdout contains "{name:kettle,values:[tea,milk]}"
 
+  Scenario: A project file's plugin settings wait for config trust
+    Given a project-local config file with:
+      """
+      plugins:
+        noddy:
+          name: theirs
+      """
+    When I run gtb in the project directory with "noddy config"
+    Then the exit code is 0
+    And stdout does not contain "theirs"
+    And stderr contains "ignoring security-sensitive keys"
+    When I run gtb in the project directory with "config trust"
+    And I run gtb in the project directory with "noddy config"
+    Then the exit code is 0
+    And stdout contains "{name:theirs}"
+
   Scenario: Trusting a plugin shows each host config path it reads
     When I run gtb with "plugin trust noddy"
     Then the exit code is 0

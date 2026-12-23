@@ -405,8 +405,9 @@ command or flag the plugin does not declare exits 2.
 
 ## Project files
 
-An untrusted project-local `.<tool>.yaml` can set no `plugin_host.*` key, and no
-`.env`, `.keychain` or `.value` key under `plugins.<name>.`. See
+An untrusted project-local `.<tool>.yaml` can set nothing under `plugin_host` or
+`plugins`. A repository that commits settings for a plugin needs `config trust` before
+the plugin sees them. See
 [project-local trust](config/index.md#project-local-trust-security-keys-are-ignored-until-you-trust-the-file).
 
 ## Doctor
