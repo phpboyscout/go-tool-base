@@ -782,6 +782,19 @@ func ValidateHost(host string) error {
 	return nil
 }
 
+// isGitHubDotCom reports whether a host ValidateHost accepts is github.com,
+// however it is spelled: any case, a trailing dot, or the https port.
+func isGitHubDotCom(host string) bool {
+	hostname, port, hasPort := splitHostPort(host)
+	if n, err := strconv.Atoi(port); hasPort && (err != nil || n != httpsPort) {
+		return false
+	}
+
+	return strings.EqualFold(strings.TrimSuffix(hostname, "."), "github.com")
+}
+
+const httpsPort = 443
+
 // validatePort enforces a non-empty, numeric TCP port bounded to 1–65535.
 // Checking digits alone let `host:99999` and `host:0` through — outside the
 // valid port range — so the value is parsed and range-checked, not just

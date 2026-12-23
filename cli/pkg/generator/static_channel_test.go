@@ -127,7 +127,6 @@ func TestGenerateSkeleton_ForgeChannelCarriesNoStaticPieces(t *testing.T) {
 	assert.NotContains(t, gr, "blobs:")
 	assert.NotContains(t, gr, "publishers:")
 	assert.NotContains(t, gr, "rotate-keys.json")
-	assert.Contains(t, gr, "github_urls:")
 
 	exists, _ := afero.Exists(fs, "/work/scripts/move-pointer.sh")
 	assert.False(t, exists, "a forge project ships no pointer script")

@@ -24,6 +24,50 @@ func TestGenerateSkeleton_ReleaseConfigMatchesTheForge(t *testing.T) {
 		absent  []string
 	}{
 		{
+			// goreleaser knows github.com's own API, which is not under /api/v3.
+			backend: forge.GithubFeature, host: "github.com",
+			want:   []string{"force_token: github"},
+			absent: []string{"github_urls:", "gitlab_urls:", "gitea_urls:"},
+		},
+		{
+			backend: forge.GithubFeature, host: "GitHub.com",
+			want:   []string{"force_token: github"},
+			absent: []string{"github_urls:", "gitlab_urls:", "gitea_urls:"},
+		},
+		{
+			backend: forge.GithubFeature, host: "github.com:443",
+			want:   []string{"force_token: github"},
+			absent: []string{"github_urls:", "gitlab_urls:", "gitea_urls:"},
+		},
+		{
+			backend: forge.GithubFeature, host: "github.com.",
+			want:   []string{"force_token: github"},
+			absent: []string{"github_urls:", "gitlab_urls:", "gitea_urls:"},
+		},
+		{
+			backend: forge.GithubFeature, host: "GITHUB.com.:443",
+			want:   []string{"force_token: github"},
+			absent: []string{"github_urls:", "gitlab_urls:", "gitea_urls:"},
+		},
+		{
+			backend: forge.GithubFeature, host: "github.com:8443",
+			want: []string{"force_token: github", "api: https://github.com:8443/api/v3/"},
+		},
+		{
+			// Only the github token has a default host to leave alone.
+			backend: forge.GiteaFeature, host: "github.com",
+			want:   []string{"force_token: gitea", "gitea_urls:"},
+			absent: []string{"gitlab_urls:", "github_urls:"},
+		},
+		{
+			backend: forge.GithubFeature, host: "github.acme.dev",
+			want: []string{
+				"force_token: github", "github_urls:", "api: https://github.acme.dev/api/v3/",
+				"upload: https://github.acme.dev/api/uploads/", "download: https://github.acme.dev/\n",
+			},
+			absent: []string{"gitlab_urls:", "gitea_urls:"},
+		},
+		{
 			backend: forge.GiteaFeature, host: "gitea.com",
 			want:   []string{"force_token: gitea", "gitea_urls:", "api: https://gitea.com/api/v1/", "download: https://gitea.com\n", "mode: keep-existing"},
 			absent: []string{"gitlab_urls:", "github_urls:"},
@@ -41,7 +85,7 @@ func TestGenerateSkeleton_ReleaseConfigMatchesTheForge(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(string(tt.backend), func(t *testing.T) {
+		t.Run(string(tt.backend)+"/"+tt.host, func(t *testing.T) {
 			t.Parallel()
 
 			fs := afero.NewMemMapFs()
