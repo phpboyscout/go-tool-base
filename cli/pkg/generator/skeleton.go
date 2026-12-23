@@ -269,13 +269,12 @@ const SkipLintEnv = "GTB_SKIP_LINT"
 type lintMode int
 
 const (
-	// lintVerify runs golangci-lint and reports; nothing is rewritten. A
-	// regenerate touches a tree the author owns parts of, and --fix once
-	// inserted a blank import line into an author's main.go (a v0.42.0
-	// template had emitted it goimports-unclean).
+	// lintVerify runs golangci-lint and reports; nothing is rewritten. Every
+	// verb that edits an existing project uses it, because --fix rewrites the
+	// author's files as readily as gtb's (spec 0234 D8).
 	lintVerify lintMode = iota
-	// lintFix runs golangci-lint --fix. A fresh generate owns every file it
-	// just wrote, so fixing what the templates emit is the generator's job.
+	// lintFix runs golangci-lint --fix, for a project generated into a new
+	// folder, where gtb wrote every file.
 	lintFix
 )
 
@@ -437,26 +436,13 @@ func (g *Generator) toolOnPath(name string) bool {
 	return err == nil
 }
 
-// verifyTree runs go mod tidy and golangci-lint run --fix over the tree and
+// verifyTree runs go mod tidy and golangci-lint over the tree and
 // returns the steps that failed, each with its reason. A tool that is not on
 // PATH is a declined step with its reason, never an exec error: the tree is
 // correct as emitted, and go.mod carries its direct requirements without tidy
-// (spec 0200 D5).
+// (spec 0200 D5). Nor is a tidy the author's own sealed rule rules out.
 func (g *Generator) verifyTree(ctx context.Context, path string, mode lintMode) []string {
-	var failed []string
-
-	if !g.toolOnPath("go") {
-		g.props.Logger.Warn("not verified: no Go toolchain on PATH; go.mod carries its direct requirements, run go mod tidy where Go is installed")
-
-		failed = append(failed, "not verified: no Go toolchain on PATH")
-	} else {
-		g.props.Logger.Info("Running go mod tidy...")
-
-		if err := g.runSkeletonCommand(ctx, path, "go", "mod", "tidy"); err != nil {
-			g.props.Logger.Warn("Failed to run go mod tidy", "error", err)
-			failed = append(failed, "go mod tidy failed: "+err.Error())
-		}
-	}
+	failed := g.tidyModule(ctx, path)
 
 	if !g.toolOnPath("golangci-lint") {
 		g.props.Logger.Warn("not verified: golangci-lint not on PATH")
@@ -471,11 +457,79 @@ func (g *Generator) verifyTree(ctx context.Context, path string, mode lintMode) 
 	return failed
 }
 
+// tidyModule runs go mod tidy and returns why it failed, if it did.
+func (g *Generator) tidyModule(ctx context.Context, path string) []string {
+	if sealed := g.sealedModuleFile(); sealed != "" {
+		g.props.Logger.Warn("go mod tidy was not run, because the file is sealed by .gtb/ignore; run it by hand if the project does not build", "path", sealed)
+
+		return nil
+	}
+
+	if !g.toolOnPath("go") {
+		g.props.Logger.Warn("not verified: no Go toolchain on PATH; go.mod carries its direct requirements, run go mod tidy where Go is installed")
+
+		return []string{"not verified: no Go toolchain on PATH"}
+	}
+
+	g.props.Logger.Info("Running go mod tidy...")
+
+	if err := g.runSkeletonCommand(ctx, path, "go", "mod", "tidy"); err != nil {
+		g.props.Logger.Warn("Failed to run go mod tidy", "error", err)
+
+		return []string{"go mod tidy failed: " + err.Error()}
+	}
+
+	return nil
+}
+
+// sealedModuleFile is the module file a sealed rule covers, or empty. A plain
+// rule does not stop go get or go mod tidy, because they are wiring: a project
+// without its dependencies does not build (spec 0234 D8).
+func (g *Generator) sealedModuleFile() string {
+	for _, name := range []string{"go.mod", "go.sum"} {
+		if g.ignoreRules().IsSealed(name) {
+			return name
+		}
+	}
+
+	return ""
+}
+
+// lintModeFor is lintFix for a folder holding nothing of the author's. It has
+// to be asked before the run writes there.
+func (g *Generator) lintModeFor(path string) lintMode {
+	entries, err := afero.ReadDir(g.props.FS, path)
+	if err != nil && !os.IsNotExist(err) {
+		return lintVerify
+	}
+
+	for _, entry := range entries {
+		if entry.Name() != ".git" {
+			return lintVerify
+		}
+	}
+
+	return lintFix
+}
+
+// dryRunChecks are the commands verifyTree would run, for a preview.
+func (g *Generator) dryRunChecks(mode lintMode) *dryRunPostProcess {
+	checks := &dryRunPostProcess{}
+
+	if g.sealedModuleFile() == "" {
+		checks.commands = append(checks.commands, []string{"go", "mod", "tidy"})
+	}
+
+	checks.commands = append(checks.commands, append([]string{"golangci-lint"}, mode.args()...))
+
+	return checks
+}
+
 // runSkeletonPostProcessing tidies, lints and refreshes hashes, and returns
 // the steps that failed, each with its reason; the caller decides whether
 // that is a warning (an edit to an existing project) or the run's result (a
 // generate or regenerate, spec 0197 D10). Nothing runs under NoVerify.
-func (g *Generator) runSkeletonPostProcessing(ctx context.Context, path string) []string {
+func (g *Generator) runSkeletonPostProcessing(ctx context.Context, path string, mode lintMode) []string {
 	if g.config.NoVerify {
 		g.props.Logger.Warn("verification skipped (--no-verify): the tree was emitted, not verified")
 
@@ -485,7 +539,7 @@ func (g *Generator) runSkeletonPostProcessing(ctx context.Context, path string) 
 	// Before the lint, so a difference is an edit made by hand and not the lint's.
 	edited := g.editedCommandFiles(path)
 
-	failed := g.verifyTree(ctx, path, lintFix)
+	failed := g.verifyTree(ctx, path, mode)
 
 	// The lint pass rewrites command files as readily as skeleton ones, so the
 	// command-hash refresh belongs to the shared post-processing step rather
@@ -522,12 +576,7 @@ func (g *Generator) GenerateSkeletonDryRun(ctx context.Context, config SkeletonC
 
 	result, err := g.withDryRunOverlay(ctx, config.Path, func() error {
 		return g.generateSkeletonFiles(config)
-	}, &dryRunPostProcess{
-		commands: [][]string{
-			{"go", "mod", "tidy"},
-			{"golangci-lint", "run", "--fix"},
-		},
-	})
+	}, g.dryRunChecks(g.lintModeFor(config.Path)))
 	if err != nil {
 		return nil, err
 	}
@@ -582,6 +631,8 @@ func (g *Generator) generateSkeleton(ctx context.Context, config SkeletonConfig)
 	g.props.Logger.Info("generating skeleton", "name", config.Name, "path", config.Path)
 	g.useProjectPath(config.Path)
 
+	mode := g.lintModeFor(config.Path)
+
 	pluginKeys, err := g.planSkeletonPluginKeys(config)
 	if err != nil {
 		return err
@@ -598,7 +649,7 @@ func (g *Generator) generateSkeleton(ctx context.Context, config SkeletonConfig)
 	var failed []string
 
 	if _, ok := g.props.FS.(*afero.OsFs); ok {
-		failed = g.runSkeletonPostProcessing(ctx, config.Path)
+		failed = g.runSkeletonPostProcessing(ctx, config.Path, mode)
 
 		// Post-processing tools (go mod tidy, golangci-lint) may have modified
 		// tracked files. Refresh their hashes so the next run does not flag

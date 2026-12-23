@@ -68,6 +68,9 @@ Most of what these commands write is framework files, such as the root command,
 which gtb rewrites without asking. To keep your own version of one, add it to
 [`.gtb/ignore`](../../how-to/configure-generator-ignore.md).
 
+They run `go mod tidy` and `golangci-lint` afterwards. The linter reports what it
+finds and changes nothing.
+
 ## `signing`
 
 `enable signing` wires consumer-side release-signature verification; `disable

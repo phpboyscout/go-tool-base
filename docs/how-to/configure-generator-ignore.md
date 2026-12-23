@@ -132,6 +132,9 @@ plain rule, its wholesale render is skipped while new commands are still
 wired into it, and `gtb ignore list` knows the rule is live rather than stale
 ([#32](https://gitlab.com/phpboyscout/go-tool-base/-/issues/32)).
 
+Sealing `go.mod` or `go.sum` also stops `go get` and `go mod tidy`, which gtb
+otherwise runs even under a plain rule. The run says which command to run by hand.
+
 When a sealed file would have been wired, the run says so and names what it
 could not register, then exits 0, you asked for this:
 

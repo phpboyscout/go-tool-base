@@ -232,13 +232,25 @@ func (g *Generator) runDryRunPostProcessing(ctx context.Context, dir string, pp 
 
 		g.props.Logger.Info(fmt.Sprintf("Dry run post-processing: %s", strings.Join(cmdArgs, " ")))
 
-		cmd := exec.CommandContext(ctx, cmdArgs[0], cmdArgs[1:]...) //nolint:gosec // commands are hardcoded by callers, not user input
-		cmd.Dir = dir
-
-		if err := cmd.Run(); err != nil {
+		if err := g.runDryRunCommand(ctx, dir, cmdArgs[0], cmdArgs[1:]...); err != nil {
 			g.props.Logger.Warn("dry run post-processing failed", "command", cmdArgs[0], "error", err)
 		}
 	}
+}
+
+// runDryRunCommand is runSkeletonCommand without the output, which would name
+// files in a temporary copy the reader never sees.
+func (g *Generator) runDryRunCommand(ctx context.Context, dir, name string, args ...string) error {
+	if g.runCommand != nil {
+		_, err := g.runCommand(ctx, dir, name, args...)
+
+		return err
+	}
+
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+
+	return cmd.Run()
 }
 
 // produceDryRunResult compares files between two filesystem locations and

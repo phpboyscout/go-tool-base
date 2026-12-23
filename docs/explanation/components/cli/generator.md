@@ -48,7 +48,7 @@ sequenceDiagram
     rect rgb(255, 250, 205)
         Note right of Gen: 4. Post-Generation Hooks
         Gen->>CLI: exec "go mod tidy"
-        Gen->>CLI: exec "golangci-lint run --fix"
+        Gen->>CLI: exec "golangci-lint run" (--fix in a new folder only)
     end
 ```
 

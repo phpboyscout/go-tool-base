@@ -165,7 +165,7 @@ func TestRunSkeletonPostProcessing_LeavesAHandEditAlone(t *testing.T) {
 		return nil, nil
 	}
 
-	g.runSkeletonPostProcessing(context.Background(), g.config.Path)
+	g.runSkeletonPostProcessing(context.Background(), g.config.Path, lintFix)
 
 	assert.Equal(t, stored, recordedCommandHash(t, g))
 }
@@ -184,7 +184,7 @@ func TestRunSkeletonPostProcessing_RecordsWhatTheLintWrote(t *testing.T) {
 		return nil, nil
 	}
 
-	g.runSkeletonPostProcessing(context.Background(), g.config.Path)
+	g.runSkeletonPostProcessing(context.Background(), g.config.Path, lintFix)
 
 	assert.Equal(t, calculateHash([]byte(reformatted)), recordedCommandHash(t, g))
 }
