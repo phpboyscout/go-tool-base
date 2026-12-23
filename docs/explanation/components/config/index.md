@@ -234,8 +234,9 @@ module treats as hint text and never applies.
 ## The project-local config layer
 
 At startup GTB also looks for a **project-local** file named `.<tool>.yaml` (e.g.
-`.myapp.yaml`), discovered by walking up from the working directory to the filesystem
-root. A repo-root convention like `.editorconfig`. When found it is merged **last among
+`.myapp.yaml`). Inside a git repository it looks in the working directory and each
+directory above it, up to the repository's root. Outside one it looks only in the
+working directory. When found it is merged **last among
 the file sources**, so it deep-merges over and overrides the per-user
 `~/.<tool>/config.yaml`:
 
@@ -243,6 +244,18 @@ the file sources**, so it deep-merges over and overrides the per-user
 ~/.myapp/config.yaml          # global, per-user
 /path/to/repo/.myapp.yaml     # project — overrides the global, committed with the repo
 ```
+
+Two kinds of file are passed over, each with a WARN naming the file and the command
+that would use it:
+
+- **A file that belongs to another user.** It counts once you run `config trust` on it.
+  Files owned by you or by root count (on Windows, by you, Administrators, SYSTEM or
+  TrustedInstaller). In a container that runs as root over a checkout owned by another
+  user, or under `sudo` in your own repository, the project file is therefore passed
+  over: name it with `--config`, or trust it.
+- **A file in a temporary directory:** the system's own, and `/tmp` and `/var/tmp`
+  outside Windows. That includes a checkout there, and a file or directory that links to
+  one. Trust does not change it. Name the file with `--config` to use it.
 
 The file may be in any format the tool links: discovery looks for `.<tool>.yaml` and
 `.<tool>` plus each linked format's extension, so a tool linking TOML also finds

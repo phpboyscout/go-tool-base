@@ -28,6 +28,20 @@ Feature: Project-local config trust
     And stdout equals "debug"
     And stderr contains "ignoring security-sensitive keys"
 
+  Scenario: A project file in a temporary directory is never read
+    Given the project is in a temporary directory
+    And a project-local config file with:
+      """
+      log:
+        level: debug
+      """
+    When I run gtb in the project directory with "config get log.level"
+    Then stdout does not contain "debug"
+    And stderr contains "it is in a temporary directory"
+    When I run gtb in the project directory with "config trust"
+    Then the exit code is not 0
+    And stderr contains "--config"
+
   Scenario: Trusting the file unlocks its security-sensitive keys
     Given a project-local config file with:
       """

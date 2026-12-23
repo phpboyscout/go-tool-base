@@ -196,6 +196,7 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 
 | Error | Message | Typical Handling |
 |-------|---------|-----------------|
+| `ErrTempProjectConfig` | a project-local config file in a temporary directory is never read | `config trust` was asked to trust a file under the temporary directory, where trust would change nothing. Name the file with `--config`, or move the project. |
 | `ErrConvertTargetExists` | the file to convert to already exists | `config convert` will not overwrite the file it would write. Move or remove that file, then run it again. |
 
 ---

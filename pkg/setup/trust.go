@@ -6,8 +6,6 @@ import (
 	iofs "io/fs"
 	"path/filepath"
 	"sort"
-	"strings"
-	"syscall"
 
 	"github.com/spf13/afero"
 	"gopkg.in/yaml.v3"
@@ -44,68 +42,15 @@ type trustStore struct {
 	Trusted map[string]string `yaml:"trusted"`
 }
 
-// DiscoverProjectConfig walks up from startDir looking for a project-local
-// ".<tool>.yaml", returning its path or "".
+// DiscoverProjectConfig returns the project-local ".<tool>.yaml" that applies in
+// startDir, or "".
 //
 // Deprecated: use FindProjectConfig, which also finds the project file in the
-// tool's linked formats (spec 0204 D16).
+// tool's linked formats (spec 0204 D16) and says what it ignored.
 func DiscoverProjectConfig(fs afero.Fs, toolName, startDir string) string {
-	path, _ := FindProjectConfig(fs, toolName, startDir, nil)
+	found, _ := FindProjectConfig(fs, props.Tool{Name: toolName}, startDir, nil)
 
-	return path
-}
-
-// FindProjectConfig walks up from startDir looking for a project-local config
-// file, ".<tool>.yaml" or ".<tool>" plus a linked format's extension, and
-// returns the one in the nearest directory holding any, or "" when none is
-// found before the filesystem root. This is a repo-root config layer, a
-// convention like .editorconfig; a tool opts out simply by not having the
-// file. Two candidates in one directory are refused rather than one picked.
-func FindProjectConfig(fs afero.Fs, toolName, startDir string, codecs []ConfigCodec) (string, error) {
-	if toolName == "" || startDir == "" {
-		return "", nil
-	}
-
-	names := projectConfigNames(toolName, codecs)
-
-	for dir := startDir; ; {
-		var found []string
-
-		for _, name := range names {
-			candidate := filepath.Join(dir, name)
-			if _, serr := fs.Stat(candidate); serr == nil {
-				found = append(found, candidate)
-			}
-		}
-
-		switch len(found) {
-		case 0:
-		case 1:
-			return found[0], nil
-		default:
-			return "", errors.WithHint(errors.Wrapf(ErrAmbiguousProjectConfig, "%s", strings.Join(found, " and ")),
-				"remove all but one; the tool will not guess which of them you meant")
-		}
-
-		parent := filepath.Dir(dir)
-		if parent == dir { // reached the filesystem root
-			return "", nil
-		}
-
-		dir = parent
-	}
-}
-
-func projectConfigNames(toolName string, codecs []ConfigCodec) []string {
-	names := []string{"." + toolName + ".yaml"}
-
-	for _, c := range codecs {
-		for _, ext := range c.Extensions {
-			names = append(names, "."+toolName+ext)
-		}
-	}
-
-	return names
+	return found.Path
 }
 
 // trustStorePath returns the absolute path of the per-user trust store for the
@@ -151,8 +96,7 @@ func DirInCheckout(fs afero.Fs, dir string) bool {
 
 func gitAtOrAbove(fs afero.Fs, dir string) bool {
 	for {
-		_, err := fs.Stat(filepath.Join(dir, ".git"))
-		if err == nil || (!errors.Is(err, iofs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR)) {
+		if hasGit(fs, dir) {
 			return true
 		}
 

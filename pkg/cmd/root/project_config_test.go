@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
@@ -19,10 +20,10 @@ import (
 func findProject(t *testing.T, fs afero.Fs, tool, dir string) string {
 	t.Helper()
 
-	got, err := setup.FindProjectConfig(fs, tool, dir, nil)
+	got, err := setup.FindProjectConfig(fs, p.Tool{Name: tool}, dir, nil)
 	require.NoError(t, err)
 
-	return got
+	return got.Path
 }
 
 func TestDiscoverProjectConfig(t *testing.T) {
@@ -31,6 +32,7 @@ func TestDiscoverProjectConfig(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	// a repo with the project config at its root, and a nested working dir
 	_ = fs.MkdirAll("/repo/sub/deep", 0o755)
+	_ = fs.MkdirAll("/repo/.git", 0o755)
 	_ = afero.WriteFile(fs, "/repo/.keryx.yaml", []byte("themes: {}\n"), 0o644)
 
 	// walks up from a nested dir to the repo-root config
@@ -75,7 +77,7 @@ func TestDiscoverProjectConfig(t *testing.T) {
 func TestProjectConfigLayer_ExplicitConfigSuppressesTheProjectLayer(t *testing.T) {
 	// Not parallel: t.Chdir is process-wide, and projectConfigLayer reads the
 	// working directory through os.Getwd.
-	dir := t.TempDir()
+	dir := testutil.ProjectDir(t)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".keryx.yaml"), []byte("themes: {}\n"), 0o600))
 	t.Chdir(dir)
 
@@ -98,6 +100,28 @@ func TestProjectConfigLayer_ExplicitConfigSuppressesTheProjectLayer(t *testing.T
 	got, err = projectConfigLayer(props, withoutFlag)
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(dir, ".keryx.yaml"), got, "with no --config the project-local layer is discovered")
+}
+
+// A file passed over is named in a warning, with the command that would use it.
+func TestProjectConfigLayer_WarnsAboutAnIgnoredFile(t *testing.T) {
+	dir := testutil.SystemTempDir(t)
+	path := filepath.Join(dir, ".keryx.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("themes: {}\n"), 0o600))
+	t.Chdir(dir)
+
+	log := logger.NewBuffer()
+	props := &p.Props{Tool: p.Tool{Name: "keryx"}, Logger: log, FS: afero.NewOsFs()}
+
+	got, err := projectConfigLayer(props, newConfigFlagCmd(t))
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.True(t, log.ContainsLevel(logger.WarnLevel, "temporary directory"))
+
+	log = logger.NewBuffer()
+	props.Logger = log
+	warnIgnoredProjectConfig(props, []setup.IgnoredProjectConfig{{Path: "/srv/.keryx.yaml", Reason: "it belongs to user 7", Trustable: true}})
+	require.Len(t, log.Entries(), 1)
+	assert.Contains(t, log.Entries()[0].Keyvals, "keryx config trust /srv/.keryx.yaml")
 }
 
 // newConfigFlagCmd builds a command carrying the same --config flag the root

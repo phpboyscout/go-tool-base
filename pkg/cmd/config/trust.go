@@ -57,6 +57,10 @@ until you run this again.`,
 				return err
 			}
 
+			if !forget && setup.InTempDir(props.FS, target) {
+				return errTempProjectConfig(target)
+			}
+
 			if forget {
 				if err := setup.UntrustProjectConfig(props.FS, props.Tool, target); err != nil {
 					return errors.Wrap(err, "revoking trust")
@@ -102,18 +106,37 @@ func resolveTrustTarget(props *p.Props, args []string) (string, error) {
 		return "", errors.Wrap(err, "resolving working directory")
 	}
 
-	target, err := setup.FindProjectConfig(props.FS, props.Tool.Name, cwd, setup.ConfigCodecsIn(props.GetFeatures()))
+	found, err := setup.FindProjectConfig(props.FS, props.Tool, cwd, setup.ConfigCodecsIn(props.GetFeatures()))
 	if err != nil {
 		return "", err
 	}
 
-	if target == "" {
-		return "", errors.WithHintf(
-			errors.Newf("no project-local .%s config file found from the current directory", props.Tool.Name),
-			"Create .%s.yaml at your repository root, or pass an explicit path.", props.Tool.Name)
+	if found.Path != "" {
+		return found.Path, nil
 	}
 
-	return target, nil
+	for _, ignored := range found.Ignored {
+		if ignored.Trustable {
+			return ignored.Path, nil
+		}
+	}
+
+	if len(found.Ignored) > 0 {
+		return "", errTempProjectConfig(found.Ignored[0].Path)
+	}
+
+	return "", errors.WithHintf(
+		errors.Newf("no project-local .%s config file found from the current directory", props.Tool.Name),
+		"Create .%s.yaml at your repository root, or pass an explicit path.", props.Tool.Name)
+}
+
+// ErrTempProjectConfig is a project-local config file that trust cannot make
+// count, because of where it is.
+var ErrTempProjectConfig = errors.NewSentinel("gtb.config.temp_project_config",
+	"a project-local config file in a temporary directory is never read")
+
+func errTempProjectConfig(path string) error {
+	return errors.WithHintf(errors.Wrapf(ErrTempProjectConfig, "%s", path), "To use it, name it with --config %s.", path)
 }
 
 // runTrustList prints the trusted project-local files for the tool.

@@ -16,6 +16,7 @@ import (
 
 	gochat "gitlab.com/phpboyscout/go/chat"
 
+	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/chat"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/cmd/root"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -81,7 +82,7 @@ func writeConfig(t *testing.T, path, forgeURL, aiURL string) {
 func TestProjectFileAddressesNeedTrust(t *testing.T) {
 	for name, trusted := range map[string]bool{"untrusted": false, "trusted": true} {
 		t.Run(name, func(t *testing.T) {
-			home, work := t.TempDir(), t.TempDir()
+			home, work := t.TempDir(), testutil.ProjectDir(t)
 			t.Setenv("HOME", home)
 			t.Setenv("XDG_CONFIG_HOME", "")
 			t.Setenv("GITLAB_TOKEN", fakeForgeToken)

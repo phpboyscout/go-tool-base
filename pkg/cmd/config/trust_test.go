@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"gitlab.com/phpboyscout/go/errors"
+
 	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	config "gitlab.com/phpboyscout/go-tool-base/pkg/cmd/config"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -40,7 +42,7 @@ func TestCmdTrust_TrustAndList(t *testing.T) {
 func testCmdTrust_TrustAndList(t *testing.T, style props.ConfigDir) {
 	p := trustProps(t, style)
 
-	dir := t.TempDir()
+	dir := testutil.ProjectDir(t)
 	path := filepath.Join(dir, ".mytool.yaml")
 	require.NoError(t, afero.WriteFile(p.FS, path, []byte("log:\n  level: info\n"), 0o600))
 
@@ -74,7 +76,7 @@ func TestCmdTrust_Forget(t *testing.T) {
 func testCmdTrust_Forget(t *testing.T, style props.ConfigDir) {
 	p := trustProps(t, style)
 
-	dir := t.TempDir()
+	dir := testutil.ProjectDir(t)
 	path := filepath.Join(dir, ".mytool.yaml")
 	require.NoError(t, afero.WriteFile(p.FS, path, []byte("log:\n  level: info\n"), 0o600))
 	require.NoError(t, setup.TrustProjectConfig(p.FS, trustTool(style), path))
@@ -97,7 +99,7 @@ func TestCmdTrust_NoProjectFile(t *testing.T) {
 	// cwd is the repo, which has no .mytool.yaml — but pass an explicit
 	// nonexistent path to keep the test independent of the working directory.
 	cmd := config.NewCmdTrust(p)
-	cmd.SetArgs([]string{filepath.Join(t.TempDir(), ".mytool.yaml")})
+	cmd.SetArgs([]string{filepath.Join(testutil.ProjectDir(t), ".mytool.yaml")})
 
 	// Trusting a missing file surfaces the read error.
 	require.Error(t, cmd.Execute())
@@ -107,7 +109,7 @@ func TestCmdTrust_NoProjectFile(t *testing.T) {
 func TestCmdTrust_NamesTheKeysTrustDoesNotAdmit(t *testing.T) {
 	p := trustProps(t, props.ConfigDirHome)
 
-	path := filepath.Join(t.TempDir(), ".mytool.yaml")
+	path := filepath.Join(testutil.ProjectDir(t), ".mytool.yaml")
 	require.NoError(t, afero.WriteFile(p.FS, path, []byte("log:\n  level: info\n"), 0o600))
 
 	for name, patterns := range map[string][]string{"none declared": nil, "declared": {"accounts.**", "vault.token"}} {
@@ -126,5 +128,24 @@ func TestCmdTrust_NamesTheKeysTrustDoesNotAdmit(t *testing.T) {
 		}
 
 		assert.Contains(t, out.String(), "accounts.**, vault.token", name)
+	}
+}
+
+// Trusting a file in a temporary directory would record trust that never
+// applies, so it says what does work instead.
+func TestCmdTrust_RefusesATemporaryDirectory(t *testing.T) {
+	p := trustProps(t, props.ConfigDirHome)
+	dir := testutil.SystemTempDir(t)
+	path := filepath.Join(dir, ".mytool.yaml")
+	require.NoError(t, afero.WriteFile(p.FS, path, []byte("log:\n  level: info\n"), 0o600))
+	t.Chdir(dir)
+
+	for name, args := range map[string][]string{"named": {path}, "found": {}} {
+		cmd := config.NewCmdTrust(p)
+		cmd.SetArgs(args)
+
+		err := cmd.Execute()
+		require.ErrorIs(t, err, config.ErrTempProjectConfig, name)
+		assert.Contains(t, errors.FlattenHints(err), "--config "+path, name)
 	}
 }

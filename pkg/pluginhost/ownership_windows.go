@@ -8,6 +8,8 @@ import (
 	"golang.org/x/sys/windows"
 
 	"gitlab.com/phpboyscout/go/errors"
+
+	"gitlab.com/phpboyscout/go-tool-base/internal/fileowner"
 )
 
 // fileDeleteChild is FILE_DELETE_CHILD, which x/sys/windows does not name.
@@ -22,14 +24,11 @@ const replaceRights = windows.DELETE | windows.WRITE_DAC | windows.WRITE_OWNER |
 const addRights = windows.FILE_WRITE_DATA | windows.FILE_APPEND_DATA | windows.FILE_WRITE_EA |
 	windows.FILE_WRITE_ATTRIBUTES
 
-// trustedInstaller owns Program Files and the system's own files.
-const trustedInstaller = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
-
 // checkOneOwner applies D27 on Windows, where Administrators, SYSTEM and
 // TrustedInstaller count as root: path must be owned by one of them or the
 // running user, and grant write to nobody else.
 func checkOneOwner(path string, _ int, strict bool) error {
-	trusted, err := trustedSIDs()
+	trusted, err := fileowner.TrustedSIDs()
 	if err != nil {
 		return errors.Wrapf(ErrPluginRefused, "%s: %v", path, err)
 	}
@@ -41,7 +40,7 @@ func checkOneOwner(path string, _ int, strict bool) error {
 	}
 
 	owner, _, err := sd.Owner()
-	if err != nil || !isTrusted(owner, trusted) {
+	if err != nil || !fileowner.IsTrusted(owner, trusted) {
 		return errors.WithHint(errors.Wrapf(ErrPluginRefused, "%s is owned by %s", path, owner),
 			"A plugin, and every folder above it, must be owned by you, Administrators or SYSTEM.")
 	}
@@ -75,45 +74,11 @@ func checkACL(path string, dacl *windows.ACL, trusted []*windows.SID, refused wi
 		}
 
 		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
-		if ace.Mask&refused != 0 && !isTrusted(sid, trusted) {
+		if ace.Mask&refused != 0 && !fileowner.IsTrusted(sid, trusted) {
 			return errors.WithHint(errors.Wrapf(ErrPluginRefused, "%s can be written by %s", path, sid),
 				"Remove write access for everyone but you, Administrators and SYSTEM.")
 		}
 	}
 
 	return nil
-}
-
-func trustedSIDs() ([]*windows.SID, error) {
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		return nil, err
-	}
-
-	admins, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
-	if err != nil {
-		return nil, err
-	}
-
-	system, err := windows.CreateWellKnownSid(windows.WinLocalSystemSid)
-	if err != nil {
-		return nil, err
-	}
-
-	installer, err := windows.StringToSid(trustedInstaller)
-	if err != nil {
-		return nil, err
-	}
-
-	return []*windows.SID{user.User.Sid, admins, system, installer}, nil
-}
-
-func isTrusted(sid *windows.SID, trusted []*windows.SID) bool {
-	for _, t := range trusted {
-		if sid != nil && sid.Equals(t) {
-			return true
-		}
-	}
-
-	return false
 }

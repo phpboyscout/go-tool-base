@@ -66,6 +66,10 @@ func initCLISteps(ctx *godog.ScenarioContext) {
 
 	ctx.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 		w := getCLIWorld(ctx)
+		if w.projectDir != "" {
+			_ = os.RemoveAll(w.projectDir)
+		}
+
 		if w.configDir != "" {
 			_ = os.RemoveAll(w.configDir)
 		}
@@ -99,6 +103,7 @@ func initCLISteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I run gtb with "([^"]*)"$`, iRunGTBWith)
 	ctx.Step(`^I run gtb bare with "([^"]*)"$`, iRunGTBBareWith)
 	ctx.Step(`^I run gtb unattended with "([^"]*)"$`, iRunGTBUnattendedWith)
+	ctx.Step(`^the project is in a temporary directory$`, theProjectIsInATemporaryDirectory)
 	ctx.Step(`^a project-local config file with:$`, aProjectLocalConfigFileWith)
 	ctx.Step(`^a project-local config file named "([^"]*)" with:$`, aProjectLocalConfigFileNamed)
 	ctx.Step(`^I run gtb in the project directory with "([^"]*)"$`, iRunGTBInProjectDirWith)
@@ -201,40 +206,46 @@ func theConfigFileContains(ctx context.Context, content *godog.DocString) (conte
 	return aTemporaryDirectoryWithConfigFile(ctx, content)
 }
 
-// aProjectLocalConfigFileWith creates a fresh repo-root directory holding a
-// project-local ".gtb.yaml" with the given content, modelling a cloned
-// repository that ships one. Runs that follow use "in the project directory"
-// so discovery (walking up from cwd) finds it.
+// aProjectLocalConfigFileWith writes a project-local ".gtb.yaml", modelling a
+// cloned repository that ships one. Runs that follow use "in the project
+// directory" so discovery finds it.
 func aProjectLocalConfigFileWith(ctx context.Context, content *godog.DocString) (context.Context, error) {
-	w := getCLIWorld(ctx)
+	return aProjectLocalConfigFileNamed(ctx, ".gtb.yaml", content)
+}
 
-	dir, err := os.MkdirTemp("", "gtb-e2e-project-*")
+// theProjectIsInATemporaryDirectory puts the project directory where no
+// project-local config file is read.
+func theProjectIsInATemporaryDirectory(ctx context.Context) (context.Context, error) {
+	return ctx, getCLIWorld(ctx).makeProjectDir("")
+}
+
+func (w *cliWorld) makeProjectDir(parent string) error {
+	dir, err := os.MkdirTemp(parent, ".projectdir-")
 	if err != nil {
-		return ctx, fmt.Errorf("failed to create project dir: %w", err)
+		return fmt.Errorf("failed to create project dir: %w", err)
 	}
 
 	w.projectDir = dir
 
-	if err := os.WriteFile(filepath.Join(dir, ".gtb.yaml"), []byte(content.Content), 0o600); err != nil {
-		return ctx, fmt.Errorf("failed to write project-local config: %w", err)
-	}
-
-	return ctx, nil
+	return nil
 }
 
 // aProjectLocalConfigFileNamed writes a project-local config file under a
 // given name into the scenario's project directory, creating the directory on
 // first use, so a scenario can ship a ".gtb.toml" or two candidates at once.
+// The directory is made here, since a temporary one's project file is ignored.
 func aProjectLocalConfigFileNamed(ctx context.Context, name string, content *godog.DocString) (context.Context, error) {
 	w := getCLIWorld(ctx)
 
 	if w.projectDir == "" {
-		dir, err := os.MkdirTemp("", "gtb-e2e-project-*")
+		cwd, err := os.Getwd()
 		if err != nil {
-			return ctx, fmt.Errorf("failed to create project dir: %w", err)
+			return ctx, fmt.Errorf("failed to find the working directory: %w", err)
 		}
 
-		w.projectDir = dir
+		if err := w.makeProjectDir(cwd); err != nil {
+			return ctx, err
+		}
 	}
 
 	path := filepath.Join(w.projectDir, name)

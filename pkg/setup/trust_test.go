@@ -93,6 +93,7 @@ func TestDiscoverProjectConfig(t *testing.T) {
 
 	fs := afero.NewMemMapFs()
 	require.NoError(t, fs.MkdirAll("/repo/sub/deep", 0o755))
+	require.NoError(t, fs.MkdirAll("/repo/.git", 0o755))
 	require.NoError(t, afero.WriteFile(fs, "/repo/.mytool.yaml", []byte("a: 1\n"), 0o644))
 
 	assert.Equal(t, "/repo/.mytool.yaml", setup.DiscoverProjectConfig(fs, "mytool", "/repo/sub/deep"),
