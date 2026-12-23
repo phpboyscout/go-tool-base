@@ -116,11 +116,15 @@ func (g *Generator) pinExternalRequire(ctx context.Context, module, version stri
 		return
 	}
 
-	if err := g.runSkeletonCommand(ctx, g.config.Path, "go", "get", module+"@"+version); err != nil {
+	pin := module + "@" + version
+
+	if sealed := g.sealedModuleFile(); sealed != "" {
+		g.props.Logger.Warn("go get was not run, because the file is sealed by .gtb/ignore; run it by hand", "path", sealed, "command", "go get "+pin)
+	} else if err := g.runSkeletonCommand(ctx, g.config.Path, "go", "get", pin); err != nil {
 		g.props.Logger.Warn("Failed to pin external module require", "module", module, "error", err)
 	}
 
-	g.runSkeletonPostProcessing(ctx, g.config.Path)
+	g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 }
 
 // AttachExternalAdapter scaffolds the author-owned adapter (pkg/cmd/external/
@@ -155,7 +159,7 @@ func (g *Generator) AttachExternalAdapter(ctx context.Context) error {
 	g.reportConflicts()
 
 	if _, ok := g.props.FS.(*afero.OsFs); ok {
-		g.runSkeletonPostProcessing(ctx, g.config.Path)
+		g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 	}
 
 	return nil
@@ -207,7 +211,7 @@ func (g *Generator) DetachExternalCommand(ctx context.Context, module string) er
 
 	if _, ok := g.props.FS.(*afero.OsFs); ok {
 		// go mod tidy prunes the require now that the import is gone.
-		g.runSkeletonPostProcessing(ctx, g.config.Path)
+		g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 	}
 
 	return nil

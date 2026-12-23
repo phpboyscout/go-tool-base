@@ -43,12 +43,7 @@ func (g *Generator) RegenerateProjectDryRun(ctx context.Context) (*DryRunResult,
 
 	return g.withDryRunOverlay(ctx, g.config.Path, func() error {
 		return g.regenerateProjectFiles(ctx)
-	}, &dryRunPostProcess{
-		commands: [][]string{
-			{"go", "mod", "tidy"},
-			{"golangci-lint", "run"},
-		},
-	})
+	}, g.dryRunChecks(lintVerify))
 }
 
 // shouldMigrateDocsToDiataxis reports whether regenerate should migrate the docs

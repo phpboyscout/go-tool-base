@@ -35,7 +35,7 @@ func TestRunSkeletonPostProcessing_DeclinesWithoutATool(t *testing.T) {
 		return "/usr/bin/" + name, nil
 	}
 
-	failed := g.runSkeletonPostProcessing(context.Background(), "/proj")
+	failed := g.runSkeletonPostProcessing(context.Background(), "/proj", lintFix)
 
 	assert.Equal(t, []string{"not verified: no Go toolchain on PATH"}, failed)
 	assert.Equal(t, []string{"golangci-lint"}, ran, "tidy is declined, lint still runs")
@@ -57,6 +57,6 @@ func TestRunSkeletonPostProcessing_DeclinesLintWithoutTheBinary(t *testing.T) {
 		return "/usr/bin/" + name, nil
 	}
 
-	failed := g.runSkeletonPostProcessing(context.Background(), "/proj")
+	failed := g.runSkeletonPostProcessing(context.Background(), "/proj", lintFix)
 	assert.Equal(t, []string{"not verified: golangci-lint not on PATH"}, failed)
 }

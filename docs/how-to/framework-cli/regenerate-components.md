@@ -50,7 +50,7 @@ gtb regenerate project
 - **Manages Lifecycle Files**: Creates or removes `init.go` based on the `with_initializer` value in the manifest for each command. It removes only an `init.go` that is still as gtb wrote it: one you wrote or edited, or that a rule in `.gtb/ignore` covers, stays. If the kept file still registers the initialiser, the run warns that it still runs. If `with_initializer` is enabled but the `Init<Name>` stub is missing from `main.go`, it is appended automatically. A function another file of the package declares is left to that file. Two cases are yours to settle:
     - A file that cannot be read (a merge conflict, say) may declare `Init<Name>`. With no `main.go` yet, the stub is left out and a warning names the file. Fix it and regenerate.
     - A file behind a build tag or an operating system suffix counts only when a default build on the machine you regenerate on compiles it. If `Init<Name>` exists only in a `//go:build pro` file, `main.go` is given it too, and `go build -tags pro` then fails with a redeclaration. Keep one copy in a file with no tag, or tag both files so that exactly one is always compiled.
-- **Runs Linting**: Automatically executes `go mod tidy` and `golangci-lint run --fix` to ensure the generated code is squeaky clean.
+- **Runs Linting**: Runs `go mod tidy` and `golangci-lint run` over the project. The linter reports what it finds and changes nothing.
 - **Conflict Detection**: Checks whether a generated file (a `cmd.go`, or a skeleton file such as `.goreleaser.yaml`) has been modified since it was written and, under the default `--overwrite ask`, prompts per file before overwriting; `deny` keeps every diverged file and `allow` re-emits the skeleton's version wholesale. The root command's `cmd.go` and the framework files beside it carry no hash and are rewritten on every run, whatever `--overwrite` says, unless a `.gtb/ignore` rule covers them. `pkg/cmd/root/provenance.go` is written with the manifest, so a rule does not keep it.
 - **Leaves your files alone**: `README.md`, `docs/index.md`, `justfile` and the init seed config are scaffolded once and never overwritten, whatever `--overwrite` says. Any other file you take over goes in [`.gtb/ignore`](../configure-generator-ignore.md).
 
@@ -94,7 +94,7 @@ This produces a summary of:
 - **Files to create**: New files that would be generated.
 - **Files to modify**: Existing files that would change, shown as unified diffs.
 
-Under the hood, the dry-run materialises all generated files into a temporary directory, runs the same post-processing steps as a real regeneration (`go mod tidy`, `golangci-lint run --fix`), and diffs the result against your current project. This ensures the preview is accurate, including formatting and import tidying.
+Under the hood, the dry-run materialises all generated files into a temporary directory, runs the same post-processing steps as a real regeneration (`go mod tidy`, `golangci-lint run`), and diffs the result against your current project. This ensures the preview is accurate, including formatting and import tidying.
 
 !!! tip
     Dry-run is particularly useful after editing `manifest.yaml` to verify that a `regenerate project` will produce the changes you expect before committing to them.

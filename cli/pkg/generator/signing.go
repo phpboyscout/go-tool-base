@@ -320,11 +320,9 @@ func (g *Generator) applySigningPosture(ctx context.Context, signing ManifestSig
 
 	g.reportConflicts()
 
-	// On a real filesystem, tidy modules and format/fix the touched files
-	// so the embed import that trustkeys.go introduces (enable) or the
-	// dropped signing.go (disable) leaves a building, lint-clean tree.
+	// Skipped on an in-memory filesystem (unit tests).
 	if _, ok := g.props.FS.(*afero.OsFs); ok {
-		g.runSkeletonPostProcessing(ctx, g.config.Path)
+		g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 	}
 
 	return nil

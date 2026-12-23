@@ -205,10 +205,9 @@ func (g *Generator) ApplyFeatures(ctx context.Context, desired map[string]bool) 
 
 	g.warnProvidersOutliveAi(m, changed)
 
-	// On a real filesystem, format/fix the re-rendered root so the tree stays
-	// building and lint-clean. Skipped on in-memory fs (unit tests).
+	// On a real filesystem, tidy and lint the tree and report what they find. Skipped on in-memory fs (unit tests).
 	if _, ok := g.props.FS.(*afero.OsFs); ok {
-		g.runSkeletonPostProcessing(ctx, g.config.Path)
+		g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 	}
 
 	return changed, nil

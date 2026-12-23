@@ -216,12 +216,7 @@ func (g *Generator) GenerateDryRun(ctx context.Context) (*DryRunResult, error) {
 
 		// Skip AI generation in dry-run — only preview boilerplate
 		return g.performGeneration(ctx, cmdDir, &data)
-	}, &dryRunPostProcess{
-		commands: [][]string{
-			{"go", "mod", "tidy"},
-			{"golangci-lint", "run", "--fix"},
-		},
-	})
+	}, nil)
 }
 
 // checkSettings checks what the command will be rendered from, recorded settings

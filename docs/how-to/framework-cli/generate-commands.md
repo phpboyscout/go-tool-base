@@ -237,7 +237,7 @@ This shows you:
 - **Files to create**: New files that would be generated, with their paths listed.
 - **Files to modify**: Existing files that would change, with a unified diff showing exactly what would be different.
 
-Dry-run mode runs the full generation pipeline (including `go mod tidy` and `golangci-lint run --fix`) in a temporary directory to ensure the preview is accurate. The only step skipped is AI-powered documentation generation, since that requires an API call.
+Dry-run mode runs the full generation pipeline without writing to your project. The only step skipped is AI-powered documentation generation, since that requires an API call.
 
 !!! tip "Use with regenerate too"
     The `--dry-run` flag is also available on `regenerate project` and `generate skeleton`. See the [Regeneration](../../explanation/components/cli/commands/regenerate.md) and [Skeleton](scaffold-project.md) docs for details.
@@ -295,10 +295,8 @@ A `.gtb/ignore` rule covers the command's `cmd.go`, and the error names it. Noth
 - **It is any other rule**: run `gtb ignore remove '<rule>'`.
 
 ### 2. Linting Failures
-The generator runs `golangci-lint run --fix` automatically. If this step fails, **don't panic**.
-
-- The code is still generated and saved.
-- You can manually run `golangci-lint run` in your project root to see and fix the specific issues.
+`generate command` doesn't run the linter. Run `golangci-lint run` in your project root to see what it makes of your
+code and gtb's.
 
 For more detailed help, see the [Troubleshooting Guide](../../development/troubleshooting.md).
 
