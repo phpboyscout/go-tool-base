@@ -20,8 +20,10 @@ package generator
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -1243,6 +1245,46 @@ func isComponentSourceRune(r rune) bool {
 // isASCIIAlphanumeric reports whether r is an ASCII letter or digit.
 func isASCIIAlphanumeric(r rune) bool {
 	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
+}
+
+// validateHashPaths requires every hashes key to be a clean path inside the
+// folder it is recorded for, since each one names a file gtb reads or removes.
+func validateHashPaths(m *Manifest) error {
+	if err := validateHashKeys("hashes", m.Hashes); err != nil {
+		return err
+	}
+
+	for i := range m.Properties.Templates {
+		if err := validateHashKeys("properties.templates.hashes", m.Properties.Templates[i].Hashes); err != nil {
+			return err
+		}
+	}
+
+	return validateCommandHashPaths(m.Commands)
+}
+
+func validateCommandHashPaths(cmds []ManifestCommand) error {
+	for i := range cmds {
+		if err := validateHashKeys("commands.hashes", cmds[i].Hashes); err != nil {
+			return err
+		}
+
+		if err := validateCommandHashPaths(cmds[i].Commands); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func validateHashKeys(field string, hashes map[string]string) error {
+	for _, key := range slices.Sorted(maps.Keys(hashes)) {
+		if cleaned, err := cleanRelativeOutputPath(key); err != nil || cleaned != filepath.ToSlash(key) {
+			return rejectf(field, "every key must be a relative path inside the project, with no `.` or `..` segment", key)
+		}
+	}
+
+	return nil
 }
 
 // rejectf constructs an ErrInvalidInput-wrapped error whose hint

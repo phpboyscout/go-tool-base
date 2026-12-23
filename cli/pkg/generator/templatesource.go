@@ -209,6 +209,18 @@ func lstat(fsys afero.Fs, name string) (fs.FileInfo, error) {
 	return fsys.Stat(name)
 }
 
+// reachedThroughLink reports whether a folder between root and relPath is a
+// symbolic link, so the file it names may be outside root.
+func reachedThroughLink(fsys afero.Fs, root, relPath string) bool {
+	for dir := path.Dir(filepath.ToSlash(relPath)); dir != "."; dir = path.Dir(dir) {
+		if info, err := lstat(fsys, joinProjectPath(root, dir)); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
 // requireRegularFile refuses a link, device or pipe in a template source. info
 // has to come from an lstat, or a link reads as what it points at.
 func requireRegularFile(relPath string, info fs.FileInfo) error {
@@ -422,7 +434,7 @@ func suppressedPrefixes(desc TemplateDescriptor) []string {
 // isSuppressed reports whether an embedded output path relPath is suppressed
 // by the given prefixes (file-exact or directory-prefix match).
 func isSuppressed(relPath string, prefixes []string) bool {
-	rel := filepath.ToSlash(relPath)
+	rel := path.Clean(filepath.ToSlash(relPath))
 
 	for _, p := range prefixes {
 		if strings.HasSuffix(p, "/") {

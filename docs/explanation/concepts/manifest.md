@@ -216,5 +216,8 @@ their own commands (`enable`/`disable`, `template`) and fields the generator
 records (`hashes`, `commands`) are refused. See the
 [set reference](../../reference/cli/set.md).
 
+Every key under a `hashes` entry has to be a clean relative path, with no `.` or
+`..` segment. gtb refuses a manifest with any other key.
+
 Editing `manifest.yaml` by hand still works for a quick text change, but the Go
 code will not reflect it until `gtb regenerate project` runs.
