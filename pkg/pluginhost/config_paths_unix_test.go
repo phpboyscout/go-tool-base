@@ -3,6 +3,7 @@
 package pluginhost
 
 import (
+	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -119,7 +120,7 @@ func readTyped(t *testing.T, h *Host, key, field string) (string, error) {
 	approved, err := configKeyPaths("noddy", describedMessage(desc), desc.GetConfigKeys())
 	require.NoError(t, err, "trust approves it")
 
-	raw, err := h.payload("noddy", desc, Record{ApprovedKeys: approved})
+	raw, err := h.payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: approved})
 	if err != nil {
 		assert.Empty(t, raw)
 
@@ -185,7 +186,7 @@ func TestConfigKeyPaths_RefuseWhatCannotBeApproved(t *testing.T) {
 			require.ErrorIs(t, err, ErrConfigRefused, "trust refuses it")
 			require.ErrorContains(t, err, tc.want)
 
-			_, err = payloadHost(t, "").payload("noddy", desc, Record{ApprovedKeys: []string{tc.key}})
+			_, err = payloadHost(t, "").payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{tc.key}})
 			require.ErrorIs(t, err, ErrConfigRefused, "and so does a run")
 		})
 	}
@@ -308,11 +309,11 @@ func TestPayload_RefusesAPathTheRecordDoesNotHold(t *testing.T) {
 	h := payloadHost(t, "forge:\n  x:\n    eu: {url: https://eu.test}\n")
 
 	for _, approved := range [][]string{nil, {"forge.x"}, {"forge.x[].url"}, {"forge.x.url"}, {"forge.x.*.name"}} {
-		_, err := h.payload("noddy", desc, Record{ApprovedKeys: approved})
+		_, err := h.payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: approved})
 		require.ErrorIs(t, err, ErrConfigRefused)
 		require.ErrorContains(t, err, "forge.x.*.url is not approved for noddy")
 	}
 
-	_, err := payloadHost(t, "other: 1\n").payload("noddy", desc, Record{})
+	_, err := payloadHost(t, "other: 1\n").payload(t.Context(), io.Discard, "noddy", desc, Record{})
 	require.NoError(t, err, "a key that is not set is not checked")
 }

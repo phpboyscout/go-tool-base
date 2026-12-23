@@ -67,6 +67,9 @@ type Host struct {
 	// Config pins a view of the tool's config, for plugin_host.* settings.
 	// Nil, or a nil result, means every setting's default.
 	Config func() config.Reader
+	// UntrustedConfig is the project config file nobody has trusted, whose
+	// values no plugin receives. Nil or "" means none.
+	UntrustedConfig func() string
 	// Getenv reads the host's environment. Nil means os.Getenv.
 	Getenv func(string) string
 	// ForceQuit is where a run registers the plugin's kill, which the root
@@ -91,18 +94,19 @@ type Host struct {
 // NewHost is the plugin host for p's tool.
 func NewHost(p *props.Props) *Host {
 	return &Host{
-		Tool:       p.Tool,
-		Logger:     props.SlogLogger(p),
-		HTTPClient: httpclient.NewClient(),
-		Now:        time.Now,
-		UserDir:    setup.ConfigDir(p.Tool),
-		SystemDir:  systemDir(p.Tool.Name),
-		Euid:       os.Geteuid,
-		Version:    p.Version.Version,
-		Config:     func() config.Reader { return props.ViewOrNil(p) },
-		Getenv:     os.Getenv,
-		ForceQuit:  p.ForceQuit,
-		IO:         p.GetIO(),
+		Tool:            p.Tool,
+		Logger:          props.SlogLogger(p),
+		HTTPClient:      httpclient.NewClient(),
+		Now:             time.Now,
+		UserDir:         setup.ConfigDir(p.Tool),
+		SystemDir:       systemDir(p.Tool.Name),
+		Euid:            os.Geteuid,
+		Version:         p.Version.Version,
+		Config:          func() config.Reader { return props.ViewOrNil(p) },
+		UntrustedConfig: func() string { return p.UntrustedProjectConfig },
+		Getenv:          os.Getenv,
+		ForceQuit:       p.ForceQuit,
+		IO:              p.GetIO(),
 	}
 }
 
