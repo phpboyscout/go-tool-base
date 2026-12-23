@@ -255,12 +255,16 @@ See [`0044-godog-bdd-strategy`](https://gitlab.com/phpboyscout/go-tool-base/-/wi
 
 | Recipe | Command | Description |
 | :--- | :--- | :--- |
-| `just test-integration` | `INT_TEST=1 go test ./... ./cli/... -v` | Run all integration tests |
-| `just coverage-full` | `INT_TEST=1 go test ./... ./cli/... -coverprofile=...` | Generate HTML coverage report including integration tests |
+| `just test-integration` | `INT_TEST=1 go test -count=1 ./... ./cli/... -v` | Run all integration tests |
+| `just coverage-full` | `INT_TEST=1 go test -count=1 ./... ./cli/... -coverprofile=...` | Generate HTML coverage report including integration tests |
 | `just test` | `go test ./... ./cli/... -v -cover` | Unit tests only (default) |
-| `just test-e2e` | `INT_TEST_E2E=1 go test ./cli/test/e2e/... -v -timeout 15m` | E2E BDD tests via Godog |
-| `just test-e2e-smoke` | `INT_TEST_E2E=1 INT_TEST_E2E_SMOKE=1 go test ./cli/test/e2e/... -v -timeout 2m` | E2E smoke tests only (fast) |
+| `just test-e2e` | `INT_TEST_E2E=1 go test -count=1 ./cli/test/e2e/... -v -timeout 15m` | E2E BDD tests via Godog |
+| `just test-e2e-smoke` | `INT_TEST_E2E=1 INT_TEST_E2E_SMOKE=1 go test -count=1 ./cli/test/e2e/... -v -timeout 2m` | E2E smoke tests only (fast) |
 | `just ci` | `tidy, generate, test, test-race, lint, test-e2e` | Full local CI |
+
+The integration and E2E recipes pass `-count=1`. Those tests build programs from
+inside the test, which Go's test cache can't see, so without it a run can replay an
+old pass marked `(cached)`. Add it when you run them by hand too.
 
 The CLI is a nested module at `cli/`, and in workspace mode a bare `./...` at
 the repository root reaches only the framework module, so every recipe names

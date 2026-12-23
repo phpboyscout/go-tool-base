@@ -52,17 +52,20 @@ test:
 test-race:
     go test -race ./... ./cli/...
 
+# Integration and E2E tests build programs from inside the test, which Go's
+# test cache can't see, so -count=1 stops it replaying an old pass (#337).
+
 # Run integration tests
 test-integration:
-    INT_TEST=1 go test ./... ./cli/... -v
+    INT_TEST=1 go test -count=1 ./... ./cli/... -v
 
 # Run E2E (Godog BDD) tests
 test-e2e:
-    INT_TEST_E2E=1 go test ./cli/test/e2e/... -v -timeout 15m
+    INT_TEST_E2E=1 go test -count=1 ./cli/test/e2e/... -v -timeout 15m
 
 # Run E2E smoke tests only (fast, no external deps)
 test-e2e-smoke:
-    INT_TEST_E2E=1 INT_TEST_E2E_SMOKE=1 go test ./cli/test/e2e/... -v -timeout 2m
+    INT_TEST_E2E=1 INT_TEST_E2E_SMOKE=1 go test -count=1 ./cli/test/e2e/... -v -timeout 2m
 
 # Generate HTML coverage report and open it
 coverage:
@@ -72,7 +75,7 @@ coverage:
 
 # Generate coverage report including integration tests
 coverage-full:
-    INT_TEST=1 go test ./... ./cli/... -coverprofile=coverage.out
+    INT_TEST=1 go test -count=1 ./... ./cli/... -coverprofile=coverage.out
     go tool cover -html=coverage.out -o coverage.html
     open coverage.html
 
