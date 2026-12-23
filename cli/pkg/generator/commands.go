@@ -599,13 +599,38 @@ func (g *Generator) convertFlagsToTemplate(flags []CommandFlag) []templates.Comm
 }
 
 func (g *Generator) verifyAndFixProject(ctx context.Context, cmdDir string, data *templates.CommandData, aiClient gochat.ChatClient) error {
-	v := verifier.NewAgentVerifier(g.props, !g.config.NonInteractive)
+	v := verifier.NewAgentVerifier(g.props, !g.config.NonInteractive, g.newRepairGate())
 
 	genFunc := func(ctx context.Context, cmdDir string, data *templates.CommandData) error {
 		return g.GenerateCommandFile(ctx, cmdDir, data)
 	}
 
-	return v.VerifyAndFix(ctx, g.config.Path, cmdDir, data, aiClient, genFunc)
+	if err := v.VerifyAndFix(ctx, g.config.Path, cmdDir, data, aiClient, genFunc); err != nil {
+		return err
+	}
+
+	return g.rehashWritten(cmdDir, data.Hashes)
+}
+
+// rehashWritten takes the hash of each command file this run wrote again, since
+// the repair step may have changed it. A file the run kept holds its author's
+// edits, so its recorded hash stays.
+func (g *Generator) rehashWritten(cmdDir string, hashes map[string]string) error {
+	for name := range hashes {
+		path := filepath.Join(cmdDir, name)
+		if !g.written[g.relProjectPath(path)] {
+			continue
+		}
+
+		content, err := afero.ReadFile(g.props.FS, path)
+		if err != nil {
+			return errors.Wrapf(err, "reading %s", path)
+		}
+
+		hashes[name] = calculateHash(content)
+	}
+
+	return nil
 }
 
 func (g *Generator) resolveInput() (string, error) {

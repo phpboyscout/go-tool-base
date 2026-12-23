@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -485,10 +486,22 @@ func (g *Generator) tidyModule(ctx context.Context, path string) []string {
 // sealedModuleFile is the module file a sealed rule covers, or empty. A plain
 // rule does not stop go get or go mod tidy, because they are wiring: a project
 // without its dependencies does not build (spec 0234 D8).
-func (g *Generator) sealedModuleFile() string {
+func (g *Generator) sealedModuleFile() string { return g.sealedModuleFileFor(".") }
+
+// sealedModuleFileFor answers for the module a folder is in, which a nested
+// go.mod decides.
+func (g *Generator) sealedModuleFileFor(dir string) string {
+	for dir != "." {
+		if exists, _ := afero.Exists(g.props.FS, filepath.Join(g.config.Path, dir, "go.mod")); exists {
+			break
+		}
+
+		dir = path.Dir(dir)
+	}
+
 	for _, name := range []string{"go.mod", "go.sum"} {
-		if g.ignoreRules().IsSealed(name) {
-			return name
+		if file := path.Join(dir, name); g.ignoreRules().IsSealed(file) {
+			return file
 		}
 	}
 
@@ -914,28 +927,33 @@ func (g *Generator) editedCommandFiles(projectPath string) map[string]bool {
 		return nil
 	}
 
+	recorded := map[string]string{}
+	g.collectCommandHashes(m.Commands, nil, recorded)
+
 	edited := map[string]bool{}
-	g.collectEditedCommandFiles(m.Commands, nil, edited)
+
+	for relPath, hash := range recorded {
+		content, err := afero.ReadFile(g.props.FS, filepath.Join(projectPath, relPath))
+		if err == nil && calculateHash(content) != hash {
+			edited[relPath] = true
+		}
+	}
 
 	return edited
 }
 
-func (g *Generator) collectEditedCommandFiles(cmds []ManifestCommand, parents []string, edited map[string]bool) {
+// collectCommandHashes adds each command file's recorded hash, by project path.
+func (g *Generator) collectCommandHashes(cmds []ManifestCommand, parents []string, into map[string]string) {
 	for _, cmd := range cmds {
 		path := append(slices.Clone(parents), cmd.Name)
 
 		if cmdDir, err := g.containedCommandPath(filepath.Join(path...)); err == nil {
-			for filename, recorded := range cmd.Hashes {
-				fullPath := filepath.Join(cmdDir, filename)
-
-				content, err := afero.ReadFile(g.props.FS, fullPath)
-				if err == nil && calculateHash(content) != recorded {
-					edited[g.relProjectPath(fullPath)] = true
-				}
+			for filename, hash := range cmd.Hashes {
+				into[g.relProjectPath(filepath.Join(cmdDir, filename))] = hash
 			}
 		}
 
-		g.collectEditedCommandFiles(cmd.Commands, path, edited)
+		g.collectCommandHashes(cmd.Commands, path, into)
 	}
 }
 

@@ -177,6 +177,9 @@ type Generator struct {
 	// end-of-run summary. Reset at the start of each regeneration.
 	conflicts conflictLog
 
+	// written are the files this run wrote whole, by project path.
+	written map[string]bool
+
 	// editingCommand is set while RegenerateEditedCommand re-renders a command.
 	editingCommand bool
 

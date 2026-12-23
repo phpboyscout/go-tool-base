@@ -21,7 +21,7 @@ func TestGoGetTool_RejectsLeadingDash(t *testing.T) {
 	afs := afero.NewMemMapFs()
 	require.NoError(t, afs.MkdirAll("/work", 0o755))
 
-	tool := GoGetTool(afs, "/work")
+	tool := GoGetTool(afs, "/work", anyModule)
 
 	cases := []struct {
 		name    string

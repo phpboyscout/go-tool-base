@@ -266,7 +266,7 @@ func TestAskOverwriteAction_Accessible(t *testing.T) {
 
 			g.props.IO = props.StdIO{Stdin: strings.NewReader(tc.answers), Stdout: io.Discard, Stderr: &out, AccessibleMode: true}
 
-			assert.Equal(t, tc.overwrite, g.askOverwriteAction("f.go", []byte("mine\n"), []byte("theirs\n")))
+			assert.Equal(t, tc.overwrite, g.askOverwriteAction("Changed?", "f.go", []byte("mine\n"), []byte("theirs\n")))
 			assert.Equal(t, tc.warned, log.Contains(setup.ErrInputEnded.Error()))
 			assert.Equal(t, tc.diffs, strings.Count(out.String(), "-mine\n+theirs\n"))
 		})

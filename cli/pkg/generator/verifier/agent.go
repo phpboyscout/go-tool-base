@@ -29,14 +29,17 @@ type AgentVerifier struct {
 	// allowQuery registers the query_user tool so the agent can ask the user
 	// for clarification. Off for non-interactive runs (CI, --non-interactive).
 	allowQuery bool
+	gate       ProjectGate
 }
 
 // NewAgentVerifier creates a new AgentVerifier. allowQuery enables the
-// query_user tool (interactive runs only).
-func NewAgentVerifier(p *props.Props, allowQuery bool) *AgentVerifier {
+// query_user tool (interactive runs only). gate decides what the agent may
+// change.
+func NewAgentVerifier(p *props.Props, allowQuery bool, gate ProjectGate) *AgentVerifier {
 	return &AgentVerifier{
 		props:      p,
 		allowQuery: allowQuery,
+		gate:       gate,
 	}
 }
 
@@ -99,13 +102,13 @@ func (v *AgentVerifier) VerifyAndFix(ctx context.Context, projectRoot, cmdDir st
 	tools := []gochat.Tool{
 		agent.ReadFileTool(v.props.FS, projectRoot),
 		agent.ReadFilesTool(v.props.FS, projectRoot),
-		agent.WriteFileTool(v.props.FS, projectRoot),
+		agent.WriteFileTool(v.props.FS, projectRoot, v.gate.Repair),
 		agent.ListDirTool(v.props.FS, projectRoot),
 		agent.TreeTool(v.props.FS, projectRoot),
 		agent.GoBuildTool(v.props.FS, projectRoot),
 		agent.GoTestTool(v.props.FS, projectRoot),
-		agent.GoGetTool(v.props.FS, projectRoot),
-		agent.GoModTidyTool(v.props.FS, projectRoot),
+		agent.GoGetTool(v.props.FS, projectRoot, v.gate.ModuleCommand),
+		agent.GoModTidyTool(v.props.FS, projectRoot, v.gate.ModuleCommand),
 		agent.LinterTool(v.props.FS, projectRoot),
 	}
 
@@ -132,7 +135,7 @@ The project was just generated. Please:
 1. Use 'tree' to see the whole project layout in a single call.
 2. Run 'go_build', 'go_test' and 'golangci_lint' in the project directory to find build failures, test failures and lint issues. Run all three; a clean build and passing tests do not imply clean lint.
 3. If there are missing dependencies, use 'go_get'.
-4. If there are errors or lint issues, read the relevant files ('read_files' reads several at once), analyze the code, and overwrite them with fixes. Treat lint issues as real work to fix, not noise to ignore.
+4. If there are errors or lint issues, read the relevant files ('read_files' reads several at once), analyze the code, and overwrite them with fixes. Treat lint issues as real work to fix, not noise to ignore. If a tool refuses a file or a command, do not try it again: it belongs to the project's author. Fix the problem elsewhere, or reply with "FAILURE" and what the author has to change.
 5. Repeat verification ONLY if changes were made or if errors persist. Do NOT re-run a check that already passed if no code changed.
 6. Reply with "SUCCESS" only once 'go_build', 'go_test' AND 'golangci_lint' all pass with no errors and no reported issues. If you cannot fix it after 5 attempts at fixing the same error, reply with "FAILURE" and the reason.
 

@@ -97,13 +97,13 @@ func (g *Generator) promptOverwrite(path string, existing, newContent []byte) bo
 		return false
 	}
 
-	return g.askOverwriteAction(path, existing, newContent)
+	return g.askOverwriteAction("Conflict: "+path+" has been modified since it was last generated.", path, existing, newContent)
 }
 
 // askOverwriteAction presents an interactive select to the user and returns
 // their decision. When both existing and newContent are non-nil the user can
 // also choose to view a full-screen diff before deciding.
-func (g *Generator) askOverwriteAction(path string, existing, newContent []byte) bool {
+func (g *Generator) askOverwriteAction(title, path string, existing, newContent []byte) bool {
 	hasDiff := existing != nil && newContent != nil
 
 	for {
@@ -120,7 +120,7 @@ func (g *Generator) askOverwriteAction(path string, existing, newContent []byte)
 
 		form := huh.NewForm(huh.NewGroup(
 			huh.NewSelect[string]().
-				Title("Conflict: " + path + " has been modified since it was last generated.").
+				Title(title).
 				Description("What would you like to do?").
 				Options(opts...).
 				Value(&action),

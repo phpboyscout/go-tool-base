@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 
@@ -14,11 +15,18 @@ import (
 	"github.com/stretchr/testify/require"
 
 	gochat "gitlab.com/phpboyscout/go/chat"
+	"gitlab.com/phpboyscout/go/errors"
 )
 
 // invalidJSON is a payload that fails json.Unmarshal into any of the tools'
 // parameter structs (a bare array where an object is expected).
 const invalidJSON = `[`
+
+var errNoWrites = errors.New("no writes")
+
+func noWrites(string, []byte) error { return errNoWrites }
+
+func anyModule(string) error { return nil }
 
 // dirToolFactories enumerates the constructors whose handler reads a "dir"
 // argument and runs a fixed subprocess. Exercising them through the
@@ -30,7 +38,7 @@ func dirToolFactories() map[string]func(afero.Fs, string) gochat.Tool {
 		"go_build":    GoBuildTool,
 		"go_test":     GoTestTool,
 		"golangci":    LinterTool,
-		"go_mod_tidy": GoModTidyTool,
+		"go_mod_tidy": func(afs afero.Fs, base string) gochat.Tool { return GoModTidyTool(afs, base, anyModule) },
 	}
 }
 
@@ -183,31 +191,24 @@ func TestReadFileTool_MissingFile(t *testing.T) {
 func TestWriteFileTool_InvalidArguments(t *testing.T) {
 	t.Parallel()
 
-	tool := WriteFileTool(afero.NewMemMapFs(), "/project")
+	tool := WriteFileTool(afero.NewMemMapFs(), "/project", noWrites)
 	_, err := tool.Handler(context.Background(), json.RawMessage(invalidJSON))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid arguments")
 }
 
-// TestWriteFileTool_WriteError covers the afero.WriteFile error branch: the
-// path is allowed, but the underlying filesystem refuses the write (read-only).
+// TestWriteFileTool_WriteError: the path is allowed and the writer refuses it,
+// so the model is told why.
 func TestWriteFileTool_WriteError(t *testing.T) {
 	t.Parallel()
 
-	mem := afero.NewMemMapFs()
-	require.NoError(t, mem.MkdirAll("/project", 0o755))
-
-	// A read-only overlay rejects writes while still resolving the allowed
-	// path, so the handler reaches afero.WriteFile and fails there.
-	ro := afero.NewReadOnlyFs(mem)
-
-	tool := WriteFileTool(ro, "/project")
+	tool := WriteFileTool(afero.NewMemMapFs(), "/project", noWrites)
 	args, err := json.Marshal(map[string]string{"path": "/project/out.txt", "content": "x"})
 	require.NoError(t, err)
 
 	_, err = tool.Handler(context.Background(), args)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to write file")
+	assert.ErrorIs(t, err, errNoWrites)
 }
 
 // TestListDirTool_InvalidArguments covers the json.Unmarshal failure branch in
@@ -309,7 +310,7 @@ func TestTreeTool_Truncates(t *testing.T) {
 func TestGoGetTool_InvalidArguments(t *testing.T) {
 	t.Parallel()
 
-	tool := GoGetTool(afero.NewMemMapFs(), "/project")
+	tool := GoGetTool(afero.NewMemMapFs(), "/project", anyModule)
 	_, err := tool.Handler(context.Background(), json.RawMessage(invalidJSON))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid arguments")
@@ -324,7 +325,7 @@ func TestGoGetTool_RejectsOutsidePath(t *testing.T) {
 	require.NoError(t, afs.MkdirAll("/work", 0o755))
 	require.NoError(t, afs.MkdirAll("/elsewhere", 0o755))
 
-	tool := GoGetTool(afs, "/work")
+	tool := GoGetTool(afs, "/work", anyModule)
 	args, err := json.Marshal(map[string]string{"package": "github.com/spf13/cobra", "dir": "/elsewhere"})
 	require.NoError(t, err)
 
@@ -342,4 +343,81 @@ func TestQueryUserTool_InvalidArguments(t *testing.T) {
 	_, err := tool.Handler(context.Background(), json.RawMessage(invalidJSON))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid arguments")
+}
+
+// The module tools ask before they start anything, naming the folder relative
+// to the project.
+func TestModuleTools_StopWhenRefused(t *testing.T) {
+	t.Parallel()
+
+	afs := afero.NewMemMapFs()
+	refused := errors.New("go.mod is sealed")
+
+	for name, factory := range map[string]func(ModuleCheck) gochat.Tool{
+		"go_get":      func(c ModuleCheck) gochat.Tool { return GoGetTool(afs, "/work", c) },
+		"go_mod_tidy": func(c ModuleCheck) gochat.Tool { return GoModTidyTool(afs, "/work", c) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var asked string
+
+			tool := factory(func(relDir string) error {
+				asked = relDir
+
+				return refused
+			})
+
+			_, err := tool.Handler(t.Context(), json.RawMessage(`{"dir":"/work/sub","package":"example.com/x"}`))
+			require.ErrorIs(t, err, refused)
+			assert.Equal(t, "sub", asked)
+		})
+	}
+}
+
+// A base path reached through a symlink still gives the writer a path inside
+// the project, or no .gtb/ignore rule would match it.
+func TestWriteFileTool_NamesThePathInsideASymlinkedProject(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	base := filepath.Join(dir, "link")
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "real"), 0o750))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "real"), base))
+
+	var wrote string
+
+	tool := WriteFileTool(afero.NewOsFs(), base, func(relPath string, _ []byte) error {
+		wrote = relPath
+
+		return nil
+	})
+
+	args, err := json.Marshal(map[string]string{"path": filepath.Join(base, "pkg", "a.go"), "content": "x"})
+	require.NoError(t, err)
+
+	_, err = tool.Handler(t.Context(), args)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join("pkg", "a.go"), wrote)
+}
+
+// --fix would rewrite files past the write tool's checks.
+func TestLinterTool_NeverFixes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in linter is a shell script")
+	}
+
+	bin, work := t.TempDir(), t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "golangci-lint"), []byte("#!/bin/sh\necho \"$@\" > ran\n"), 0o755))
+	t.Setenv("PATH", bin)
+
+	args, err := json.Marshal(map[string]string{"dir": work})
+	require.NoError(t, err)
+
+	_, err = LinterTool(afero.NewOsFs(), work).Handler(t.Context(), args)
+	require.NoError(t, err)
+
+	ran, err := os.ReadFile(filepath.Join(work, "ran"))
+	require.NoError(t, err)
+	assert.Equal(t, "run\n", string(ran))
 }

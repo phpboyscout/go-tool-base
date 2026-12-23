@@ -14,9 +14,8 @@ import (
 
 // generatorWriters counts the direct writes and deletes each generator file may
 // make. projectFiles is the one that decides for a project's files; the others
-// are writers of something else, or have not moved onto it yet (spec 0234 D11).
+// are writers of something else (spec 0234 D11).
 var generatorWriters = map[string]int{
-	// These stay.
 	"cli/pkg/generator/project_files.go":        15, // the gate
 	"cli/pkg/generator/materialise.go":          12, // the staged commit and its rollback
 	"cli/pkg/generator/manifest.go":             1,  // the manifest
@@ -29,9 +28,6 @@ var generatorWriters = map[string]int{
 	"cli/pkg/generator/dryrun.go":               5,  // a temporary copy of the project
 	"cli/pkg/generator/tty_unix.go":             1,  // opens the terminal
 	"cli/pkg/generator/tty_windows.go":          1,  // opens the terminal
-
-	// These move onto the gate, one group per merge request (spec 0234).
-	"cli/pkg/agent/tools.go": 1,
 }
 
 // writingCalls are the names that write, delete, rename or create a folder on

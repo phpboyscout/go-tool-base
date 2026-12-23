@@ -502,12 +502,23 @@ func (p projectFiles) exists(path string) (bool, error) {
 	return exists, errors.Wrapf(err, "checking %s", path)
 }
 
+// write creates or replaces a whole file, and notes that this run did.
 func (p projectFiles) write(path string, content []byte, mode os.FileMode) error {
 	if err := p.g.props.FS.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
 		return errors.Wrapf(err, "creating the folder of %s", path)
 	}
 
-	return errors.Wrapf(afero.WriteFile(p.g.props.FS, path, content, mode), "writing %s", path)
+	if err := afero.WriteFile(p.g.props.FS, path, content, mode); err != nil {
+		return errors.Wrapf(err, "writing %s", path)
+	}
+
+	if p.g.written == nil {
+		p.g.written = map[string]bool{}
+	}
+
+	p.g.written[p.g.relProjectPath(path)] = true
+
+	return nil
 }
 
 // format runs go fmt on a file the gate has just written. A failure is left for

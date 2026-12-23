@@ -39,7 +39,7 @@ func TestAgentVerifier_AskUserOnPipedInput(t *testing.T) {
 			v := NewAgentVerifier(&props.Props{
 				Logger: logger.NewNoop(),
 				IO:     props.StdIO{Stdin: strings.NewReader(tc.answers), Stdout: io.Discard, Stderr: io.Discard, AccessibleMode: true},
-			}, true)
+			}, true, openGate{})
 
 			got, err := v.askUser(t.Context(), "Which?", tc.suggestions)
 			if tc.ended {
@@ -66,7 +66,7 @@ func (pipe) Accessible() bool  { return false }
 func TestAgentVerifier_AskUserRefusesWithNobodyToAnswer(t *testing.T) {
 	t.Parallel()
 
-	v := NewAgentVerifier(&props.Props{Logger: logger.NewNoop(), IO: pipe{in: strings.NewReader("1\n")}}, true)
+	v := NewAgentVerifier(&props.Props{Logger: logger.NewNoop(), IO: pipe{in: strings.NewReader("1\n")}}, true, openGate{})
 
 	_, err := v.askUser(t.Context(), "Which?", []string{"keep"})
 	require.ErrorIs(t, err, setup.ErrNonInteractive)
