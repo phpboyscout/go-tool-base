@@ -11,7 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spf13/afero"
 	gochat "gitlab.com/phpboyscout/go/chat"
+
 	"gitlab.com/phpboyscout/go/errors"
 
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/gomod"
@@ -163,6 +165,9 @@ type Generator struct {
 	// local-remote/fake; production wires the real provider-aware clone via
 	// withTemplateClone / EnableRealTemplateClone.
 	cloneTemplate templateCloneFunc
+	// cacheFS holds the template cache. It stays put when a run swaps
+	// props.FS for a buffer, because the cache is not the project's output.
+	cacheFS afero.Fs
 	// rules caches the project's .gtb/ignore for the run, so both write paths
 	// resolve against the same set. Loaded lazily by ignoreRules.
 	rules *IgnoreRules
@@ -191,6 +196,7 @@ func New(p *props.Props, cfg *Config) *Generator {
 		props:    p,
 		config:   cfg,
 		versions: gomod.BuildInfoSource(),
+		cacheFS:  p.FS,
 	}
 }
 

@@ -153,7 +153,7 @@ func (g *Generator) resolveGitSource(ts TemplateSource) (*resolvedSource, error)
 	// regenerate reproducible and offline-capable.
 	if ts.Resolved != "" {
 		dir := cacheDirFor(cacheRoot, host, owner, repo, ts.Resolved)
-		if warm, _ := afero.DirExists(g.props.FS, dir); warm {
+		if warm, _ := afero.DirExists(g.cache(), dir); warm {
 			return g.openCachedSource(dir, ts.Resolved)
 		}
 	}
@@ -180,12 +180,12 @@ func (g *Generator) resolveGitSource(ts TemplateSource) (*resolvedSource, error)
 // empty SHA; the real dir is derived by appending the resolved SHA. It returns
 // the resolved SHA.
 func (g *Generator) cloneIntoCache(ts TemplateSource, req cloneRequest, host, cacheDirPrefix string) (string, error) {
-	staging, err := afero.TempDir(g.props.FS, "", "gtb-template-clone-")
+	staging, err := afero.TempDir(g.cache(), "", "gtb-template-clone-")
 	if err != nil {
 		return "", errors.Wrap(err, "failed to create template clone staging dir")
 	}
 
-	defer func() { _ = g.props.FS.RemoveAll(staging) }()
+	defer func() { _ = g.cache().RemoveAll(staging) }()
 
 	req.TargetDir = staging
 
@@ -219,17 +219,17 @@ func (g *Generator) cloneIntoCache(ts TemplateSource, req cloneRequest, host, ca
 // directory if that directory is not already present. A concurrent populate of
 // the same pin is harmless — the SHA makes the content immutable.
 func (g *Generator) placeCacheEntry(staging, dir string) error {
-	if warm, _ := afero.DirExists(g.props.FS, dir); warm {
+	if warm, _ := afero.DirExists(g.cache(), dir); warm {
 		return nil
 	}
 
-	if err := g.props.FS.MkdirAll(filepath.Dir(dir), DefaultDirMode); err != nil {
+	if err := g.cache().MkdirAll(filepath.Dir(dir), DefaultDirMode); err != nil {
 		return errors.Wrap(err, "failed to create template cache directory")
 	}
 
-	if err := g.props.FS.Rename(staging, dir); err != nil {
+	if err := g.cache().Rename(staging, dir); err != nil {
 		// Rename across devices / MemMapFs quirks: fall back to a copy.
-		if copyErr := copyTree(g.props.FS, staging, dir); copyErr != nil {
+		if copyErr := copyTree(g.cache(), staging, dir); copyErr != nil {
 			return errors.Wrap(copyErr, "failed to populate template cache")
 		}
 	}
@@ -240,17 +240,28 @@ func (g *Generator) placeCacheEntry(staging, dir string) error {
 // openCachedSource parses the descriptor of a warm cache entry and returns the
 // resolved source rooted there.
 func (g *Generator) openCachedSource(dir, sha string) (*resolvedSource, error) {
-	desc, err := parseTemplateDescriptor(g.props.FS, dir)
+	desc, err := parseTemplateDescriptor(g.cache(), dir)
 	if err != nil {
 		return nil, err
 	}
 
 	return &resolvedSource{
-		fs:          g.props.FS,
+		fs:          g.cache(),
 		root:        dir,
 		resolvedSHA: sha,
 		descriptor:  desc,
 	}, nil
+}
+
+// cache is the filesystem the template cache lives on. It is never a run's
+// buffered one: go-git clones to the real disk, and moving that directory into
+// a buffer leaves a file of the same name.
+func (g *Generator) cache() afero.Fs {
+	if g.cacheFS != nil {
+		return g.cacheFS
+	}
+
+	return g.props.FS
 }
 
 // templateDefaultHost returns the host a bare git location (org/repo) resolves
