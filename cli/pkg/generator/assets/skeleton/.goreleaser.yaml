@@ -309,6 +309,7 @@ publishers:
 
 {{ end -}}
 {{ if or (not .Hosted) (not .ForgeTokenType) -}}
+{{ else if and (eq .ForgeTokenType "github") (isGitHubDotCom .Host) -}}
 {{ else if eq .ForgeTokenType "github" -}}
 github_urls:
   api: https://{{ .Host }}/api/v3/

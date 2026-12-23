@@ -139,7 +139,7 @@ func TestSkeletonRun(t *testing.T) {
 	content, err = afero.ReadFile(fs, "test-project/.goreleaser.yaml")
 	require.NoError(t, err)
 	assert.Contains(t, string(content), "force_token: github")
-	assert.Contains(t, string(content), "github_urls:")
+	assert.NotContains(t, string(content), "github_urls:")
 	assert.NotContains(t, string(content), "gitlab_urls:")
 }
 

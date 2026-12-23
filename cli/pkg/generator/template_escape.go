@@ -60,6 +60,7 @@ var fenceRun = regexp.MustCompile("`{3,}")
 // deliberately omit the pipe because validation already guarantees
 // the character class is safe.
 var templateFuncMap = template.FuncMap{
+	"isGitHubDotCom":          isGitHubDotCom,
 	"escapeYAML":              escapeYAML,
 	"escapeMarkdown":          escapeMarkdown,
 	"escapeMarkdownCodeBlock": escapeMarkdownCodeBlock,
