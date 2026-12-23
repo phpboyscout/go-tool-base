@@ -344,7 +344,7 @@ func TestLaunch_ConnectsOnEachTransport(t *testing.T) {
 			h, p := testLaunchHost(t, "1.2.3")
 			p.Selection.Record.Transport = pin
 
-			r, err := h.launch(t.Context(), p)
+			r, err := h.launch(t.Context(), p, inRunDir)
 			require.NoError(t, err)
 
 			assert.Equal(t, pin, r.Transport)
@@ -360,6 +360,45 @@ func TestLaunch_ConnectsOnEachTransport(t *testing.T) {
 	}
 }
 
+func TestLaunch_StartsInTheFolderItIsTold(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+	p.Selection.Record.Transport = TransportStdio
+
+	for folder, dir := range map[startFolder]func(*running) string{
+		inRunDir:     func(r *running) string { return r.dir.path },
+		inUserFolder: func(*running) string { return "" },
+	} {
+		r, err := h.launch(t.Context(), p, folder)
+		require.NoError(t, err)
+		assert.Equal(t, dir(r), r.cmd.Dir)
+		assert.True(t, filepath.IsAbs(r.dir.path))
+
+		for _, set := range userFolderEnv() {
+			if folder == inUserFolder {
+				assert.Contains(t, r.cmd.Env, set)
+			} else {
+				assert.NotContains(t, r.cmd.Env, set)
+			}
+		}
+
+		require.NoError(t, r.Close(5*time.Second))
+	}
+
+	assert.NotEmpty(t, userFolderEnv(), "this folder can be read, so there is something to pass")
+}
+
+// A plugin in the user's folder would resolve a relative HOME or TMPDIR from
+// there, and could move away from it.
+func TestNewRunDir_IsAbsoluteUnderARelativeRoot(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	dir, err := newRunDir(".", "widget", os.Getuid(), nil)
+	require.NoError(t, err)
+	assert.True(t, filepath.IsAbs(dir.path), dir.path)
+}
+
 func TestHost_RunsPluginsUnderTheTempDirByDefault(t *testing.T) {
 	t.Parallel()
 
@@ -371,7 +410,7 @@ func TestLaunch_TriesUnixFirstWhenNothingIsPinned(t *testing.T) {
 
 	h, p := testLaunchHost(t, "1.2.3")
 
-	r, err := h.launch(t.Context(), p)
+	r, err := h.launch(t.Context(), p, inRunDir)
 	require.NoError(t, err)
 
 	t.Cleanup(func() { _ = r.Close(5 * time.Second) })
@@ -385,7 +424,7 @@ func TestLaunch_APluginThatRefusesTheHostDoesNotStart(t *testing.T) {
 	h, p := testLaunchHost(t, refusedHostVersion)
 	p.Selection.Record.Transport = TransportUnix
 
-	_, err := h.launch(t.Context(), p)
+	_, err := h.launch(t.Context(), p, inRunDir)
 	require.ErrorIs(t, err, ErrPluginStart)
 	assert.Contains(t, err.Error(), "this plugin needs a newer host", "the launch message reached the plugin (D66)")
 
@@ -399,7 +438,7 @@ func TestLaunch_ShowsTheStderrOfAPluginThatCrashes(t *testing.T) {
 
 	h, p := testLaunchHost(t, crashingHostVersion)
 
-	_, err := h.launch(t.Context(), p)
+	_, err := h.launch(t.Context(), p, inRunDir)
 	require.ErrorIs(t, err, ErrPluginStart)
 	assert.Contains(t, err.Error(), "noddy fell over")
 	assert.Contains(t, err.Error(), "unix", "every transport tried is reported")
@@ -412,7 +451,7 @@ func TestLaunch_APinnedTransportDoesNotFallBack(t *testing.T) {
 	h, p := testLaunchHost(t, crashingHostVersion)
 	p.Selection.Record.Transport = TransportTCP
 
-	_, err := h.launch(t.Context(), p)
+	_, err := h.launch(t.Context(), p, inRunDir)
 	require.ErrorIs(t, err, ErrPluginStart)
 	assert.NotContains(t, err.Error(), "unix:")
 	assert.NotContains(t, err.Error(), "stdio:")

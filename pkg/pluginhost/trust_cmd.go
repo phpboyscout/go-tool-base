@@ -225,6 +225,8 @@ func showRecord(out io.Writer, host *Host, record Record, t trusting) {
 	showApprovals(out, "may read config", "no longer reads config", previous.ApprovedKeys, record.ApprovedKeys, retrust)
 	showApprovals(out, "may ask for secret", "no longer asks for secret", previous.ApprovedSecrets, record.ApprovedSecrets, retrust)
 
+	_, _ = fmt.Fprintln(out, "  its commands run in the folder you are in, and files there can affect them")
+
 	if host.proxyHasPassword() {
 		_, _ = fmt.Fprintln(out, "  your proxy password reaches the plugin, and any process it starts (spec 0223 D66)")
 	}

@@ -225,6 +225,7 @@ Finding a plugin isn't the same as running it. Trust it:
 trusted greeter sha256:e6f13504b0c66b195b0dd03ebab2ac604793407e29950fc6bba5ced04ed83356
   signed by 117948C1D68556A30B5B461A5DE872F2484FC8BC
   commands: greet
+  its commands run in the folder you are in, and files there can affect them
 ```
 
 `plugin trust` checked the signature against the key built into the tool,

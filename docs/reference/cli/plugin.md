@@ -47,6 +47,7 @@ trusted deploy sha256:98485cbfd2a91fe5f3d03970f5d51094060996da548e71384eee847a37
   commands: show
   may read config github.url.api
   may ask for secret plugins.deploy.token
+  its commands run in the folder you are in, and files there can affect them
 ```
 
 `plugin trust` checks the plugin's signature against the plugin keys the tool

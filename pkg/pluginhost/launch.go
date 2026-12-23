@@ -59,9 +59,20 @@ type running struct {
 	closeOnce sync.Once
 }
 
+// startFolder is the folder a plugin process starts in (spec 0223 D77).
+type startFolder int
+
+const (
+	// inRunDir is the run's private directory, for a plugin that is only
+	// described.
+	inRunDir startFolder = iota
+	// inUserFolder is the folder the user ran the tool from.
+	inUserFolder
+)
+
 // launch starts the prepared plugin over the transport its record pins, or
 // the first of D7's order that works, and connects to it (D13).
-func (h *Host) launch(ctx context.Context, p Prepared) (*running, error) {
+func (h *Host) launch(ctx context.Context, p Prepared, folder startFolder) (*running, error) {
 	hideHostEnviron()
 
 	dir, err := newRunDir(h.runRoot(), h.Tool.Name, h.euid(), p.RunAs)
@@ -75,7 +86,7 @@ func (h *Host) launch(ctx context.Context, p Prepared) (*running, error) {
 	var tried []error
 
 	for _, t := range order {
-		r, err := h.startOn(ctx, p, dir, t)
+		r, err := h.startOn(ctx, p, dir, t, folder)
 		if err == nil {
 			h.Logger.Debug("plugin connected", slog.String("plugin", p.Plugin.Name), slog.String("transport", string(t)))
 
@@ -122,7 +133,7 @@ func (h *Host) runRoot() string {
 }
 
 // startOn starts the plugin on one transport and connects to it.
-func (h *Host) startOn(ctx context.Context, p Prepared, dir runDir, t Transport) (*running, error) {
+func (h *Host) startOn(ctx context.Context, p Prepared, dir runDir, t Transport, folder startFolder) (*running, error) {
 	ctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
 
@@ -131,7 +142,7 @@ func (h *Host) startOn(ctx context.Context, p Prepared, dir runDir, t Transport)
 		return nil, errors.Wrap(err, "making the run's token")
 	}
 
-	r, stdout, err := h.spawn(ctx, p, dir, t)
+	r, stdout, err := h.spawn(ctx, p, dir, t, folder)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +171,7 @@ func (h *Host) startOn(ctx context.Context, p Prepared, dir runDir, t Transport)
 
 // spawn execs the plugin's private copy with the environment the host built
 // (D64), in its own process group (D39), or on Windows its own job (D41).
-func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (*running, io.ReadCloser, error) {
+func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport, folder startFolder) (*running, io.ReadCloser, error) {
 	address := ""
 
 	switch t {
@@ -185,7 +196,15 @@ func (h *Host) spawn(ctx context.Context, p Prepared, dir runDir, t Transport) (
 		cmd := exec.CommandContext(context.WithoutCancel(ctx), path)
 		cmd.Args = []string{p.Plugin.Name}
 		cmd.Env = pluginEnv(h.getenv, dir.path, string(t), address)
-		cmd.Dir = dir.path
+
+		// The child inherits the user's folder: starting it there by name
+		// fails when a parent of the folder cannot be read.
+		if folder == inUserFolder {
+			cmd.Env = append(cmd.Env, userFolderEnv()...)
+		} else {
+			cmd.Dir = dir.path
+		}
+
 		cmd.Stderr = r.stderr
 		// A child the plugin detached may hold stderr long after the plugin
 		// exits; wait for its last words only briefly.

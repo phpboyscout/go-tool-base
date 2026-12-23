@@ -32,7 +32,7 @@ var ErrPluginEnded = errors.NewSentinel("gtb.pluginhost.plugin_ended", "the plug
 // the grace period, and Run returns ctx's error, which the root reports as
 // the signal's exit code.
 func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stderr io.Writer) error {
-	r, err := h.launch(ctx, p)
+	r, err := h.launch(ctx, p, inUserFolder)
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,7 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 
 // describe launches the plugin and asks what it offers.
 func (h *Host) describe(ctx context.Context, p Prepared) (*pluginv1.DescribeResponse, error) {
-	r, err := h.launch(ctx, p)
+	r, err := h.launch(ctx, p, inRunDir)
 	if err != nil {
 		return nil, err
 	}

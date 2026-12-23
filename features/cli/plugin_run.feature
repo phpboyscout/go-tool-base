@@ -24,6 +24,36 @@ Feature: Running a plugin
     Then the exit code is 0
     And stdout contains "HELLO WORLD"
 
+  Scenario Outline: A plugin reads and writes relative paths in the user's folder
+    Given a project-local config file with:
+      """
+      log:
+        level: info
+      """
+    And the trust record for "noddy" pins the "<transport>" transport
+    When I run gtb in the project directory with "noddy read .gtb.yaml"
+    Then the exit code is 0
+    And stdout contains "level: info"
+    When I run gtb in the project directory with "noddy write --out report.txt"
+    Then the exit code is 0
+    And the file "report.txt" in the project directory contains "written by noddy"
+
+    Examples:
+      | transport |
+      | unix      |
+      | tcp       |
+      | stdio     |
+
+  Scenario: A plugin's scratch space goes when its run ends
+    When I run gtb with "noddy scratch"
+    Then the exit code is 0
+    And stdout names a file that is gone
+
+  Scenario: Trusting a plugin says which folder its commands run in
+    When I run gtb with "plugin trust noddy"
+    Then the exit code is 0
+    And stdout contains "run in the folder you are in"
+
   Scenario: A failing plugin command exits with the plugin's own code and hint
     When I run gtb with "noddy fail"
     Then the exit code is 4
@@ -33,7 +63,7 @@ Feature: Running a plugin
   Scenario: A command the plugin does not have is a usage error
     When I run gtb with "noddy brew"
     Then the exit code is 2
-    And stderr contains "config, echo, fail, secret, serve"
+    And stderr contains "config, echo, fail, read, scratch, secret, serve, write"
 
   Scenario: The tool answers an approved secret from its config
     Given a config file exists with:

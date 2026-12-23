@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,6 +52,9 @@ func initPluginSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the gtb binary is built with plugin verification off$`, theBinaryIsBuiltUnverified)
 	ctx.Step(`^I run the noddy plugin directly$`, iRunTheNoddyPluginDirectly)
 	ctx.Step(`^the trust record for "([^"]*)" approves no secrets$`, theTrustRecordApprovesNoSecrets)
+	ctx.Step(`^the trust record for "([^"]*)" pins the "([^"]*)" transport$`, theTrustRecordPinsTheTransport)
+	ctx.Step(`^the file "([^"]*)" in the project directory contains "([^"]*)"$`, theProjectFileContains)
+	ctx.Step(`^stdout names a file that is gone$`, stdoutNamesAFileThatIsGone)
 	ctx.Step(`^the gtb binary is running the noddy plugin's serve command$`, theBinaryIsRunningNoddyServe)
 }
 
@@ -320,6 +324,45 @@ func theBinaryIsRunningNoddyServe(ctx context.Context) (context.Context, error) 
 // theTrustFileApprovesTheSecret adds key to the plugin's approved_secrets in
 // the user's trust file, as a person editing it would (spec 0223 D35).
 func theTrustRecordApprovesNoSecrets(ctx context.Context, name string) error {
+	return editTrustRecord(ctx, name, func(r *pluginhost.Record) { r.ApprovedSecrets = nil })
+}
+
+func theTrustRecordPinsTheTransport(ctx context.Context, name, transport string) error {
+	return editTrustRecord(ctx, name, func(r *pluginhost.Record) { r.Transport = pluginhost.Transport(transport) })
+}
+
+func theProjectFileContains(ctx context.Context, name, want string) error {
+	data, err := os.ReadFile(filepath.Join(getCLIWorld(ctx).projectDir, name))
+	if err != nil {
+		return err
+	}
+
+	if !strings.Contains(string(data), want) {
+		return fmt.Errorf("%s does not contain %q:\n%s", name, want, data)
+	}
+
+	return nil
+}
+
+func stdoutNamesAFileThatIsGone(ctx context.Context) error {
+	path := strings.TrimSpace(getCLIWorld(ctx).stdout)
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("stdout is not a path: %q", path)
+	}
+
+	_, err := os.Stat(path)
+	if err == nil {
+		return fmt.Errorf("%s is still there", path)
+	}
+
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	return nil
+}
+
+func editTrustRecord(ctx context.Context, name string, edit func(*pluginhost.Record)) error {
 	path := filepath.Join(getCLIWorld(ctx).configDir, ".gtb", "plugins.yaml")
 
 	data, err := os.ReadFile(path)
@@ -337,7 +380,7 @@ func theTrustRecordApprovesNoSecrets(ctx context.Context, name string) error {
 		return fmt.Errorf("%s has no trust record: trust it first", name)
 	}
 
-	record.ApprovedSecrets = nil
+	edit(&record)
 	file.Plugins[name] = record
 
 	out, err := yaml.Marshal(&file)
