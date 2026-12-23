@@ -201,7 +201,7 @@ steps below remain available as a fallback:
 
 ## Handling headless servers
 
-The `gtb init github` wizard runs an OAuth device flow by default. On dev servers, containers, or SSH-only hosts where no browser is available, the flow falls back automatically:
+The `mytool init github` wizard runs an OAuth device flow by default. On dev servers, containers, or SSH-only hosts where no browser is available, the flow falls back automatically:
 
 1. A warning is logged with the root cause.
 2. The wizard prints a personal-access-token creation URL with the required scopes (`repo,read:org,gist`) pre-populated.

@@ -2,7 +2,7 @@
 Feature: gtb calls a model only when asked
   A plain generate spends no money. A model is called only when the run passes
   --ai (or --prompt, --script, or regenerate --update-docs), when the project's
-  manifest records generator.ai, or when the person said yes in gtb init. A
+  manifest records generator.ai, or when the person's own gtb config does. A
   provider named on its own is not an ask (spec 0211, #137).
 
   Scenario: --provider on its own calls no model and says how to ask

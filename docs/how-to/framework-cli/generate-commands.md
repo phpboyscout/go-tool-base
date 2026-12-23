@@ -340,7 +340,7 @@ The generator accepts these validators, here and as `args` in the manifest, and 
 Every time you generate a command, the CLI writes its reference page at `docs/reference/cli/your-command.md` (Diátaxis layout).
 
 - **Boilerplate by default**: the page is deterministic boilerplate and no model is called, unless something asked for one. `ai.provider` in your config only picks the model.
-- **AI Generation**: pass `--ai` (for example `gtb generate --ai command ...`), record `generator.ai: true` in the project's manifest with `gtb set generator.ai true`, or answer Yes in `gtb init` to make it your default. The generator then reads your `main.go` and has the model write the page. `--no-ai` refuses for one run. [When gtb calls a model](../../explanation/components/cli/generator.md#when-gtb-calls-a-model) has the full order.
+- **AI Generation**: pass `--ai` (for example `gtb generate --ai command ...`), record `generator.ai: true` in the project's manifest with `gtb set generator.ai true`, or put `generator.ai: true` in your own `~/.gtb/config.yaml` to make it your default. The generator then reads your `main.go` and has the model write the page. `--no-ai` refuses for one run. [When gtb calls a model](../../explanation/components/cli/generator.md#when-gtb-calls-a-model) has the full order.
 - **Fallback**: If AI generation fails (e.g., due to API issues), it falls back to a clean boilerplate.
 - **Updates**: `gtb regenerate project --update-docs` rewrites existing pages with a model. The flag is the ask, so it calls a model even though a plain regenerate does not.
 

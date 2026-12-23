@@ -601,14 +601,14 @@ wins:
 2. `--ai`, `--prompt`, `--script`, or `regenerate --update-docs`: a model.
 3. `generator.ai` in the project's manifest, when set: the project's recorded
    choice, written by the project wizard or `gtb set generator.ai`.
-4. `generator.ai` in the person's config (`~/.gtb/config.yaml`), written by
-   `gtb init`. Not read under `--ci` or `CI=true`, so a pipeline never pays on
+4. `generator.ai: true` in the person's own config (`~/.gtb/config.yaml`), or
+   `GTB_GENERATOR_AI=true` in their environment. Not read under `--ci` or `CI=true`, so a pipeline never pays on
    someone's personal default. The manifest is the project's committed choice
    and is read there.
 5. Otherwise no model.
 
-`ai.provider` is not on the list. `gtb init` writes one for everyone, so it
-cannot mean consent; it, `--provider` and `--model` only pick the model once one
+`ai.provider` is not on the list. Naming a provider is not consent to spend on
+it; it, `--provider` and `--model` only pick the model once one
 is wanted. A run that passes `--provider` without asking logs a warning naming
 `--ai`.
 

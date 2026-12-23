@@ -1519,7 +1519,7 @@ func (o *SkeletonOptions) seedGeneratorAI() {
 }
 
 // applyGeneratorAI records the page's answer. Following the person's default
-// records nothing, so their gtb init choice applies (spec 0211 D13).
+// records nothing, so their own generator.ai applies (spec 0211 D13).
 func (o *SkeletonOptions) applyGeneratorAI() {
 	switch o.generatorAIAnswer {
 	case generatorAIYes:
@@ -1540,7 +1540,7 @@ func (o *SkeletonOptions) generatorAIGroup() *huh.Group {
 			Description("A model writes richer command docs, and spends API credit each time it does.\n"+
 				"Recorded in the manifest as generator.ai; --ai or --no-ai overrides it for one run.").
 			Options(
-				huh.NewOption("Follow my gtb default (set in gtb init; off unless you said yes)", generatorAIDefault),
+				huh.NewOption("Follow my own generator.ai setting (off unless you set it)", generatorAIDefault),
 				huh.NewOption("Yes: call a model for this project", generatorAIYes),
 				huh.NewOption("No: never call a model for this project", generatorAINo),
 			).
