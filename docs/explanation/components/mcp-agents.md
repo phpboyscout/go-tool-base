@@ -156,9 +156,9 @@ ticked: on a new project that is the read-only built-ins. On an existing project
 [`gtb wizard`](../../reference/cli/wizard.md) applies each tick you change as the
 same `enable mcp`/`disable mcp` call.
 
-A protected command is refused by `enable/disable mcp`, and the wizard lists it
-without a tick box. gtb never rewrites it, so add or remove `setup.IncludeInMCP`
-in its `cmd.go` by hand.
+A command whose `cmd.go` a `.gtb/ignore` rule covers is refused by
+`enable/disable mcp`, and the wizard lists it without a tick box. Take the rule
+away, or add or remove `setup.IncludeInMCP` in the file by hand.
 
 ### Built-in and attached commands
 

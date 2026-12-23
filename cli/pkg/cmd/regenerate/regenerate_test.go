@@ -219,19 +219,30 @@ func TestRegenerateProject_MCPFlags(t *testing.T) {
 		assert.Equal(t, projectManifest, readFile(t, fs, "/.gtb/manifest.yaml"))
 	})
 
-	t.Run("a kept cmd.go fails the run once the rest is regenerated, as gtb enable mcp does", func(t *testing.T) {
+	t.Run("a cmd.go kept for its edits fails the run once the rest is regenerated, as gtb enable mcp does", func(t *testing.T) {
 		t.Parallel()
 
 		p, fs := newProject(t)
-		require.NoError(t, afero.WriteFile(fs, projectRoot+"/.gtb/ignore", []byte("pkg/cmd/alpha/cmd.go\n"), 0o644))
+		require.NoError(t, afero.WriteFile(fs, projectRoot+"/pkg/cmd/alpha/cmd.go", []byte("package alpha // mine\n"), 0o644))
 
-		err := execute(p, "project", "--path", projectRoot, "--overwrite", "allow", "--no-verify", "--mcp-enable", "alpha")
+		err := execute(p, "project", "--path", projectRoot, "--overwrite", "deny", "--no-verify", "--mcp-enable", "alpha")
 		require.ErrorIs(t, err, generator.ErrCommandFileKept)
 
 		m, err := generator.New(p, &generator.Config{Path: projectRoot}).LoadManifest()
 		require.NoError(t, err)
 		require.NotNil(t, m.Commands[0].MCPEnabled, "the manifest records the decision")
 		assert.True(t, *m.Commands[0].MCPEnabled)
+	})
+
+	t.Run("a command a rule covers is refused before anything is written", func(t *testing.T) {
+		t.Parallel()
+
+		p, fs := newProject(t)
+		require.NoError(t, afero.WriteFile(fs, projectRoot+"/.gtb/ignore", []byte("pkg/cmd/alpha/cmd.go\n"), 0o644))
+
+		err := execute(p, "project", "--path", projectRoot, "--overwrite", "allow", "--no-verify", "--mcp-enable", "alpha")
+		require.ErrorIs(t, err, generator.ErrCommandProtected)
+		assert.Equal(t, projectManifest, readFile(t, fs, "/.gtb/manifest.yaml"))
 	})
 
 	t.Run("a dry run is refused, since the flags write the manifest", func(t *testing.T) {

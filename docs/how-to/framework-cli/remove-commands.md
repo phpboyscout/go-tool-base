@@ -29,7 +29,7 @@ gtb remove command --name my-command
 -   `--name`, `-n`: **(Required)** The name of the command to remove (kebab-case).
 -   `--parent`: The parent command name (default: `root`). Use path-like syntax for nested parents (e.g., `server/start`).
 -   `--path`, `-p`: Path to the project root (default: current directory).
--   `--force`, `-f`: Remove even if the command is marked **protected** in the manifest (default: `false`).
+-   `--force`, `-f`: Remove the command even if a `.gtb/ignore` rule covers its `cmd.go` (default: `false`).
 
 ### Examples
 
@@ -57,8 +57,9 @@ gtb remove command --name aws --parent cloud/provider
 
 **Removing a protected command:**
 
-A command marked protected in the manifest is refused, because protection signals
-it carries hand-written logic. Override the guard with `--force`:
+A command whose `cmd.go` a `.gtb/ignore` rule covers is refused, because the rule
+says its files are yours. `gtb generate command protect` adds such a rule. Remove
+the command anyway with `--force`:
 
 ```bash
 gtb remove command --name secret --force

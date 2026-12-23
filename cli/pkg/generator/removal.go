@@ -3,6 +3,7 @@ package generator
 import (
 	"context"
 	"fmt"
+	"path"
 	"path/filepath"
 
 	"github.com/spf13/afero"
@@ -97,26 +98,21 @@ func (g *Generator) performRemoval(cmdDir string) error {
 	return nil
 }
 
-// checkRemovalProtection refuses removal of a command the manifest marks
-// Protected, unless the operator passed --force (g.config.Force). A command
-// absent from the manifest, or one with no protection flag, removes freely.
+// checkRemovalProtection refuses to remove a command whose cmd.go a rule
+// covers, unless --force was passed.
 func (g *Generator) checkRemovalProtection() error {
 	if g.config.Force {
 		return nil
 	}
 
-	cmd, err := g.findManifestCommand()
-	if err != nil {
-		// Not in the manifest (or unreadable): nothing to protect — let the
-		// downstream removal steps surface any real error.
-		return nil //nolint:nilerr // absence is not a protection failure
+	commandPath := path.Join(append(g.getParentPathParts(), g.config.Name)...)
+
+	rule := g.ignoreRules().covering(commandFileOf(commandPath))
+	if rule == "" {
+		return nil
 	}
 
-	if cmd.Protected != nil && *cmd.Protected {
-		return errors.Wrapf(ErrCommandProtected, "refusing to remove %q; pass --force to override", g.config.Name)
-	}
-
-	return nil
+	return errors.Wrapf(ErrCommandProtected, "refusing to remove %q, which the .gtb/ignore rule %q covers; pass --force to override", commandPath, rule)
 }
 
 // resolveCommandDocPath returns the absolute documentation output path for the

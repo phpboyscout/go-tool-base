@@ -28,8 +28,8 @@ gtb generate <subcommand> [flags]
 | `project` | Generate a new project skeleton. |
 | `command` | Generate a new command or subcommand. |
 | `add-flag` | Add a flag to an existing command. |
-| `command protect <command-path>` | Mark a command as protected from regeneration overwrites. |
-| `command unprotect <command-path>` | Allow a command to be overwritten again. |
+| `command protect <command-path>` | Add the `.gtb/ignore` rule that keeps a command's files as you write them. |
+| `command unprotect <command-path>` | Remove that rule. |
 | `docs` | Generate Markdown documentation for a command or package. |
 | `man` | Generate roff man pages for the command tree. |
 
@@ -257,7 +257,7 @@ Generate a new command or subcommand (optionally AI-converted from a script).
 | `--with-initializer` | `false` | Generate an Initializer for this command. |
 | `--with-config-validation` | `false` | Generate a config-validation stub for this command. |
 | `--force` | `false` | Overwrite the command's existing files. A parent that gains its first child is still checked for your edits. |
-| `--protected` | `false` | Mark the command as protected from regeneration (tri-state: `--protected`, `--protected=false`, or omitted for nil). |
+| `--protected` | `false` | Generate the command, then add the rule `generate command protect` adds. `--protected=false` removes that rule first, then generates. |
 | `--mcp-enabled` | `false` | Put this command on the MCP tool surface: records `mcp_enabled: true` and adds `setup.IncludeInMCP(cmd)`. Without it the command is off the surface and its `cmd.go` carries no marker. It stays runnable on the CLI either way. |
 | `--path, -p` | `.` | Filesystem project root (not a command path). |
 
@@ -287,7 +287,7 @@ A model is called when the run passes `--ai`, `--prompt` or `--script`, otherwis
 Add a new flag to an existing command (see [Add Flags](../../how-to/framework-cli/add-flags.md)).
 
 `--overwrite` (`ask` by default, or `allow` or `deny`) says what to do with a `cmd.go` that was edited by hand. A kept
-`cmd.go` records the flag in the manifest, does not get it, and fails the run. A protected command is refused.
+`cmd.go` records the flag in the manifest, does not get it, and fails the run. A command whose `cmd.go` a `.gtb/ignore` rule covers is refused, and nothing changes.
 With `--dry-run` a kept `cmd.go` fails the preview too.
 
 ### `generate docs`
@@ -321,9 +321,20 @@ Generate roff man pages for the command tree.
 
 ### `generate command protect` / `generate command unprotect`
 
-`gtb generate command protect <command-path>` marks a command so regeneration
-won't overwrite it; `unprotect` reverses it. With `--dry-run` either prints what
-would change and writes nothing. See
-[Configure Generator Ignore](../../how-to/configure-generator-ignore.md).
+`gtb generate command protect <command-path>` adds the rule
+`pkg/cmd/<command-path>/*` to `.gtb/ignore`. gtb then never rewrites the files in
+that folder. New subcommands are still wired into its `cmd.go`, and the
+subcommands' own folders aren't covered. To stop the wiring too, use
+[`gtb ignore seal`](../../how-to/configure-generator-ignore.md#when-you-really-do-mean-never-touch-this).
+Where a sealed rule already covers the folder, nothing is added.
+
+`unprotect` removes that one line and no other rule. If another rule still covers
+the command, the run names it.
+
+With `--dry-run` either prints what would change and writes nothing.
+
+While any rule covers a command's `cmd.go`, `generate command` over it,
+`generate add-flag`, `annotate`, `enable mcp` and `disable mcp` are refused before
+they change anything.
 
 > Run any subcommand with `--help` for the complete, authoritative flag set.

@@ -125,8 +125,11 @@ commands:
 		cmd.Hashes["cmd.go"],
 		"the drift-detection baseline must survive a manifest regeneration")
 	assert.True(t, cmd.Hidden, "hidden is manifest state the scanner does not recover")
-	require.NotNil(t, cmd.Protected, "protected is manifest state the scanner does not recover")
-	assert.True(t, *cmd.Protected)
+	assert.Nil(t, cmd.Protected)
+
+	rules, err := afero.ReadFile(fs, ignorePath(g.config.Path))
+	require.NoError(t, err)
+	assert.Contains(t, string(rules), "pkg/cmd/approve/*\n", "protected: true becomes its rule")
 
 	// The scan is still authoritative for what it does read.
 	assert.Equal(t, "Approve a platform's reel for posting", string(cmd.Description))

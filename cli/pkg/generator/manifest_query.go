@@ -205,26 +205,6 @@ func (c *Config) keepRecorded(cmd *ManifestCommand) {
 	}
 }
 
-// setCommandProtection sets the Protected flag on the command addressed by
-// pathParts (the "/"-split command path, e.g. "kube/ctx" -> ["kube","ctx"]).
-func (g *Generator) setCommandProtection(pathParts []string, protected bool) error {
-	manifestPath := ManifestPathFor(g.config.Path)
-
-	m, err := g.decodeManifestFile(manifestPath)
-	if err != nil {
-		return err
-	}
-
-	cmd := walkCommandPath(m.Commands, pathParts)
-	if cmd == nil {
-		return errors.Newf("command %s not found in manifest", strings.Join(pathParts, "/"))
-	}
-
-	cmd.Protected = &protected
-
-	return g.marshalManifestFile(manifestPath, m)
-}
-
 // removeCommand removes the child named `name` from the command tree: from the
 // top level when parentPath is empty, otherwise from the command addressed by
 // parentPath. Returns false when the parent or child is absent.

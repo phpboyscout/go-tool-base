@@ -36,7 +36,7 @@ func TestOptionsFromManifest_KeepsTheConfigDir(t *testing.T) {
 	m := generator.ManifestFromSkeletonConfig(start.skeletonConfig(nil), nil, "v1.0.0")
 	require.Equal(t, "xdg", m.Properties.Config.Dir)
 
-	revisited := optionsFromManifest(m)
+	revisited := optionsFromManifest(m, &generator.IgnoreRules{})
 	require.Equal(t, "xdg", revisited.ConfigDir)
 
 	m.Properties.Config.Dir = ""

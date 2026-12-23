@@ -198,29 +198,30 @@ Leaving `--flags-hook` out of a later `generate command` turns the hook off and 
 
 ### 5. Command Protection 🛡️
 
-Once you've generated a command, you might want to prevent it from being overwritten by future `generate` calls: especially if you've made manual modifications to the boilerplate (though we recommend strictly keeping logic in `main.go`!).
+Protect a command when you want to keep its files exactly as you write them, `cmd.go` included:
 
-**Protection Tri-State Logic:**
-
-- **Protected**: The command cannot be overwritten. Generation will fail with an error.
-- **Unprotected**: The command can be overwritten/updated safely.
-- **Default (Unset)**: Respects existing status; if previously protected, it stays protected.
-
-**During Generation:**
-You can mark a command as protected right from the start:
 ```bash
-gtb generate command -n critical-cmd --protected
+gtb generate command protect path/to/command
 ```
 
-**Managing Protection:**
-You can toggle protection for existing commands using the `protect` and `unprotect` subcommands:
+That adds one rule, `pkg/cmd/path/to/command/*`, to [`.gtb/ignore`](../configure-generator-ignore.md). From then on:
+
+- `regenerate project` leaves the files in that folder alone, `--force` and `--overwrite allow` included.
+- `generate command` over it, `generate add-flag`, `annotate`, `enable mcp` and `disable mcp` are refused before they change anything.
+- A new subcommand is still wired into the protected `cmd.go`, or it would be missing from your CLI. Use `gtb ignore seal` to stop that too.
+- Its subcommands aren't covered. Protect each one you want to keep.
+
+To let gtb rewrite the command again, remove the rule:
 
 ```bash
-# Lock a command
-gtb generate command protect path/to/command
-
-# Unlock (allow overwrite)
 gtb generate command unprotect path/to/command
+```
+
+You can do both while generating:
+
+```bash
+gtb generate command -n critical-cmd --protected          # generate, then add the rule
+gtb generate command -n critical-cmd --protected=false    # remove the rule, then generate
 ```
 
 ### 6. Dry-Run Mode 🔍
@@ -288,10 +289,10 @@ Check out the dedicated [AI Script Conversion](convert-scripts-to-go.md) page fo
 While we strive for perfection, things can go wrong. Here's how to handle common scenarios:
 
 ### 1. "Command is protected"
-If you see this error, it means you're trying to overwrite a command that was previously generated with `--protected` (or explicitly protected later).
+A `.gtb/ignore` rule covers the command's `cmd.go`, and the error names it. Nothing was changed.
 
-- **Option A**: Use the `unprotect` command: `go tool-base generate command unprotect path/to/cmd`
-- **Option B**: Use the force flag (one-time override): `--force --protected=false`
+- **The rule is `pkg/cmd/<path>/*`**: run `gtb generate command unprotect <path>`, or generate with `--protected=false`.
+- **It is any other rule**: run `gtb ignore remove '<rule>'`.
 
 ### 2. Linting Failures
 The generator runs `golangci-lint run --fix` automatically. If this step fails, **don't panic**.

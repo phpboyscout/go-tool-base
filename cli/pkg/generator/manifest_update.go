@@ -27,7 +27,6 @@ type ManifestCommandUpdate struct {
 	PersistentPreRun     bool
 	PreRun               bool
 	FlagsHook            bool
-	Protected            *bool
 	MCPEnabled           *bool
 	MCPHints             *ManifestMCPHints
 	Hidden               bool
@@ -74,7 +73,6 @@ func (g *Generator) updateManifest(parsedFlags []templates.CommandFlag, hashes m
 		PersistentPreRun:     g.config.PersistentPreRun,
 		PreRun:               g.config.PreRun,
 		FlagsHook:            g.config.FlagsHook,
-		Protected:            g.config.Protected,
 		MCPEnabled:           g.config.MCPEnabled,
 		MCPHints:             ManifestMCPHintsFrom(g.config.MCPHints),
 		Hidden:               g.config.Hidden,
@@ -114,10 +112,6 @@ func (g *Generator) updateRootCommand(m *Manifest, mFlags []ManifestFlag, hashes
 			m.Commands[i].Hidden = g.config.Hidden
 
 			m.Commands[i].Flags = mFlags
-			if g.config.Protected != nil {
-				m.Commands[i].Protected = g.config.Protected
-			}
-
 			if g.config.MCPEnabled != nil {
 				m.Commands[i].MCPEnabled = g.config.MCPEnabled
 			}
@@ -142,7 +136,6 @@ func (g *Generator) updateRootCommand(m *Manifest, mFlags []ManifestFlag, hashes
 			Hidden:               g.config.Hidden,
 			Flags:                mFlags,
 			Hashes:               hashes,
-			Protected:            g.config.Protected,
 			MCPEnabled:           g.config.MCPEnabled,
 			MCPHints:             ManifestMCPHintsFrom(g.config.MCPHints),
 			WithAssets:           g.config.WithAssets,
@@ -203,10 +196,6 @@ func updateExistingCommand(cmd *ManifestCommand, u ManifestCommandUpdate) {
 	cmd.Hidden = u.Hidden
 	cmd.Flags = u.Flags
 
-	if u.Protected != nil {
-		cmd.Protected = u.Protected
-	}
-
 	if u.MCPEnabled != nil {
 		cmd.MCPEnabled = u.MCPEnabled
 	}
@@ -232,7 +221,6 @@ func createNewManifestCommand(u ManifestCommandUpdate) ManifestCommand {
 		FlagsHook:            u.FlagsHook,
 		Hidden:               u.Hidden,
 		Flags:                u.Flags,
-		Protected:            u.Protected,
 		MCPEnabled:           u.MCPEnabled,
 		MCPHints:             u.MCPHints,
 	}

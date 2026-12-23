@@ -1,0 +1,50 @@
+# Paths gtb must NOT overwrite or create on regenerate — these are deliberately
+# customised away from the scaffold defaults, or are hand-authored content the
+# generator cannot produce. gitignore-like syntax, one glob per line; a trailing
+# `/**` is required to match a directory's CONTENTS (a bare `dir/` matches only the
+# directory path itself, not the files under it).
+
+# VCS ignore rules (keryx adds reels/, dist/, the studio web bundle, etc.).
+.gitignore
+
+# CI: pulled from go-tool-base cicd components, not the scaffold's split files.
+.gitlab-ci.yml
+.gitlab/**
+
+# Hand-authored docs site, content, branding, and entry point (keryx maintains its
+# own docs tree; the scaffold's Diátaxis skeleton is not imposed here).
+README.md
+docs/**
+zensical.toml
+
+# Lint / dependency config (customised; scaffold ships a renovate.json5 we don't use).
+.golangci.yaml
+renovate.json
+renovate.json5
+
+# Release history — owned by colophon, never a generated stub.
+CHANGELOG.md
+
+# Release build config. The scaffold still describes a releaser-pleaser release
+# (`mode: keep-existing`, no uploads); keryx moved to colophon in !323, where
+# goreleaser builds and uploads to the generic package registry and colophon
+# creates the release on the tag pipeline. Regenerating reverts all of it.
+.goreleaser.yaml
+
+# Hook revisions are renovate's to bump, not the scaffold's to pin. Regenerating
+# walks golangci-lint back to whatever version gtb was cut against.
+.pre-commit-config.yaml
+
+# Build tasks (custom recipe set).
+justfile
+
+# Seeded init config (the house theme catalog — keryx-specific).
+pkg/cmd/root/assets/init/config.yaml
+
+# Module graph / deps.
+go.mod
+go.sum
+
+# Agent guidance.
+CLAUDE.md
+

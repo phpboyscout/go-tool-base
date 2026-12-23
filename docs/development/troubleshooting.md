@@ -34,15 +34,16 @@ If you installed the tool via `go install` but cannot run it:
 ## Generator Issues
 
 ### "Command is protected"
-The generator will not overwrite commands marked as `protected: true` in the `.gtb/manifest.yaml`.
+A `.gtb/ignore` rule covers the command's `cmd.go`, so gtb won't rewrite it. The error names the rule, and nothing was changed.
 
-**Solution 1: Explicitly Unprotect**
+If the rule is `pkg/cmd/<path>/*`, remove it with:
+
 ```bash
 gtb generate command unprotect my-command
 ```
 
-**Solution 2: Use Force**
-If you want to overwrite it just this once:
+For any other rule, run `gtb ignore remove '<rule>'`. To remove the command's own rule and regenerate it in one go:
+
 ```bash
 gtb generate command --name my-command --force --protected=false
 ```

@@ -144,8 +144,9 @@ A change to either list re-renders the root.
 - **Built-ins come from a catalogue.** gtb knows the framework's built-ins and
   which feature each needs. `enable mcp` refuses a built-in of a feature the
   project does not select and names the feature to turn on.
-- **A protected command is refused.** gtb never rewrites it, so add or remove
-  `setup.IncludeInMCP` in its `cmd.go` by hand.
+- **A command whose `cmd.go` a `.gtb/ignore` rule covers is refused**, and
+  nothing changes. The error names the rule. Take the rule away, or add or
+  remove `setup.IncludeInMCP` in the file by hand.
 
 `--overwrite` (`ask` by default, or `allow` or `deny`) says what to do with a
 generated `cmd.go` that you have edited by hand. It and `--subtree` both need at
@@ -154,8 +155,8 @@ least one path.
 - A kept `cmd.go` fails the run. The manifest records the decision, the file
   does not change, and one warning per kept command gives the command to run to
   apply it. The other paths are still done, and the summary counts only those.
-- `--overwrite allow` replaces an edited file. `.gtb/ignore` still wins: take
-  the file out of it first.
+- `--overwrite allow` replaces an edited file. It doesn't override a
+  `.gtb/ignore` rule.
 - A path on either list is carried by the root's `cmd.go`. If `.gtb/ignore`
   covers that file, the run fails until the root carries the lists. Take it out
   of `.gtb/ignore` and run the command again, or edit the root by hand.

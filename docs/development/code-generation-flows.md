@@ -236,7 +236,7 @@ Step 5 places each page according to the project's `docs_layout` (a manifest-onl
 | Function | File | Purpose |
 |---|---|---|
 | `runInteractivePrompt()` | `cli/pkg/cmd/generate/command.go` | Multi-stage huh wizard: main config, flag definitions, AI prompt |
-| `checkProtection()` | `commands.go` | Rejects regeneration of protected commands |
+| `checkProtection()` | `commands.go` | Refuses to generate over a command whose `cmd.go` a `.gtb/ignore` rule covers |
 | `processAIGeneration()` / `handleAIGeneration()` | `commands.go` | Calls AI API to generate RunX implementation |
 | `startAIGeneration()` / `resolveInput()` | `commands.go` | Resolves prompt source and executes AI request |
 | `verifyAndFixProject()` | `commands.go` | Post-generation lint/test verification loop with AI fixes |

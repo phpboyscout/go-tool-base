@@ -132,10 +132,10 @@ Examples:
   # Write the command's docs with a model as well (spends API credit)
   gtb generate --ai command -n serve
 
-  # Create a protected command (cannot be overwritten by generator)
+  # Create a command and add the .gtb/ignore rule that keeps its files
   gtb generate command -n sensible --protected
 
-  # Temporarily unprotect a command to allow overwrite
+  # Remove that rule and generate over the files
   gtb generate command -n sensible --protected=false --force
 
   # Generate a command that AI assistants can run as an MCP tool
@@ -179,7 +179,7 @@ Examples:
 	cmd.Flags().BoolVar(&opts.Force, "force", false, "Overwrite existing files")
 	cmd.Flags().BoolVar(&opts.WithInitializer, "with-initializer", false, "Generate an Initializer for this command")
 	cmd.Flags().BoolVar(&opts.WithConfigValidation, "with-config-validation", false, "Generate a config validation stub for this command")
-	cmd.Flags().BoolVar(&protectedFlag, "protected", false, "Mark the command as protected (tri-state: --protected for true, --protected=false for false, omitted for nil)")
+	cmd.Flags().BoolVar(&protectedFlag, "protected", false, "Add the .gtb/ignore rule that keeps the command's files as you write them, once it is generated. --protected=false removes that rule first, then generates")
 	cmd.Flags().BoolVar(&mcpEnabledFlag, "mcp-enabled", false, "Put this command on the MCP tool surface, so AI assistants can run it. Commands are off it by default, and stay runnable on the CLI either way")
 
 	cmd.MarkFlagsMutuallyExclusive("prompt", "script")
@@ -196,18 +196,19 @@ func NewCmdProtect(p *props.Props, shared *SharedFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "protect [command-path]",
 		Short: "Protect a command from being overwritten",
-		Long: `Mark a command as protected in the project manifest.
+		Long: `Add the .gtb/ignore rule that keeps a command's files as you wrote them.
 
-A protected command is skipped by the generator's regeneration and overwrite
-passes, preserving hand-edited implementation files. Use this once a generated
-command has been customised and should not be regenerated from the manifest.`,
+The rule is pkg/cmd/<command-path>/*. It covers the files in the command's own
+folder and not its subcommands. gtb still registers a new subcommand in a
+protected command's cmd.go; to stop that too, use gtb ignore seal.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := setProtection(cmd.Context(), p, shared, path, args[0], true); err != nil || shared.dryRun() {
+			rule, err := setProtection(cmd.Context(), p, shared, path, args[0], true)
+			if err != nil || shared.dryRun() {
 				return err
 			}
 
-			p.Logger.Info("command is now protected", "command", args[0])
+			p.Logger.Info("command is protected", "command", args[0], "rule", rule)
 
 			return nil
 		},
@@ -223,15 +224,22 @@ func NewCmdUnprotect(p *props.Props, shared *SharedFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "unprotect [command-path]",
 		Short: "Unprotect a command to allow overwriting",
-		Long: `Clear the protected flag on a command in the project manifest.
+		Long: `Remove the .gtb/ignore rule that "protect" adds, and no other rule.
 
-The inverse of "protect": once unprotected, the command is eligible for
-regeneration again. Removing protection only lifts the guard — an actual
-overwrite of existing files still requires --force on the generating command.`,
+If another rule still covers the command, the run names it and the command is
+still kept. Once no rule does, "gtb regenerate project" updates its files again,
+and asks before replacing one you edited.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := setProtection(cmd.Context(), p, shared, path, args[0], false); err != nil || shared.dryRun() {
+			rule, err := setProtection(cmd.Context(), p, shared, path, args[0], false)
+			if err != nil || shared.dryRun() {
 				return err
+			}
+
+			if rule != "" {
+				p.Logger.Warn("command is still kept, because another .gtb/ignore rule covers it", "command", args[0], "rule", rule)
+
+				return nil
 			}
 
 			p.Logger.Warn("command is now unprotected", "command", args[0])
@@ -244,15 +252,24 @@ overwrite of existing files still requires --force on the generating command.`,
 	return cmd
 }
 
-func setProtection(ctx context.Context, p *props.Props, shared *SharedFlags, path, command string, protected bool) error {
+func setProtection(ctx context.Context, p *props.Props, shared *SharedFlags, path, command string, protected bool) (string, error) {
 	gen := generator.New(p, &generator.Config{Path: path, DryRun: shared.dryRun()})
-	write := func() error { return gen.SetProtection(ctx, command, protected) }
 
-	if shared.dryRun() {
-		return gen.Preview(ctx, write)
+	var rule string
+
+	write := func() (err error) {
+		rule, err = gen.SetProtection(ctx, command, protected)
+
+		return err
 	}
 
-	return write()
+	if shared.dryRun() {
+		return "", gen.Preview(ctx, write)
+	}
+
+	err := write()
+
+	return rule, err
 }
 
 func (o *CommandOptions) ValidateOrPrompt(ctx context.Context, p *props.Props) error {

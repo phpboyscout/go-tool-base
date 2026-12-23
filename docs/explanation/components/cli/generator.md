@@ -186,7 +186,7 @@ flowchart TD
     Verify -- Fail --> Error
     Verify -- Pass --> Prep[Prepare & Verify Config]
 
-    Prep --> Protected{Is Protected?}
+    Prep --> Protected{cmd.go covered by .gtb/ignore?}
     Protected -- Yes --> Stop([Abort])
     Protected -- No --> ResolveFlags[Resolve Flags]
 

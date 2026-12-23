@@ -2,10 +2,12 @@ package generator
 
 import (
 	"bufio"
+	"io"
 	"path/filepath"
 	"strings"
 
 	"github.com/spf13/afero"
+	"gitlab.com/phpboyscout/go/errors"
 )
 
 const ignoreFileName = "ignore"
@@ -75,21 +77,24 @@ type IgnoreRules struct {
 	rules []ignoreRule
 }
 
-// LoadIgnoreRules reads the .gtb/ignore file from the project directory.
-// Returns empty rules (nothing ignored) if the file doesn't exist.
+// LoadIgnoreRules reads the project's .gtb/ignore, and counts a command the
+// manifest still marks protected: true as covered by the rule that replaces the
+// flag. A missing file ignores nothing.
 func LoadIgnoreRules(fs afero.Fs, projectPath string) *IgnoreRules {
-	path := filepath.Join(projectPath, ".gtb", ignoreFileName)
+	rules, _ := readIgnoreRules(fs, projectPath)
 
-	f, err := fs.Open(path)
+	m, err := DecodeManifestFile(fs, ManifestPathFor(projectPath))
 	if err != nil {
-		return &IgnoreRules{}
+		return rules
 	}
 
-	defer func() { _ = f.Close() }()
+	return rules.withFlagged(flaggedCommands(m.Commands))
+}
 
-	var rules []ignoreRule
+func parseIgnoreRules(r io.Reader) (*IgnoreRules, error) {
+	rules := &IgnoreRules{}
+	scanner := bufio.NewScanner(r)
 
-	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 
@@ -97,11 +102,10 @@ func LoadIgnoreRules(fs afero.Fs, projectPath string) *IgnoreRules {
 			continue
 		}
 
-		rule := parseIgnoreRule(line)
-		rules = append(rules, rule)
+		rules.rules = append(rules.rules, parseIgnoreRule(line))
 	}
 
-	return &IgnoreRules{rules: rules}
+	return rules, errors.Wrap(scanner.Err(), "reading .gtb/ignore")
 }
 
 // State evaluates all rules top-to-bottom and returns what may be done to the

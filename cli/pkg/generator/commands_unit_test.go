@@ -180,11 +180,11 @@ func TestCheckProtection(t *testing.T) {
 			errContains:   "command is protected",
 		},
 		{
-			name:          "Protected command, config=true -> Error (already protected)",
+			name:          "Protected command, config=true -> Error ",
 			cmdName:       "protected-cmd",
 			configProtect: &trueVal,
 			wantErr:       true,
-			errContains:   "already protected",
+			errContains:   "command is protected",
 		},
 		{
 			name:          "Protected command, config=false -> OK (unprotecting)",

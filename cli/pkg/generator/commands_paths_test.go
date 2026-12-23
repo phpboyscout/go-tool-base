@@ -327,22 +327,39 @@ func TestGenerate_RefusesARootCommand(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestGenerate_SkipsAProtectedCommand(t *testing.T) {
+func TestGenerate_RefusesACoveredCommand(t *testing.T) {
 	t.Parallel()
 
-	g, fs := newCommandProject(t, "", &Config{Name: "guarded"})
-	require.NoError(t, afero.WriteFile(fs, "/work/.gtb/manifest.yaml",
-		[]byte("properties:\n  name: tool\ncommands:\n  - name: guarded\n    protected: true\n"), DefaultFileMode))
+	const manifest = "properties:\n  name: tool\ncommands:\n  - name: guarded\n"
 
-	require.NoError(t, g.Generate(context.Background()))
+	for name, tt := range map[string]struct{ manifest, ignore, wantRule string }{
+		"the retired flag":     {manifest: manifest + "    protected: true\n", wantRule: "pkg/cmd/guarded/*"},
+		"a rule on cmd.go":     {manifest: manifest, ignore: "pkg/cmd/guarded/cmd.go\n", wantRule: "pkg/cmd/guarded/cmd.go"},
+		"a new command's rule": {manifest: "properties:\n  name: tool\n", ignore: "pkg/cmd/**\n", wantRule: "pkg/cmd/**"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	exists, err := afero.Exists(fs, "/work/pkg/cmd/guarded/cmd.go")
-	require.NoError(t, err)
-	assert.False(t, exists)
+			g, fs := newCommandProject(t, "", &Config{Name: "guarded", Force: true})
+			require.NoError(t, afero.WriteFile(fs, "/work/.gtb/manifest.yaml", []byte(tt.manifest), DefaultFileMode))
 
-	res, err := g.GenerateDryRun(context.Background())
-	require.NoError(t, err)
-	assert.NotNil(t, res)
+			if tt.ignore != "" {
+				require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte(tt.ignore), DefaultFileMode))
+			}
+
+			_, err := g.GenerateDryRun(context.Background())
+			require.ErrorIs(t, err, ErrCommandProtected)
+
+			err = g.Generate(context.Background())
+			require.ErrorIs(t, err, ErrCommandProtected)
+			require.ErrorContains(t, err, tt.wantRule)
+
+			exists, err := afero.Exists(fs, "/work/pkg/cmd/guarded/cmd.go")
+			require.NoError(t, err)
+			assert.False(t, exists)
+			assert.Equal(t, tt.manifest, contentOf(t, fs, "/work/.gtb/manifest.yaml"))
+		})
+	}
 }
 
 func TestReshapeParentIfTransitioned_NoOps(t *testing.T) {

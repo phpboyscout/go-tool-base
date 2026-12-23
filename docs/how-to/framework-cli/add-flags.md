@@ -40,9 +40,8 @@ A `cmd.go` you keep does not get the flag. The manifest records it, one warning 
 
 - `--overwrite allow` replaces a file you edited by hand, and its edits are lost.
 - `--overwrite deny` keeps it. `ask`, the default, asks, and keeps it when there is no terminal.
-- A file `.gtb/ignore` covers is kept whatever the mode. Take it out of the file first.
 
-A protected command is refused and nothing is recorded. Run `gtb generate command unprotect <path>` first.
+A command whose `cmd.go` a `.gtb/ignore` rule covers is refused, and nothing is recorded. The error names the rule and the command that takes it away.
 
 ## Supported Types
 

@@ -322,14 +322,9 @@ func TestProtection_SkipsRegeneration(t *testing.T) {
 	// Protect the command
 	g := New(p, &Config{Path: path, Name: "critical"})
 
-	require.NoError(t, g.SetProtection(context.Background(), "critical", true))
-
-	// Verify it's marked protected in manifest
-	m := loadManifestFrom(t, p.FS, path)
-	cmd := findCommand(m.Commands, "critical")
-	require.NotNil(t, cmd)
-	require.NotNil(t, cmd.Protected, "protected field should be set")
-	assert.True(t, *cmd.Protected, "critical should be protected")
+	rule, err := g.SetProtection(context.Background(), "critical", true)
+	require.NoError(t, err)
+	assert.Equal(t, "pkg/cmd/critical/*", rule)
 
 	// Record cmd.go content before attempted regeneration
 	criticalCmdPath := filepath.Join(path, "pkg", "cmd", "critical", "cmd.go")
@@ -341,7 +336,6 @@ func TestProtection_SkipsRegeneration(t *testing.T) {
 	_ = p.FS.MkdirAll(filepath.Dir(docPath), 0o755)
 	_ = afero.WriteFile(p.FS, docPath, []byte("# critical\n"), 0o644)
 
-	// Attempt to re-generate — protection causes a silent skip (returns nil)
 	regenG := New(p, &Config{
 		Path:   path,
 		Name:   "critical",
@@ -349,21 +343,16 @@ func TestProtection_SkipsRegeneration(t *testing.T) {
 		Short:  "modified description",
 	})
 
-	require.NoError(t, regenG.Generate(context.Background()))
+	require.ErrorIs(t, regenG.Generate(context.Background()), ErrCommandProtected)
 
 	// Content should be unchanged despite the Generate call
 	after, err := afero.ReadFile(p.FS, criticalCmdPath)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after), "protected command file should not be modified")
 
-	// Unprotect and verify manifest updated
-	require.NoError(t, g.SetProtection(context.Background(), "critical", false))
-
-	m = loadManifestFrom(t, p.FS, path)
-	cmd = findCommand(m.Commands, "critical")
-	require.NotNil(t, cmd)
-	require.NotNil(t, cmd.Protected)
-	assert.False(t, *cmd.Protected, "critical should be unprotected")
+	rule, err = g.SetProtection(context.Background(), "critical", false)
+	require.NoError(t, err)
+	assert.Empty(t, rule)
 
 	// Now regeneration should actually modify the file (new short description)
 	regenG2 := New(p, &Config{

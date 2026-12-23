@@ -33,11 +33,11 @@ type mcpSurfaceChange struct {
 // mcpCommandChoices lists a manifest's generated commands for the page. A
 // command is on only when its own entry enables it and no withheld path
 // covers it, since nothing is inherited.
-func mcpCommandChoices(commands []generator.ManifestCommand, withhold []string) []mcpCommandChoice {
-	return collectMCPChoices(nil, commands, "", withhold)
+func mcpCommandChoices(commands []generator.ManifestCommand, rules *generator.IgnoreRules, withhold []string) []mcpCommandChoice {
+	return collectMCPChoices(nil, commands, "", rules, withhold)
 }
 
-func collectMCPChoices(out []mcpCommandChoice, commands []generator.ManifestCommand, parent string, withhold []string) []mcpCommandChoice {
+func collectMCPChoices(out []mcpCommandChoice, commands []generator.ManifestCommand, parent string, rules *generator.IgnoreRules, withhold []string) []mcpCommandChoice {
 	for _, c := range commands {
 		path := c.Name
 		if parent != "" {
@@ -47,10 +47,10 @@ func collectMCPChoices(out []mcpCommandChoice, commands []generator.ManifestComm
 		out = append(out, mcpCommandChoice{
 			Path:      path,
 			On:        c.MCPEnabled != nil && *c.MCPEnabled && !withheldPath(withhold, path),
-			Protected: c.Protected != nil && *c.Protected,
+			Protected: rules.IsIgnored("pkg/cmd/" + path + "/cmd.go"),
 		})
 
-		out = collectMCPChoices(out, c.Commands, path, withhold)
+		out = collectMCPChoices(out, c.Commands, path, rules, withhold)
 	}
 
 	return out
@@ -180,8 +180,8 @@ func (o *SkeletonOptions) mcpProtectedNote() string {
 		return ""
 	}
 
-	return "Protected, so not listed: " + strings.Join(protected, ", ") +
-		". gtb never rewrites a protected command. Add or remove setup.IncludeInMCP in its cmd.go by hand."
+	return "Kept by .gtb/ignore, so not listed: " + strings.Join(protected, ", ") +
+		". gtb does not rewrite these. Add or remove setup.IncludeInMCP in the command's cmd.go by hand."
 }
 
 func (o *SkeletonOptions) mcpHidden() bool {

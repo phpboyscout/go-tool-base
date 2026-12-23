@@ -111,11 +111,29 @@ Feature: remove command and regenerate preserve a buildable, faithful project
     Then the project exit code is 0
     When I run gtb in the project with "remove command --name guarded"
     Then the project exit code is not zero
-    And the project output contains "protected"
+    And the project output contains "pkg/cmd/guarded/*"
     And the generated "pkg/cmd/guarded/cmd.go" file exists
     When I run gtb in the project with "remove command --name guarded --force"
     Then the project exit code is 0
     And the generated "pkg/cmd/guarded/cmd.go" file does not exist
+
+  Scenario: a protected command survives a forced regeneration
+    # Issue #320: regenerate project --force replaced its files.
+    Given a freshly generated gtb project
+    When I run gtb in the project with "generate command --name guarded --short guarded-widget"
+    And I hand-edit the generated "pkg/cmd/guarded/cmd.go" file
+    And I run gtb in the project with "generate command protect guarded"
+    Then the project exit code is 0
+    And the generated ".gtb/ignore" file contains "pkg/cmd/guarded/*"
+    When I run gtb in the project with "regenerate project --force"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/guarded/cmd.go" file contains "hand-edited, do not clobber"
+    When I run gtb in the project with "generate command --name extra --parent guarded --short extra-widget"
+    Then the project exit code is 0
+    And the generated "pkg/cmd/guarded/cmd.go" file contains "NewCmdExtra"
+    When I run gtb in the project with "generate command --name guarded --short changed"
+    Then the project exit code is not zero
+    And the project manifest does not contain "changed"
 
   Scenario: regenerate manifest preserves command descriptions
     Given a freshly generated gtb project

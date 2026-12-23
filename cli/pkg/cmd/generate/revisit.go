@@ -8,7 +8,7 @@ import (
 // marked as a revisit: the inverse of skeletonConfig, kept beside it so the
 // two cannot drift (spec 0197 D13). TestOptionsFromManifest_RoundTrip holds
 // them together through the manifest.
-func optionsFromManifest(m generator.Manifest) *SkeletonOptions {
+func optionsFromManifest(m generator.Manifest, rules *generator.IgnoreRules) *SkeletonOptions {
 	cfg := generator.SkeletonConfigFromManifest(m)
 
 	o := &SkeletonOptions{
@@ -53,7 +53,7 @@ func optionsFromManifest(m generator.Manifest) *SkeletonOptions {
 	o.ConfigSources, o.ConfigSourcesOptional, o.ConfigSourcesWritable, o.readOnlySources = sourceFlags(cfg.ConfigSources)
 
 	o.MCPWithhold, o.MCPEnable = m.Properties.MCP.Withhold, m.Properties.MCP.Enable
-	o.mcpCommands = mcpCommandChoices(m.Commands, o.MCPWithhold)
+	o.mcpCommands = mcpCommandChoices(m.Commands, rules, o.MCPWithhold)
 
 	for _, c := range o.mcpOffered() {
 		if c.On {

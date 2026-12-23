@@ -237,7 +237,7 @@ func TestWizard_ConfigurationPageRevisitChangesNothing(t *testing.T) {
 	require.NoError(t, start.validateFields())
 
 	m := generator.ManifestFromSkeletonConfig(start.skeletonConfig(nil), nil, "v1.0.0")
-	o := optionsFromManifest(m)
+	o := optionsFromManifest(m, &generator.IgnoreRules{})
 
 	f := o.wizardForm()
 	f.Update(f.Init())

@@ -977,15 +977,14 @@ func TestUpdateCommandRecursive_AppendAndUpdate(t *testing.T) {
 	updated := updateCommandRecursive(&cmds, []string{"alpha", "beta"}, ManifestCommandUpdate{
 		Name:        "newchild",
 		Description: "changed",
-		Protected:   boolPtr(true),
 		MCPEnabled:  boolPtr(false),
 	})
 	assert.True(t, updated)
 	got = findCommandAt(cmds, []string{"alpha", "beta"}, "newchild")
 	require.NotNil(t, got)
 	assert.Equal(t, MultilineString("changed"), got.Description)
-	require.NotNil(t, got.Protected)
-	assert.True(t, *got.Protected)
+	require.NotNil(t, got.MCPEnabled)
+	assert.False(t, *got.MCPEnabled)
 }
 
 func TestUpdateCommandRecursive_Misses(t *testing.T) {
@@ -1007,7 +1006,6 @@ func TestCreateNewManifestCommand(t *testing.T) {
 		Args:            "args",
 		Hashes:          map[string]string{"cmd.go": "h"},
 		WithAssets:      true,
-		Protected:       boolPtr(true),
 		MCPEnabled:      boolPtr(true),
 		Hidden:          true,
 	}
@@ -1017,8 +1015,8 @@ func TestCreateNewManifestCommand(t *testing.T) {
 	assert.Equal(t, MultilineString("d"), cmd.Description)
 	assert.True(t, cmd.WithAssets)
 	assert.True(t, cmd.Hidden)
-	require.NotNil(t, cmd.Protected)
-	assert.True(t, *cmd.Protected)
+	require.NotNil(t, cmd.MCPEnabled)
+	assert.True(t, *cmd.MCPEnabled)
 }
 
 // ---------------------------------------------------------------------------

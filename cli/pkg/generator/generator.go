@@ -109,7 +109,7 @@ type Config struct {
 	FlagsHook        bool
 	Prompt           string
 	Protected        *bool
-	MCPEnabled       *bool // tri-state MCP exposure; mirrors Protected
+	MCPEnabled       *bool // tri-state MCP exposure
 	MCPHints         setup.MCPHints
 	ScriptPath       string
 	Short            string
@@ -200,28 +200,6 @@ func New(p *props.Props, cfg *Config) *Generator {
 	}
 }
 
-func (g *Generator) SetProtection(ctx context.Context, commandName string, protected bool) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	pathParts := strings.Split(commandName, "/")
-	name := pathParts[len(pathParts)-1]
-
-	// Create a minimal config for finding/updating the command
-	g.config.Name = name
-	g.config.Protected = &protected
-
-	if len(pathParts) > 1 {
-		g.config.Parent = pathParts[len(pathParts)-2]
-	}
-
-	// Protection is a manifest-only flag, so this is a targeted find-and-set
-	// against the manifest rather than a full updateManifest (which would rewrite
-	// description, flags and hashes from g.config defaults).
-	return g.setCommandProtection(pathParts, protected)
-}
-
 // SetMCPEnabled records a command's MCP-exposure decision in the manifest and
 // re-renders that single command's cmd.go so its setup.IncludeInMCP marker
 // matches. It is the engine
@@ -307,8 +285,8 @@ func (g *Generator) editManifestCommand(ctx context.Context, commandPath string,
 		return errors.Newf("command %s not found in manifest", commandPath)
 	}
 
-	if cmd.Protected != nil && *cmd.Protected {
-		return ErrCommandProtected
+	if err := g.CheckCommandEditable(commandPath); err != nil {
+		return err
 	}
 
 	if err := ValidateArgs(cmd.Args); err != nil {
@@ -349,10 +327,6 @@ func (g *Generator) RegenerateEditedCommand(ctx context.Context, cmd ManifestCom
 func (g *Generator) warnEditKept(commandPath string, edit CommandEdit) {
 	relPath := path.Join("pkg/cmd", commandPath, "cmd.go")
 	reason, fix := g.conflicts.keptReason(relPath), "To apply it and lose the edits in that file, run "
-
-	if g.ignoreRules().IsIgnored(relPath) {
-		reason, fix = "covered by .gtb/ignore", "To apply it, take the file out of .gtb/ignore, then run "
-	}
 
 	g.props.Logger.Warn(fmt.Sprintf("%s: kept %s (%s), so %s did not change. The manifest records the change. %s%s.",
 		commandPath, relPath, reason, edit.Unchanged, fix, edit.Apply))

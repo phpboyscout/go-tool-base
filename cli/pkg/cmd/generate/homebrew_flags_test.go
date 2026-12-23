@@ -59,6 +59,6 @@ func TestSkeletonOptions_HomebrewTap(t *testing.T) {
 		t.Parallel()
 
 		m := generator.Manifest{Properties: generator.ManifestProperties{Name: "tool", Homebrew: generator.ManifestHomebrew{Tap: "org/homebrew"}}}
-		assert.Equal(t, "org/homebrew", optionsFromManifest(m).HomebrewTap)
+		assert.Equal(t, "org/homebrew", optionsFromManifest(m, &generator.IgnoreRules{}).HomebrewTap)
 	})
 }

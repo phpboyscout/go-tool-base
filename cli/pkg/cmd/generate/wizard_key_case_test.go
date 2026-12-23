@@ -77,5 +77,5 @@ func TestOptionsFromManifest_KeepsTheKeyCase(t *testing.T) {
 
 	m := generator.ManifestFromSkeletonConfig(start.skeletonConfig(nil), nil, "v1.0.0")
 	require.Equal(t, "exact", m.Properties.Config.KeyCase)
-	assert.Equal(t, "exact", optionsFromManifest(m).ConfigKeyCase)
+	assert.Equal(t, "exact", optionsFromManifest(m, &generator.IgnoreRules{}).ConfigKeyCase)
 }

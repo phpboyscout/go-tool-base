@@ -1,7 +1,6 @@
 package generator
 
 import (
-	"context"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -85,25 +84,4 @@ func TestGetImportPath_Generator(t *testing.T) {
 	path, err := g.getImportPath()
 	require.NoError(t, err)
 	assert.Equal(t, "test-module/pkg/cmd/mycmd", path)
-}
-
-func TestSetProtection(t *testing.T) {
-	t.Parallel()
-
-	fs := afero.NewMemMapFs()
-	p := &props.Props{FS: fs, Logger: logger.NewNoop()}
-	root := "/work"
-
-	manifestPath := root + "/.gtb/manifest.yaml"
-	_ = fs.MkdirAll(root+"/.gtb", 0755)
-	_ = afero.WriteFile(fs, manifestPath, []byte("commands:\n  - name: mycmd\n    protected: false\n"), 0644)
-
-	g := New(p, &Config{Path: root})
-
-	err := g.SetProtection(context.Background(), "mycmd", true)
-	require.NoError(t, err)
-
-	// Verify manifest
-	data, _ := afero.ReadFile(fs, manifestPath)
-	assert.Contains(t, string(data), "protected: true")
 }

@@ -70,7 +70,7 @@ commands:
     - **hidden**: Whether the command is hidden from help text.
     - **args**: Positional argument validation, as one of cobra's own validators (e.g., `ExactArgs(1)`, `RangeArgs(1, 2)`, `ArbitraryArgs`). Any other value is refused.
     - **hash**: SHA256 hash of the generated `cmd.go` content (used for change detection).
-    - **protected**: Whether the command is write-protected (preventing overwrite).
+    - **protected**: Retired. A `protected: true` still counts, as the `.gtb/ignore` rule `pkg/cmd/<path>/*`, and the next command that writes the manifest turns it into that rule. See [the migration note](../../reference/migration/v0.x-generator-follows-gtb-ignore.md).
     - **persistent_pre_run**: Whether to generate a persistent pre-run hook.
     - **pre_run**: Whether to generate a pre-run hook.
     - **flags_hook**: Whether to generate a [flags hook](../../how-to/framework-cli/generate-commands.md#4c-add-flags-from-your-own-code): `Flags<Name>` in `main.go`, and `opts.FlagSet`.

@@ -39,7 +39,7 @@ func TestOptionsFromManifest_RoundTrip(t *testing.T) {
 	require.NoError(t, o.validateFields())
 
 	m := generator.ManifestFromSkeletonConfig(o.skeletonConfig(nil), nil, "v1.0.0")
-	back := optionsFromManifest(m)
+	back := optionsFromManifest(m, &generator.IgnoreRules{})
 
 	assert.Equal(t, map[string]map[string]string{"mcp": {"mode": "direct"}}, generator.FeatureOptionsOf(m.Properties.Features))
 

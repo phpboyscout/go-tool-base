@@ -48,10 +48,10 @@ decide what to confirm and what to call freely.
 Each hint flag is tri-state. Given bare (--read-only) it records true; given as
 --read-only=false it records false; not given, the recorded value is left as it
 is. --clear removes every recorded annotation. The command path is
-slash-separated ('post' or 'post/due'). A protected command is refused;
-unprotect it first. A cmd.go you keep (edited by hand, or covered by
-.gtb/ignore) records the annotations without applying them, and the run fails:
---overwrite allow replaces an edited one.
+slash-separated ('post' or 'post/due'). A command whose cmd.go a .gtb/ignore
+rule covers is refused and nothing changes. A cmd.go you edited and keep records
+the annotations without applying them, and the run fails: --overwrite allow
+replaces it.
 
 Hints describe one command and do not inherit down a subtree.`,
 		Args: cobra.ExactArgs(1),

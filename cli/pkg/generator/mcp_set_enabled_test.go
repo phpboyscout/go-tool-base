@@ -100,7 +100,6 @@ func TestEditManifestCommand_KeptFile(t *testing.T) {
 
 	for name, tt := range map[string]struct {
 		overwrite OverwriteMode
-		ignore    string
 		edit      func(*Generator) error
 		recorded  string
 		want      string
@@ -122,15 +121,6 @@ func TestEditManifestCommand_KeptFile(t *testing.T) {
 			overwrite: OverwriteAsk, edit: mcp(false), recorded: "mcp_enabled: false",
 			want: "kept pkg/cmd/hello/cmd.go (not created by gtb, ",
 		},
-		"ignored": {
-			overwrite: OverwriteDeny, ignore: "pkg/cmd/hello/cmd.go\n", edit: mcp(false), recorded: "mcp_enabled: false",
-			want: "hello: kept pkg/cmd/hello/cmd.go (covered by .gtb/ignore), so its MCP exposure did not change. The manifest records the change. " +
-				"To apply it, take the file out of .gtb/ignore, then run gtb disable mcp hello --overwrite allow.",
-		},
-		"ignored outranks allow": {
-			overwrite: OverwriteAllow, ignore: "pkg/cmd/hello/cmd.go\n", edit: mcp(false), recorded: "mcp_enabled: false",
-			want: "(covered by .gtb/ignore)",
-		},
 		"allowed": {overwrite: OverwriteAllow, edit: mcp(false), recorded: "mcp_enabled: false"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -143,7 +133,6 @@ func TestEditManifestCommand_KeptFile(t *testing.T) {
 
 			require.NoError(t, fs.MkdirAll("/work/pkg/cmd/hello", 0o755))
 			require.NoError(t, afero.WriteFile(fs, cmdFile, []byte(edited), 0o644))
-			require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte(tt.ignore), 0o644))
 
 			err := tt.edit(g)
 			assert.Contains(t, manifestSource(t, fs), tt.recorded)
@@ -166,6 +155,41 @@ func TestEditManifestCommand_KeptFile(t *testing.T) {
 			assert.Contains(t, warnings(t, log)[0], tt.want)
 			assert.False(t, g.editingCommand, "what follows the edit warns as usual")
 		})
+	}
+}
+
+// A rule is known before the edit, so it is refused with the manifest untouched
+// (spec 0234 D7).
+func TestEditManifestCommand_RefusesACoveredCommand(t *testing.T) {
+	t.Parallel()
+
+	for _, rule := range []string{"pkg/cmd/hello/cmd.go", "pkg/cmd/hello/*", "pkg/cmd/** sealed"} {
+		for name, edit := range map[string]func(*Generator) error{
+			"mcp": func(g *Generator) error { return g.SetMCPEnabled(context.Background(), "hello", true) },
+			"mcp exposure": func(g *Generator) error {
+				_, err := g.SetMCPExposure(context.Background(), []string{"hello"}, true, MCPExposureOptions{})
+
+				return err
+			},
+			"annotate": func(g *Generator) error {
+				return g.SetMCPHints(context.Background(), "hello", setup.MCPHints{Title: "Hello"}, false)
+			},
+		} {
+			t.Run(name+", "+rule, func(t *testing.T) {
+				t.Parallel()
+
+				g, fs, _ := newPerimeterTestProject(t, wizardManifest)
+				g.config.Overwrite = OverwriteAllow
+
+				require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte(rule+"\n"), 0o644))
+
+				before := manifestSource(t, fs)
+				err := edit(g)
+				require.ErrorIs(t, err, ErrCommandProtected)
+				require.ErrorContains(t, err, rule)
+				assert.Equal(t, before, manifestSource(t, fs))
+			})
+		}
 	}
 }
 

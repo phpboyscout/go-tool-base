@@ -127,7 +127,7 @@ func TestOptionsFromManifest_EnvPrefixChoice(t *testing.T) {
 			Features: generator.DefaultSelectedFeatures, EnvPrefix: prefix}
 		require.NoError(t, o.validateFields())
 
-		back := optionsFromManifest(generator.ManifestFromSkeletonConfig(o.skeletonConfig(nil), nil, "v1.0.0"))
+		back := optionsFromManifest(generator.ManifestFromSkeletonConfig(o.skeletonConfig(nil), nil, "v1.0.0"), &generator.IgnoreRules{})
 		assert.Equalf(t, want, back.envPrefixChoice, "prefix %q", prefix)
 		assert.Equal(t, prefix, back.EnvPrefix)
 	}

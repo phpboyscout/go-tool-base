@@ -102,36 +102,6 @@ func TestUpdateCommandRecursive_Deep(t *testing.T) {
 	assert.Equal(t, "c", cmds[0].Commands[0].Commands[0].Name)
 }
 
-func TestSetProtectionRecursive(t *testing.T) {
-	t.Parallel()
-
-	fs := afero.NewMemMapFs()
-	p := &props.Props{FS: fs, Logger: logger.NewNoop()}
-	require.NoError(t, fs.MkdirAll(".gtb", 0755))
-
-	m := Manifest{
-		Commands: []ManifestCommand{
-			{
-				Name: "p",
-				Commands: []ManifestCommand{
-					{Name: "c"},
-				},
-			},
-		},
-	}
-	data, _ := yaml.Marshal(m)
-	require.NoError(t, afero.WriteFile(fs, ".gtb/manifest.yaml", data, 0644))
-
-	g := New(p, &Config{Path: ".", Name: "c", Parent: "p"})
-	err := g.SetProtection(context.Background(), "p/c", true)
-	require.NoError(t, err)
-
-	// Verify
-	data, _ = afero.ReadFile(fs, ".gtb/manifest.yaml")
-	require.NoError(t, yaml.Unmarshal(data, &m))
-	assert.True(t, *m.Commands[0].Commands[0].Protected)
-}
-
 func TestRemoveCommandRecursive(t *testing.T) {
 	t.Parallel()
 

@@ -27,8 +27,7 @@ type CommandContext struct {
 	PersistentPreRun     bool
 	PreRun               bool
 	FlagsHook            bool
-	Protected            *bool
-	MCPEnabled           *bool // tri-state MCP exposure; mirrors Protected
+	MCPEnabled           *bool // tri-state MCP exposure
 	MCPHints             setup.MCPHints
 	Hidden               bool
 
@@ -68,7 +67,6 @@ func buildCommandContext(cfg *Config, cmd ManifestCommand, parentPath []string) 
 		PersistentPreRun:     cmd.PersistentPreRun,
 		PreRun:               cmd.PreRun,
 		FlagsHook:            cmd.FlagsHook,
-		Protected:            cmd.Protected,
 		MCPEnabled:           cmd.MCPEnabled,
 		MCPHints:             cmd.MCPHints.Setup(),
 		Hidden:               cmd.Hidden,
@@ -106,7 +104,6 @@ func (c CommandContext) ToConfig() *Config {
 		PersistentPreRun:     c.PersistentPreRun,
 		PreRun:               c.PreRun,
 		FlagsHook:            c.FlagsHook,
-		Protected:            c.Protected,
 		MCPEnabled:           c.MCPEnabled,
 		MCPHints:             c.MCPHints,
 		Hidden:               c.Hidden,

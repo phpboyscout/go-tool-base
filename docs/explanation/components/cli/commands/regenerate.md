@@ -65,8 +65,7 @@ flags, hooks, argument contracts, and the existing manifest keeps the
 per-command state no generated file carries:
 
 - `hashes`, the drift-detection baseline `doctor` reads;
-- `hidden`, which is written into `cmd.go` but not read back out;
-- `protected`, which is manifest-only and reaches no generated file at all.
+- `hidden`, which is written into `cmd.go` but not read back out.
 
 A command the scan finds but the manifest did not know about starts with none of
 these, which is what a newly-discovered command should have.

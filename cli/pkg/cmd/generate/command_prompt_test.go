@@ -84,8 +84,7 @@ func TestNewCmdCommand_TriStateFlagsReachTheManifest(t *testing.T) {
 	assert.True(t, exists)
 
 	got := findManifestCommand(t, loadCommandManifest(t, p), "deploy")
-	require.NotNil(t, got.Protected)
-	assert.True(t, *got.Protected)
+	assert.True(t, generator.LoadIgnoreRules(fs, commandProjectRoot).IsIgnored("pkg/cmd/deploy/cmd.go"))
 	require.NotNil(t, got.MCPEnabled)
 	assert.False(t, *got.MCPEnabled)
 }
@@ -105,7 +104,7 @@ func TestNewCmdCommand_InvalidFlagsAreAUsageError(t *testing.T) {
 func TestProtectAndUnprotect(t *testing.T) {
 	t.Parallel()
 
-	p, _ := commandProject(t)
+	p, fs := commandProject(t)
 	require.NoError(t, (&CommandOptions{Name: "deploy", Short: "Deploy", Parent: "root", Path: commandProjectRoot}).
 		Run(context.Background(), p))
 
@@ -113,17 +112,17 @@ func TestProtectAndUnprotect(t *testing.T) {
 	protect.SetArgs([]string{"deploy", "--path", commandProjectRoot})
 	require.NoError(t, protect.ExecuteContext(context.Background()))
 
-	got := findManifestCommand(t, loadCommandManifest(t, p), "deploy")
-	require.NotNil(t, got.Protected)
-	assert.True(t, *got.Protected)
+	covered := func() bool {
+		return generator.LoadIgnoreRules(fs, commandProjectRoot).IsIgnored("pkg/cmd/deploy/cmd.go")
+	}
+
+	assert.True(t, covered())
 
 	unprotect := NewCmdUnprotect(p, nil)
 	unprotect.SetArgs([]string{"deploy", "--path", commandProjectRoot})
 	require.NoError(t, unprotect.ExecuteContext(context.Background()))
 
-	got = findManifestCommand(t, loadCommandManifest(t, p), "deploy")
-	require.NotNil(t, got.Protected)
-	assert.False(t, *got.Protected)
+	assert.False(t, covered())
 }
 
 func TestProtectAndUnprotect_UnknownCommandFails(t *testing.T) {

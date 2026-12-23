@@ -101,10 +101,6 @@ func (g *Generator) generate(ctx context.Context) error {
 
 	cmdDir, err := g.prepareAndVerify()
 	if err != nil {
-		if errors.Is(err, ErrCommandProtected) {
-			return nil
-		}
-
 		return err
 	}
 
@@ -200,26 +196,22 @@ func (g *Generator) GenerateDryRun(ctx context.Context) (*DryRunResult, error) {
 		return nil, err
 	}
 
-	cmdDir, err := g.prepareAndVerify()
-	if err != nil {
-		if errors.Is(err, ErrCommandProtected) {
-			return &DryRunResult{}, nil
+	return g.withDryRunOverlay(ctx, g.config.Path, func() error {
+		cmdDir, err := g.prepareAndVerify()
+		if err != nil {
+			return err
 		}
 
-		return nil, err
-	}
+		g.props.Logger.Info("dry run: previewing command", "command", g.config.Name, "path", cmdDir)
 
-	g.props.Logger.Info("dry run: previewing command", "command", g.config.Name, "path", cmdDir)
+		g.keepRecordedSettings()
 
-	g.keepRecordedSettings()
+		flags := g.resolveGenerationFlags()
 
-	flags := g.resolveGenerationFlags()
+		if err := g.checkSettings(flags); err != nil {
+			return err
+		}
 
-	if err := g.checkSettings(flags); err != nil {
-		return nil, err
-	}
-
-	return g.withDryRunOverlay(ctx, g.config.Path, func() error {
 		data := g.prepareGenerationData(flags)
 
 		// Skip AI generation in dry-run — only preview boilerplate
@@ -265,12 +257,6 @@ func (g *Generator) prepareAndVerify() (string, error) {
 	}
 
 	if err := g.checkProtection(); err != nil {
-		if errors.Is(err, ErrCommandProtected) {
-			g.props.Logger.Warn("Command is protected. Skipping generation.")
-
-			return "", ErrCommandProtected
-		}
-
 		return "", err
 	}
 
@@ -282,44 +268,12 @@ func (g *Generator) finalizeProject(ctx context.Context, data templates.CommandD
 		return err
 	}
 
+	if err := g.protectGenerated(); err != nil {
+		return err
+	}
+
 	g.props.Logger.Info("successfully generated command", "command", g.config.Name, "path", cmdDir)
 
-	return nil
-}
-
-var ErrCommandProtected = errors.NewSentinel("gtb.generator.command_protected", "command is protected")
-
-func (g *Generator) checkProtection() error {
-	// We need to check if the command already exists in the manifest
-	// and if it is protected.
-
-	// findManifestCommand returns error if not found.
-	cmd, err := g.findManifestCommand()
-
-	isProtected := err == nil && cmd != nil && cmd.Protected != nil && *cmd.Protected
-
-	// Case 3: Protected=nil (Default)
-	if g.config.Protected == nil {
-		if isProtected {
-			return ErrCommandProtected
-		}
-
-		return nil
-	}
-
-	// Case 1: Protected=true
-	if *g.config.Protected {
-		if isProtected {
-			return errors.Newf("command %s is already protected", g.config.Name)
-		}
-		// Proceed. Will be marked protected in postGenerate via updateManifest.
-		return nil
-	}
-
-	// Case 2: Protected=false
-	// Check if we need to explicitly unprotect before generation?
-	// postGenerate will update manifest with Protected=false (from config).
-	// So we just proceed.
 	return nil
 }
 

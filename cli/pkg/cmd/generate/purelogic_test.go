@@ -522,7 +522,7 @@ func TestSaveManifest_CommandNotFound(t *testing.T) {
 	p := &props.Props{FS: fs, Logger: logger.NewNoop()}
 	o := &AddFlagOptions{Path: "/project", CommandName: "missing"}
 	m := &generator.Manifest{}
-	err := o.saveManifest(p, m, []string{"missing"}, generator.ManifestCommand{})
+	err := o.saveManifest(generator.New(p, &generator.Config{Path: o.Path}), m, []string{"missing"}, generator.ManifestCommand{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrUpdateManifestFailed)
 }
@@ -539,7 +539,7 @@ func TestSaveManifest_Success(t *testing.T) {
 		Commands: []generator.ManifestCommand{{Name: "deploy"}},
 	}
 	updated := generator.ManifestCommand{Name: "deploy", Description: "Deploy command"}
-	err := o.saveManifest(p, m, []string{"deploy"}, updated)
+	err := o.saveManifest(generator.New(p, &generator.Config{Path: o.Path}), m, []string{"deploy"}, updated)
 	require.NoError(t, err)
 	data, err := afero.ReadFile(fs, "/project/.gtb/manifest.yaml")
 	require.NoError(t, err)

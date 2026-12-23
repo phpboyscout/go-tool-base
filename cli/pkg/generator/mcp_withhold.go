@@ -95,7 +95,7 @@ func MCPListsFor(features []ManifestFeature, on, off []string) (withhold, enable
 			return nil, nil, err
 		}
 
-		plan, err := planMCPExposure(m, step.paths, step.exposed)
+		plan, err := planMCPExposure(m, &IgnoreRules{}, step.paths, step.exposed)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -136,7 +136,7 @@ func (g *Generator) SetMCPExposure(ctx context.Context, paths []string, exposed 
 		paths = expandSubtrees(m, paths)
 	}
 
-	plan, err := planMCPExposure(m, paths, exposed)
+	plan, err := planMCPExposure(m, g.ignoreRules(), paths, exposed)
 	if err != nil {
 		return MCPExposureReport{}, err
 	}
@@ -271,9 +271,9 @@ type mcpExposurePlan struct {
 
 // planMCPExposure sorts paths into a report and works out the lists the
 // manifest should end up with. It changes nothing.
-func planMCPExposure(m *Manifest, paths []string, exposed bool) (mcpExposurePlan, error) {
+func planMCPExposure(m *Manifest, rules *IgnoreRules, paths []string, exposed bool) (mcpExposurePlan, error) {
 	planner := mcpPlanner{
-		m: m, exposed: exposed,
+		m: m, rules: rules, exposed: exposed,
 		withhold: pathSet(m.Properties.MCP.Withhold),
 		enable:   pathSet(m.Properties.MCP.Enable),
 		report:   MCPExposureReport{Tool: m.Properties.Name},
@@ -314,6 +314,7 @@ func planMCPExposure(m *Manifest, paths []string, exposed bool) (mcpExposurePlan
 // mcpPlanner carries planMCPExposure's working state across the paths.
 type mcpPlanner struct {
 	m                *Manifest
+	rules            *IgnoreRules
 	exposed          bool
 	withhold, enable map[string]bool
 	report           MCPExposureReport
@@ -322,9 +323,10 @@ type mcpPlanner struct {
 
 func (p *mcpPlanner) plan(path string) error {
 	generated := walkCommandPath(p.m.Commands, strings.Split(path, "/"))
-	if isProtected(generated) {
-		return errors.WithHint(errors.Wrapf(ErrCommandProtected, "%s", path),
-			"gtb never rewrites a protected command. Add or remove setup.IncludeInMCP in its cmd.go by hand.")
+	if generated != nil {
+		if err := refuseCovered(path, p.rules.covering(commandFileOf(path))); err != nil {
+			return err
+		}
 	}
 
 	if isKeptOffMCP(path) {
@@ -448,10 +450,6 @@ func withoutPaths(paths, removed []string) []string {
 	}
 
 	return kept
-}
-
-func isProtected(cmd *ManifestCommand) bool {
-	return cmd != nil && cmd.Protected != nil && *cmd.Protected
 }
 
 func withoutRepeats(paths []string) []string {

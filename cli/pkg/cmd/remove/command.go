@@ -33,7 +33,7 @@ Examples:
   # Remove a subcommand 'child' under 'parent'
   gtb remove command --name child --parent parent
 
-  # Force-remove a command marked protected in the manifest
+  # Remove a command a .gtb/ignore rule covers
   gtb remove command --name secret --force
 `,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -44,7 +44,7 @@ Examples:
 	cmd.Flags().StringVarP(&opts.Name, "name", "n", "", "Command name (kebab-case)")
 	cmd.Flags().StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
 	cmd.Flags().StringVar(&opts.Parent, "parent", "root", "Parent command name (default: root)")
-	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Remove even if the command is marked protected")
+	cmd.Flags().BoolVarP(&opts.Force, "force", "f", false, "Remove the command even if a .gtb/ignore rule covers it")
 
 	_ = cmd.MarkFlagRequired("name")
 

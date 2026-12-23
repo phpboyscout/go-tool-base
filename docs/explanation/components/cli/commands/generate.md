@@ -220,10 +220,10 @@ Examples:
   # Write the command's docs with a model as well (spends API credit)
   gtb generate --ai command -n serve
 
-  # Create a protected command (cannot be overwritten by generator)
+  # Create a command and add the .gtb/ignore rule that keeps its files
   gtb generate command -n sensible --protected
 
-  # Temporarily unprotect a command to allow overwrite
+  # Remove that rule and generate over the files
   gtb generate command -n sensible --protected=false --force
 
   # Generate a command that AI assistants can run as an MCP tool
@@ -252,7 +252,7 @@ Flags:
       --persistent-pre-run   Generate a PersistentPreRun hook
       --pre-run              Generate a PreRun hook
       --prompt string        Natural language description or path to a file containing the description
-      --protected            Mark the command as protected (tri-state: --protected for true, --protected=false for false, omitted for nil)
+      --protected            Add the .gtb/ignore rule that keeps the command's files as you write them, once it is generated. --protected=false removes that rule first, then generates
       --script string        Path to a script to convert to Go (bash/python/js)
   -s, --short string         Short description
 ```

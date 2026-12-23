@@ -1,0 +1,189 @@
+properties:
+  name: sigillum
+  description: Standalone artefact signing and verification CLI for the phpboyscout ecosystem
+  features:
+    - name: config
+      enabled: true
+    - name: gitlab
+      enabled: true
+    - name: init
+      enabled: false
+    - name: keychain
+      enabled: true
+  signing:
+    enabled: true
+    require_signature: true
+    key_source: embedded
+    backend: aws-kms
+    key_id: alias/gtb-release-signing-v2
+    kms_region: eu-west-2
+    public_key: internal/trustkeys/keys/signing-key-v2.asc
+  module_path: gitlab.com/phpboyscout/sigillum
+  mcp:
+    withhold:
+      - config/convert
+      - config/edit
+      - config/get
+      - config/migrate-credentials
+      - config/set
+      - config/trust
+      - config/unset
+      - docs
+      - update
+  docs_layout: diataxis
+release_source:
+  type: gitlab
+  backend: gitlab
+  host: gitlab.com
+  owner: phpboyscout
+  repo: sigillum
+version:
+  gtb: v0.51.1
+  go: 1.27.1
+hashes:
+  .gitignore: a4a91482714277a3ab792d57deb62dfab7b85e7108f44c5ac2a458d5f96ef738
+  .gitlab-ci.yml: da206cb53b87026992ed4a6139b59078c710702da632f7b565316ab2a98ab075
+  .gitlab/CODEOWNERS: 6384f3b0fa79ff53d5428c8499b4af97bd5c35328a3b7058df34164b2e875f2f
+  .golangci.yaml: c976e89704118333d66da0ae22ab09b6ac2dffdac58cdcb0d5c04abdabb27130
+  .goreleaser.yaml: 1cc56b7169d2eb3a58149afba75692d94ef4a3e868c8aa0f25870e98c31d4167
+  .mockery.yml: e2ada0fc97ec0a6f64c091ba6fb9f4a3308a678082588745ea23e9d4682bff15
+  .pre-commit-config.yaml: 386b574d7486ba85ab2b16b7e7b733001ab1cbaca27a8d6b7f0f37f89078c34b
+  CHANGELOG.md: 379641ee6f54b76fa7390d1ea33bfcf5845f4d510c2cbb7fb8108d14bd947b36
+  README.md: b376ce8b5b39daaf1f6726c770583608aac33f8a78805e7fb8a19b8a6a71ab5b
+  docs/explanation/components/index.md: 9cb818f41d5ea37b48bfeda971563ea410c176c34829223be164d46ea09176e8
+  docs/explanation/concepts/index.md: 59bcce92a8cd635c64f27145d2a408873f4f919b79766e12d2b2c9fefff53b3b
+  docs/explanation/index.md: 591839128544f53f7241e0eb210459c2ab897db85d67d9f168d30102f607f2ee
+  docs/how-to/index.md: fbb3c7d222bb4e674ec52b0f640a6cfc3dbbfbb401bad25edfc9a4526dd2856b
+  docs/index.md: 36b4d47236395defa44c63a1c8f483d8a986b06d69cf8609d61cd2e99a4ea687
+  docs/reference/cli/index.md: 851eede74e8ee7ca98c85c153e966684ac6b81d99a08af23053b1462a4e59d78
+  docs/reference/config/index.md: 13f0a3fe8ca4c185a1f9d89a51e0425e1425c394cf4389cc22c5190ce6d19977
+  docs/reference/index.md: 4d9de0e2159312a5ceaf7ebd2545b1a9c7931deacf38f940840385d64c186c9e
+  docs/tutorials/index.md: e16a53a06a8ba4bc2702148ab38c7e012c3fd08d222567bbfd5dabf2e7e9c9aa
+  justfile: 389fee6b79e6b91b29e1f675f94ee249d6f3dbe21fa36640d793cf093b3d00eb
+  pkg/cmd/root/assets/init/config.yaml: 93df4d1e86bfa4be31b5761ca0adf65adc8ea399686a60a3a776305478b64c15
+  zensical.toml: 7b5f064fd8128937ea1e427ced1ceb052a932cf0a4629c5ae601f78d5da63379
+commands:
+  - name: decrypt
+    description: Decrypt an OpenPGP message addressed to a KMS-backed certificate
+    long_description: Decrypt an OpenPGP message addressed to a KMS-backed certificate
+    hashes:
+      cmd.go: 2915ac8a7e8ed544880dc9a5a6bb4f3673b5727d5bf5bd5edb0aaff7d0243d1a
+    protected: false
+    mcp_enabled: false
+    flags:
+      - name: certificate
+        type: string
+        description: Path to the recipient certificate, or '-' for stdin
+      - name: key
+        type: string
+        description: Key service identifier for the encryption subkey
+      - name: backend
+        type: string
+        description: Key service backend to use
+      - name: output
+        type: string
+        description: Write plaintext here instead of stdout
+      - name: follow-symlinks
+        type: bool
+        description: Write through a symbolic link named by --output instead of refusing it
+  - name: certificate
+    description: Assemble and emit an OpenPGP certificate backed by key-service keys
+    long_description: Assemble and emit an OpenPGP certificate backed by key-service keys
+    hashes:
+      cmd.go: 2ac9dabff1f34140893a23891e8bdd3c63d9fdc48fcd5c558adff25495e06de6
+    protected: true
+    mcp_enabled: false
+    flags:
+      - name: user-id
+        type: string
+        description: Identity to certify, as 'Name <email>'
+      - name: certify-key
+        type: string
+        description: Key service identifier for the certification primary
+      - name: encrypt-key
+        type: string
+        description: Key service identifier for the encryption subkey
+      - name: backend
+        type: string
+        description: Key service backend to use
+      - name: created
+        type: string
+        description: Key creation time as RFC 3339; must not change between runs
+      - name: armor
+        type: bool
+        description: Emit ASCII armour instead of binary
+      - name: signed-at
+        type: string
+        description: Signature time as RFC 3339; defaults to now, and is logged so it can be supplied again
+      - name: reproducible
+        type: bool
+        description: Emit a byte-identical certificate across runs; requires --signed-at and disables the random salt
+      - name: output
+        type: string
+        description: Write the certificate here instead of stdout
+      - name: follow-symlinks
+        type: bool
+        description: Write through a symbolic link named by --output instead of refusing it
+  - name: sign
+    description: Produce a detached signature over a file using a configured backend
+    args: ExactArgs(1)
+    hashes:
+      cmd.go: ""
+    protected: true
+    mcp_enabled: false
+    commands:
+      - name: image
+        description: Sign a container image by digest, in both cosign signature forms
+        args: ExactArgs(1)
+        hashes:
+          cmd.go: ""
+        protected: true
+  - name: keys
+    description: Manage OpenPGP keys for release-binary signing
+    hashes:
+      cmd.go: ""
+    protected: true
+    commands:
+      - name: mint
+        description: Mint an ASCII-armored OpenPGP public key from an existing signer
+        hashes:
+          cmd.go: ""
+        protected: true
+        mcp_enabled: false
+      - name: generate
+        description: Generate a fresh keypair locally (Ed25519 or RSA) and emit both halves
+        hashes:
+          cmd.go: ""
+        protected: true
+      - name: wkd
+        description: Generate a Web Key Directory tree from one or more public keys
+        args: MinimumNArgs(1)
+        hashes:
+          cmd.go: ""
+        protected: true
+        mcp_enabled: false
+      - name: minisign
+        description: Emit the minisign public key for an Ed25519 signer
+        hashes:
+          cmd.go: ""
+        protected: true
+      - name: publish
+        description: Stage a minisign public key into a keys site with a manifest
+        args: ExactArgs(1)
+        hashes:
+          cmd.go: ""
+        protected: true
+        mcp_enabled: false
+      - name: generate-image
+        description: Generate an ECDSA P-256 keypair for image signing
+        args: NoArgs
+        hashes:
+          cmd.go: ""
+        protected: true
+      - name: rotate
+        description: Issue a signed rotation manifest for a project's release keys
+        args: NoArgs
+        hashes:
+          cmd.go: ""
+        protected: true
+        mcp_enabled: false

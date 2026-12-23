@@ -232,7 +232,7 @@ func (p *pacedInput) Read(b []byte) (int, error) {
 }
 
 // TestMCPCommandChoices: a generated command is on only when its own entry
-// enables it and no withheld path covers it, and a protected one is listed as
+// enables it and no withheld path covers it, and one a rule covers is listed as
 // protected.
 func TestMCPCommandChoices(t *testing.T) {
 	t.Parallel()
@@ -245,8 +245,11 @@ func TestMCPCommandChoices(t *testing.T) {
 		}},
 		{Name: "status", MCPEnabled: &off},
 		{Name: "vault", MCPEnabled: &on, Commands: []generator.ManifestCommand{{Name: "seal", MCPEnabled: &on}}},
-		{Name: "danger", Protected: &on, MCPEnabled: &on},
+		{Name: "danger", MCPEnabled: &on},
 	}
+
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte("pkg/cmd/danger/*\n"), 0o644))
 
 	assert.Equal(t, []mcpCommandChoice{
 		{Path: "post", On: true},
@@ -256,7 +259,7 @@ func TestMCPCommandChoices(t *testing.T) {
 		{Path: "vault"},
 		{Path: "vault/seal"},
 		{Path: "danger", On: true, Protected: true},
-	}, mcpCommandChoices(commands, []string{"vault"}))
+	}, mcpCommandChoices(commands, generator.LoadIgnoreRules(fs, "/work"), []string{"vault"}))
 }
 
 // TestMCPSurfaceChanges: only a changed tick becomes a change, a protected
@@ -379,7 +382,7 @@ func TestWizardRun_Surface(t *testing.T) {
 		assert.Equal(t, []string{"update"}, m.Properties.MCP.Enable)
 	})
 
-	t.Run("a kept cmd.go fails the run and stops no other change", func(t *testing.T) {
+	t.Run("a command a rule covers is left alone and stops no other change", func(t *testing.T) {
 		t.Parallel()
 
 		p, fs := revisitProjectWithCommands(t)
@@ -394,9 +397,7 @@ func TestWizardRun_Surface(t *testing.T) {
 			return so.afterWizard()
 		}}
 
-		err := o.Run(context.Background(), p, &bytes.Buffer{})
-		require.ErrorIs(t, err, generator.ErrCommandFileKept)
-		require.ErrorContains(t, err, "post")
+		require.NoError(t, o.Run(context.Background(), p, &bytes.Buffer{}))
 
 		status, err := afero.ReadFile(fs, "/work/pkg/cmd/status/cmd.go")
 		require.NoError(t, err)
@@ -404,8 +405,7 @@ func TestWizardRun_Surface(t *testing.T) {
 
 		m, err := generator.New(p, &generator.Config{Path: "/work"}).LoadManifest()
 		require.NoError(t, err)
-		require.NotNil(t, m.Commands[0].MCPEnabled)
-		assert.True(t, *m.Commands[0].MCPEnabled, "the decision is recorded")
+		assert.Nil(t, m.Commands[0].MCPEnabled, "the wizard never offered it")
 	})
 
 	t.Run("dry run names the change and writes nothing", func(t *testing.T) {

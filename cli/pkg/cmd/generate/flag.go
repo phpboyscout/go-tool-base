@@ -51,9 +51,9 @@ NOT just the leaf name, and NOT a space- or dot-separated form:
 -p/--path is the filesystem project root (default "."), NOT a command path; it
 tells gtb which project's .gtb/manifest.yaml to edit.
 
-A cmd.go you keep (edited by hand, or covered by .gtb/ignore) records the flag
-without adding it, and the run fails: --overwrite allow replaces an edited one.
-A protected command is refused: unprotect it first.
+A cmd.go you edited and keep records the flag without adding it, and the run
+fails: --overwrite allow replaces it. A command whose cmd.go a .gtb/ignore rule
+covers is refused and nothing changes.
 
 Examples:
   # Add --verbose to the top-level 'deploy' command
@@ -193,8 +193,9 @@ func (o *AddFlagOptions) Run(ctx context.Context, p *props.Props) error {
 		return err
 	}
 
-	if cmd.Protected != nil && *cmd.Protected {
-		return errors.Wrap(generator.ErrCommandProtected, o.CommandName)
+	gen := generator.New(p, &generator.Config{Path: o.Path, Overwrite: o.Overwrite, DryRun: o.shared.dryRun()})
+	if err := gen.CheckCommandEditable(strings.Join(pathParts, "/")); err != nil {
+		return err
 	}
 
 	if err := generator.ValidateArgs(cmd.Args); err != nil {
@@ -203,10 +204,8 @@ func (o *AddFlagOptions) Run(ctx context.Context, p *props.Props) error {
 
 	o.updateCommandFlag(cmd)
 
-	gen := generator.New(p, &generator.Config{Path: o.Path, Overwrite: o.Overwrite, DryRun: o.shared.dryRun()})
-
 	write := func() error {
-		if err := o.saveManifest(p, m, pathParts, *cmd); err != nil {
+		if err := o.saveManifest(gen, m, pathParts, *cmd); err != nil {
 			return err
 		}
 
@@ -262,7 +261,7 @@ func (o *AddFlagOptions) updateCommandFlag(cmd *generator.ManifestCommand) {
 	}
 }
 
-func (o *AddFlagOptions) saveManifest(p *props.Props, m *generator.Manifest, pathParts []string, cmd generator.ManifestCommand) error {
+func (o *AddFlagOptions) saveManifest(gen *generator.Generator, m *generator.Manifest, pathParts []string, cmd generator.ManifestCommand) error {
 	if !updateCommandMetadataRecursive(&m.Commands, pathParts, cmd) {
 		return errors.Newf("%w for command %s", ErrUpdateManifestFailed, o.CommandName)
 	}
@@ -271,7 +270,7 @@ func (o *AddFlagOptions) saveManifest(p *props.Props, m *generator.Manifest, pat
 		return err
 	}
 
-	return generator.EncodeManifestFile(p.FS, generator.ManifestPathFor(o.Path), m)
+	return gen.SaveManifest(m)
 }
 
 // regenerateCommand renders from the full manifest record, because a partial one

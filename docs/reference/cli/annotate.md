@@ -72,11 +72,11 @@ manifest).
 - **Hints do not inherit.** A hint describes one executable command; a group
   says nothing about its children. Exposure does not inherit either, except
   that a withheld path covers everything beneath it.
-- **A protected command is refused.** Unprotect it first.
+- **A command whose `cmd.go` a `.gtb/ignore` rule covers is refused**, and
+  nothing changes. The error names the rule and how to take it away.
 - **A kept `cmd.go` fails the run.** The manifest records the annotations, the
   file does not change, and a warning gives the command to run to apply them.
-  `--overwrite allow` replaces a file you edited by hand. One that `.gtb/ignore`
-  covers is kept whatever the mode.
+  `--overwrite allow` replaces a file you edited by hand.
 - **The title follows the description rules**: at most 500 bytes, no control
   characters, no `{{` or `}}`.
 - **Built-ins already carry hints.** `version`, `docs`, `changelog`, `doctor`,

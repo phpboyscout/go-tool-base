@@ -30,11 +30,12 @@ gtb remove command --name <name> [flags]
 | `--name, -n` | — | Command name to remove (kebab-case). |
 | `--parent` | `root` | Parent command name. |
 | `--path, -p` | `.` | Project root. |
-| `--force, -f` | `false` | Remove even if the command is marked protected in the manifest. |
+| `--force, -f` | `false` | Remove the command even if a `.gtb/ignore` rule covers its `cmd.go`. |
 
-A command marked **protected** in the manifest is refused (it carries
-hand-written logic that the whole-directory removal would destroy). Pass
-`--force` to override the guard and remove it anyway. Removal also deletes the
+A command whose `cmd.go` a [`.gtb/ignore`](../../how-to/configure-generator-ignore.md)
+rule covers is refused, because removal deletes the whole folder and the rule
+says those files are yours. The error names the rule. Pass `--force` to remove
+the command anyway. Removal also deletes the
 command's documentation page (resolved through the project's docs layout, flat
 or Diátaxis) and de-registers it from its parent.
 

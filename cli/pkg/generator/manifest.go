@@ -173,6 +173,10 @@ func (g *Generator) decodeManifestFile(manifestPath string) (*Manifest, error) {
 // not-in-source properties (signing, template overlays, module_published) always
 // have an on-disk record for a from-scratch rebuild to recover.
 func (g *Generator) marshalManifestFile(manifestPath string, m *Manifest) error {
+	if err := g.migrateProtection(projectPathOf(manifestPath), m); err != nil {
+		return err
+	}
+
 	if err := EncodeManifestFile(g.props.FS, manifestPath, m); err != nil {
 		return err
 	}
@@ -184,6 +188,10 @@ func (g *Generator) marshalManifestFile(manifestPath string, m *Manifest) error 
 func projectPathOf(manifestPath string) string {
 	return filepath.Dir(filepath.Dir(manifestPath))
 }
+
+// SaveManifest writes m as the project's manifest, as every verb that changes
+// it does.
+func (g *Generator) SaveManifest(m *Manifest) error { return g.writeManifest(m) }
 
 func (g *Generator) loadManifest() (*Manifest, error) {
 	manifestPath := ManifestPathFor(g.config.Path)

@@ -20,5 +20,6 @@ func TestGeneratorOps_HonourACancelledContext(t *testing.T) {
 
 	require.ErrorIs(t, g.Remove(ctx), context.Canceled)
 	require.ErrorIs(t, g.RegenerateManifest(ctx), context.Canceled)
-	require.ErrorIs(t, g.SetProtection(ctx, "alpha", true), context.Canceled)
+	_, err := g.SetProtection(ctx, "alpha", true)
+	require.ErrorIs(t, err, context.Canceled)
 }

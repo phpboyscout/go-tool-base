@@ -146,8 +146,9 @@ func TestProtection_DryRunWritesNothing(t *testing.T) {
 			t.Parallel()
 
 			p, fs := commandProjectWithDeploy(t)
-			require.NoError(t, generator.New(p, &generator.Config{Path: commandProjectRoot}).
-				SetProtection(context.Background(), "deploy", name == "unprotect"))
+			_, err := generator.New(p, &generator.Config{Path: commandProjectRoot}).
+				SetProtection(context.Background(), "deploy", name == "unprotect")
+			require.NoError(t, err)
 
 			log := logger.NewBuffer()
 			p.Logger = log
@@ -166,7 +167,7 @@ func TestProtection_DryRunWritesNothing(t *testing.T) {
 
 			require.NoError(t, run("deploy"))
 			assert.Equal(t, before, treeContents(t, fs))
-			assert.Contains(t, out.String(), "manifest.yaml")
+			assert.Contains(t, out.String(), ".gtb/ignore")
 			assert.False(t, log.Contains("command is now"))
 
 			out.Reset()
@@ -298,7 +299,8 @@ func TestAddFlagRun_Failures(t *testing.T) {
 		p, fs := commandProjectWithDeploy(t)
 		opts := &AddFlagOptions{CommandName: "deploy", FlagName: "env", FlagType: "string", Path: commandProjectRoot, Overwrite: generator.OverwriteAllow}
 		protect := func(protected bool) {
-			require.NoError(t, generator.New(p, &generator.Config{Path: commandProjectRoot}).SetProtection(context.Background(), "deploy", protected))
+			_, err := generator.New(p, &generator.Config{Path: commandProjectRoot}).SetProtection(context.Background(), "deploy", protected)
+			require.NoError(t, err)
 		}
 
 		protect(true)

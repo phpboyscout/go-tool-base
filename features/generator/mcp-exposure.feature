@@ -104,13 +104,14 @@ Feature: MCP command exposure gating
     Then the project exit code is 0
     And the generated "pkg/cmd/root/cmd.go" file contains 'Withhold: []string{"sign"}'
 
-  Scenario: an ignored cmd.go fails the command whatever the overwrite mode
+  Scenario: an ignored cmd.go is refused whatever the overwrite mode
     Given a freshly generated gtb project
     When I run gtb in the project with "generate command --name post --short posts"
     And I run gtb in the project with "ignore add pkg/cmd/post/cmd.go"
     And I run gtb in the project with "enable mcp post --overwrite allow"
     Then the project exit code is not zero
-    And the project output contains "take the file out of .gtb/ignore"
+    And the project output contains "gtb ignore remove 'pkg/cmd/post/cmd.go'"
+    And the project manifest does not contain "mcp_enabled: true"
     And the generated "pkg/cmd/post/cmd.go" file does not contain "IncludeInMCP"
 
   Scenario: an attached command is withheld by path

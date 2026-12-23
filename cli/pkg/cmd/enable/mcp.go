@@ -31,10 +31,10 @@ only when it is enabled, and enabling one covers it alone, not the commands
 beneath it.
 
 A command gtb generated records mcp_enabled: true and has its cmd.go re-rendered
-to carry setup.IncludeInMCP. A protected command is refused: add the marker to
-its cmd.go by hand. A cmd.go you keep (edited by hand, or covered by
-.gtb/ignore) records the decision without applying it, and the run fails:
---overwrite allow replaces an edited one.
+to carry setup.IncludeInMCP. A command whose cmd.go a .gtb/ignore rule covers is
+refused and nothing changes: take the rule away, or add the marker by hand. A
+cmd.go you edited and keep records the decision without applying it, and the run
+fails: --overwrite allow replaces it.
 
 Any other path goes on properties.mcp.enable, and comes off
 properties.mcp.withhold if it was there. A built-in of a feature the project

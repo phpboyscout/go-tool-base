@@ -1,0 +1,1463 @@
+properties:
+  name: keryx
+  description: Generate and publish promo reels to social platforms
+  features:
+    - name: ai
+      enabled: true
+    - name: docs
+      enabled: true
+    - name: gitlab
+      enabled: true
+    - name: init
+      enabled: true
+    - name: keychain
+      enabled: true
+    - name: mcp
+      enabled: true
+    - name: update
+      enabled: true
+  env_prefix: KERYX
+  chat:
+    providers:
+      - claude
+      - gemini
+      - openai
+  module_path: gitlab.com/phpboyscout/keryx
+release_source:
+  type: static
+  backend: gitlab
+  host: gitlab.com
+  owner: phpboyscout
+  repo: keryx
+  static:
+    base_url: https://pkg.phpboyscout.uk/keryx
+version:
+  gtb: v0.47.0
+  go: 1.27.1
+hashes:
+  .gitignore: d5b72e4f34bbc99f6dd0841ecad6eebddab2a4949e93fd2e46e4f2f75118cfc5
+  .gitlab-ci.yml: 6421703b6652c985b67a80e1bde6f9fe407db8ed3b1f620b0831406cfdd2d22a
+  .gitlab/CODEOWNERS: 6384f3b0fa79ff53d5428c8499b4af97bd5c35328a3b7058df34164b2e875f2f
+  .golangci.yaml: 781c6f9dd1057143af89cd02c48c74bb5a222eb36a3f8043a38cb842ca219edd
+  .goreleaser.yaml: 9515820560fe5f6f9a97bf5b8ef125135fde3588ea3bdf9df95f4abe1a67f202
+  .mockery.yml: fdd3481872bf66b2b49262e79f7336608e545dab16e0706390f610b35fbd4fac
+  .pre-commit-config.yaml: 41cf347564995e27b55c39802b7bae5458ada89364b643ef28cf603446dd6567
+  CHANGELOG.md: 84f38ae0a05c6ee99ace77a86a29ae17bdbe68370e571314c0917246b1bd58fd
+  README.md: ff512cc2c65d1bd35b3e00a1e3befd95267f401181ccdfa95aa9668084f109db
+  docs/how-to/index.md: 4a8534d3e675c6b2ba11ade424dc84ae72ec0b5e65339dc31312e52bbe3b93a0
+  docs/index.md: 27d20be96500d4af118b0cbf8fcf324a2acd73cfa0173234779935a6da1289ce
+  justfile: c313a8addec93a7200274fb95b0b3112a9e6349cf77039d013e699a4e4b0e700
+  pkg/cmd/root/assets/init/config.yaml: 15a6310d8e005bff2e7d2efdd8a48f31b019d756d2cb061fe0445e5cba6dfb49
+  scripts/move-pointer.sh: 2722cabfb2729aa97e2c0692b94fd514733416cc628b2a47747f745be881d7b4
+  zensical.toml: 554394b9e426963c71d51202324be2397c14fbc361aed38d7cf12c53f8e67c18
+commands:
+  - name: approve
+    description: Approve a piece's outlet for publishing (the publishing gate)
+    long_description: |-
+      Approve a piece's outlet on a platform — the manual gate before `publish` will send (R-POST).
+      Records the approval and its due hour (--at, on the hour; a bare date takes the platform's
+      default hour; absent takes the article's date), refusing two outlets on one platform in the same
+      hour anywhere in the article (spec 0060 D4/D5, 0061 R-ANN-5). --revoke returns the outlet to
+      draft. Name the piece with --article <dir> and --reel <slug> or --post <id>, or a reel with
+      --workspace <slug>. Side-effecting, so it is absent from the MCP tool surface.
+    args: ExactArgs(1)
+    hashes:
+      cmd.go: 0936fc73e261e980cf52064520d623037d5632bcfce8ad3c484883c7dacd4e08
+    mcp_enabled: false
+    flags:
+      - name: article
+        type: string
+        description: the article's bundle directory (its announcement set)
+      - name: reel
+        type: string
+        description: the reel piece to approve (a workspace slug)
+      - name: post
+        type: string
+        description: the post piece to approve (its id)
+      - name: workspace
+        type: string
+        description: shorthand for --article <its bundle> --reel <slug>
+        shorthand: w
+      - name: at
+        type: string
+        description: due hour (RFC3339 on the hour) or a date (takes the platform's default hour); absent uses the article's date
+      - name: revoke
+        type: bool
+        description: return the outlet to draft and clear its schedule
+        default: "false"
+  - name: auth
+    description: Authenticate a platform for posting (interactive OAuth)
+    long_description: |-
+      Authenticate a platform for posting via interactive OAuth, storing the tokens (keychain, or the
+      config fallback on headless hosts). --redirect sets the callback URI (must be registered in the
+      platform app; Instagram needs https); --code exchanges a pasted authorization code non-interactively
+      (Instagram, Facebook, Threads and LinkedIn, and Mastodon once you have signed in before).
+      Side-effecting, so it is absent from the MCP tool surface.
+    args: ExactArgs(1)
+    hashes:
+      cmd.go: 2d393f763476946b77698012692c04c07077cf09856d345685ac15bd1cd6af60
+    mcp_enabled: false
+    flags:
+      - name: redirect
+        type: string
+        description: OAuth redirect URI (must be registered in the Meta app; Instagram needs https)
+      - name: code
+        type: string
+        description: exchange a pasted authorization code directly (non-interactive; not YouTube, TikTok, X or Bluesky)
+    commands:
+      - name: refresh
+        description: Refresh/rotate platform tokens and alert on impending expiry
+        long_description: |-
+          Refresh/rotate the stored platform tokens and alert on impending expiry — the unattended
+          counterpart to `auth`, run from a scheduled pipeline. --dry-run reports token status without
+          changing anything. A silently stale token is the top unattended failure mode, so refresh failures
+          alert rather than pass quietly.
+        args: ArbitraryArgs
+        hashes:
+          cmd.go: 365a8698e9c539b366192eebd6c929b9c889c450baa7387e900258cf1eac379c
+        mcp_enabled: false
+        flags:
+          - name: dry-run
+            type: bool
+            description: validate only, report token status without changing anything
+            default: "false"
+      - name: migrate
+        description: Move platform credentials out of the user config into ~/.keryx/accounts.yaml
+        long_description: Move platform credentials out of the user config into ~/.keryx/accounts.yaml
+        hashes:
+          cmd.go: 2651edacc4d471ed27599df0551290cf7f49a1b1e5b0b4212082a432b53a28a7
+        flags:
+          - name: dry-run
+            type: bool
+            description: report what would move without writing anything
+            default: "false"
+  - name: avatar
+    description: Manage the avatar registry (recurring actors composited into reels)
+    long_description: |-
+      Manage the avatar registry — recurring actors (e.g. a mascot or Matt's likeness) composited into
+      reel cards via image-to-image. Subcommands: add (register + auto-analyse), list, show. Drop one
+      into a reel with `keryx cards gen --avatar <name>`.
+    hashes:
+      cmd.go: e2e7fbabfb9019e7fbc30fa09d66a3d20b131b8baa2cefdb1d47bf09b1163722
+    commands:
+      - name: add
+        description: Register an avatar and auto-analyse its likeness/style/palette
+        long_description: |-
+          Register an avatar from reference images and auto-analyse its likeness, style, and palette into a
+          reusable profile. Once registered, `cards gen --avatar <name>` (or `reel make --avatar`) renders
+          that actor into each panel, preserving likeness across the reel while applying the card theme.
+        args: ExactArgs(2)
+        hashes:
+          cmd.go: 78c2528d5b5b17eac99f77d399a6e6b2d5e321e53b5d87763f0926a65ea69665
+      - name: list
+        description: List registered avatars
+        long_description: List the registered avatars (name + summary).
+        hashes:
+          cmd.go: 31ae7685676ccf1b37ad040d03d2e7cb12e7e2f9e836981ff2f1e11ac27505d8
+      - name: show
+        description: Show a registered avatar's profile
+        long_description: Show a registered avatar's full profile — its analysed likeness, style, and palette.
+        args: ExactArgs(1)
+        hashes:
+          cmd.go: 1346f9b47fb4d37ab78874284b45ea7c78ac3f66b9080ec1abe1cb1787a8f12a
+  - name: cards
+    description: Generate and select card illustrations; build the contact sheet
+    long_description: |-
+      Generate and select the per-card illustrations, and build the contact sheet. The take workflow is
+      gen (candidates) -> pick (promote one): `cards gen` writes candidates to cards/takes/, `cards pick`
+      promotes the chosen take to the card's selected slot. `cards set` wires a pre-rendered file instead,
+      and `cards sheet` renders a contact sheet of the takes for review.
+    hashes:
+      cmd.go: 65df74db2a49051191c17f9bfcf096763381268871cfe33bdf4ade3d85333110
+    commands:
+      - name: gen
+        description: Generate AI card illustrations as candidate takes (--takes)
+        long_description: |-
+          Generate AI card illustrations as candidate takes. --card N targets one storyboard card (0 = all
+          overlay cards); --takes M produces M candidates per card into cards/takes/NN-T.png. --theme sets the
+          card style and --avatar <name> renders a registered avatar into each panel (image-to-image actor),
+          preserving likeness. Choose a take with `cards pick <card> <take>`; screen panels for text leaks.
+
+          Spends money. Each run calls the paid image provider and is billed per illustration — --takes
+          candidates for every card it targets, so a whole-board run multiplies quickly. Price a run first
+          with --dry-run, which calls no provider and writes nothing; an unchanged request is served from
+          the content cache without spending.
+
+          If you are invoking this for someone else — an assistant driving the CLI, or the MCP tool — get
+          their agreement to the spend before you run it.
+        hashes:
+          cmd.go: 19e2df8fa830364bb8bd79c14e11f4a50623fff7cdf3e31b20b5fc477f3bcca8
+        flags:
+          - name: dry-run
+            type: bool
+            description: estimate what this would cost and generate nothing
+            default: "false"
+          - name: workspace
+            type: string
+            description: reel workspace slug
+          - name: card
+            type: int
+            description: storyboard card index (0 = all overlay cards)
+            default: "0"
+          - name: takes
+            type: int
+            description: number of candidate takes per card
+            default: "0"
+          - name: theme
+            type: string
+            description: reel theme keyword (card style)
+          - name: avatar
+            type: string
+            description: render a registered avatar into each panel (image-to-image actor)
+          - name: force
+            type: bool
+            description: bypass the content cache and regenerate (R-GEN-8)
+      - name: pick
+        description: Promote a generated card take to the selected slot
+        long_description: |-
+          Promote a generated card take to that card's selected slot (cards/NN.png), wiring it onto the
+          storyboard card's media so `reel build` uses it. Re-runnable; only the named card's selection
+          changes. Replaces hand-editing storyboard.json.
+        args: ExactArgs(2)
+        hashes:
+          cmd.go: 4ae7837b103b1f91005d65d4db815fea693c568fc9a3cc8bc0f8747181f6cd01
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+          - name: force
+            type: bool
+            description: overwrite a locked (approved) asset
+      - name: set
+        description: Set a card's selected slot from a pre-rendered file
+        long_description: |-
+          Set a card's selected slot from a pre-rendered file (an image or clip you supply) — the no-AI path
+          for using your own b-roll/artwork as-is. Wires the file onto the card's media for `reel build`.
+        args: ExactArgs(2)
+        hashes:
+          cmd.go: 2e7a8bd0d853b053ecd179fbb84c481236b45021ce7c0b2494d070a9f592259b
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+          - name: force
+            type: bool
+            description: overwrite a locked (approved) asset
+      - name: sheet
+        description: Build the contact-sheet screen from card takes
+        long_description: |-
+          Build a contact-sheet image from a card's candidate takes — a single screen laying out the
+          options so they can be compared and a take chosen.
+        hashes:
+          cmd.go: 9b7508f1f1804648d7aebf33ef015a7dafe1a7cd9f5e0c45fb62ebd35d1355b2
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+          - name: out
+            type: string
+            description: contact-sheet output path
+      - name: screen
+        description: OCR-screen card takes for accidental text (R-GEN-26)
+        long_description: OCR-screen card takes for accidental text (R-GEN-26)
+        hashes:
+          cmd.go: 146b8343605c017fa5c85b7e6abc66036e0eadd5a780f68216f3602e72ad7f5e
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+          - name: card
+            type: int
+            description: screen one card (0 = all)
+          - name: force
+            type: bool
+            description: re-OCR even cached takes
+  - name: cover
+    description: Generate themed cover art for a reel
+    long_description: |-
+      Generate cover art — the reel's bookend image — from the article theme's style plus an optional --scene, or a verbatim --prompt. Writes --n samples under --out via the configured image provider (Gemini Imagen by default); the selected one bookends the reel.
+
+      Spends money. Each run calls the paid image provider and is billed per image, so --n multiplies the
+      cost. Price a run first with --dry-run, which calls no provider and writes nothing; an unchanged
+      request is served from the content cache without spending.
+
+      If you are invoking this for someone else — an assistant driving the CLI, or the MCP tool — get their
+      agreement to the spend before you run it.
+    hashes:
+      cmd.go: ab43b98a2331d8565d3a525af01c7611195542ba9767d0c611e47fbe2b22c54c
+    flags:
+      - name: dry-run
+        type: bool
+        description: estimate what this would cost and generate nothing
+        default: "false"
+      - name: scene
+        type: string
+        description: per-post scene appended to the theme style
+      - name: theme
+        type: string
+        description: article theme keyword
+      - name: "n"
+        type: int
+        description: number of samples
+        default: "0"
+      - name: out
+        type: string
+        description: output path prefix
+      - name: model
+        type: string
+        description: force a specific image model id (else config/default chain)
+      - name: prompt
+        type: string
+        description: use this fully-formed prompt verbatim (bypass theme style + scene)
+  - name: music
+    description: Generate and select the music bed (ElevenLabs Music)
+    long_description: |-
+      Generate and select the reel's music bed (ElevenLabs Music). `music gen` composes it — standalone
+      (--prompt --out) or as workspace candidates (--takes); `music pick` promotes a take. In take mode the
+      bed defaults to the VO-driven reel total so it covers the whole reel (--length overrides).
+    hashes:
+      cmd.go: e19a87d92a874962476ca81e1052566cd42f449401016e2b8ad1232838aeb262
+    commands:
+      - name: gen
+        description: Compose a music bed (standalone --prompt, or --takes into a workspace)
+        long_description: |-
+          Compose a music bed (ElevenLabs Music). Two modes: standalone (--prompt "..." --out bed.mp3) writes
+          one bed; workspace take mode (--workspace <slug> --takes M) writes M candidates to music/takes/ to
+          audition and `music pick`. In take mode the bed length defaults to the VO-driven reel total (so the
+          music covers the whole reel, not a fixed cap); --length overrides it explicitly. Prompt/tone default
+          from the reel theme's music settings.
+
+          Spends money. Each run calls the paid music provider and is billed per second of bed, multiplied
+          by --takes. Price a run first with --dry-run, which calls no provider and writes nothing; an
+          unchanged request is served from the content cache without spending.
+
+          If you are invoking this for someone else — an assistant driving the CLI, or the MCP tool — get
+          their agreement to the spend before you run it.
+        hashes:
+          cmd.go: 8d96c9272686c0e26dd16c320797a14cd4dd9f680f11a0d2029652644be949f1
+        flags:
+          - name: dry-run
+            type: bool
+            description: estimate what this would cost and generate nothing
+            default: "false"
+          - name: prompt
+            type: string
+            description: bed description for this reel; replaces the theme's, empty uses the theme
+          - name: length
+            type: string
+            description: bed length (e.g. 35s)
+          - name: out
+            type: string
+            description: output mp3 path
+          - name: theme
+            type: string
+            description: reel theme for music defaults
+          - name: workspace
+            type: string
+            description: reel workspace slug (take mode)
+          - name: takes
+            type: int
+            description: number of candidate beds to generate
+            default: "0"
+          - name: force
+            type: bool
+            description: bypass the content cache and regenerate (R-GEN-8)
+      - name: pick
+        description: Promote a generated bed take to the selected slot
+        long_description: Promote a generated bed take (music/takes/T.mp3) to the workspace's selected music.mp3.
+        args: ExactArgs(1)
+        hashes:
+          cmd.go: ead9d11ff3e4a88a68f2938da4ff46ae993a2568a33f27fab4696aaf41c683f8
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+          - name: force
+            type: bool
+            description: overwrite a locked (approved) asset
+  - name: portrait
+    description: Generate a stylised avatar portrait (image-to-image)
+    long_description: |-
+      Generate a stylised avatar portrait from one or more --ref reference photos via image-to-image, rendered in the portrait theme's style. Writes --n variants under --out via the configured image provider (Gemini by default); used as a recurring on-screen actor composited into reels.
+
+      Spends money. Each run calls the paid image provider and is billed per variant, so --n multiplies the
+      cost. Price a run first with --dry-run, which calls no provider and writes nothing; an unchanged
+      request is served from the content cache without spending.
+
+      If you are invoking this for someone else — an assistant driving the CLI, or the MCP tool — get their
+      agreement to the spend before you run it.
+    hashes:
+      cmd.go: de811809cd25f7fe9e70fd1c162bad5c3efae3499889041ab559f0bd88bf8373
+    flags:
+      - name: dry-run
+        type: bool
+        description: estimate what this would cost and generate nothing
+        default: "false"
+      - name: ref
+        type: stringarray
+        description: reference photo (repeatable)
+        default: '[]'
+      - name: theme
+        type: string
+        description: portrait theme keyword
+      - name: "n"
+        type: int
+        description: number of variants
+        default: "0"
+      - name: out
+        type: string
+        description: output path prefix
+      - name: model
+        type: string
+        description: force a specific image model id (else config/default chain)
+  - name: post
+    description: Manage an article's posts (social-media posts of an article)
+    long_description: |-
+      A post is a social-media post of an article (spec 0061): one piece of messaging, text with an
+      optional image, sent to one or more platforms. An article may have several, campaigned at
+      different times. `post new <id>` creates one; `post list` shows the article's pieces; `post rm`
+      removes one. Compose its copy with `social gen|set --post <id>`, gate it with `approve`, send
+      it with `publish`.
+    hashes:
+      cmd.go: 082715abf22d530aa018922551fd612de585dd14b4ad39f5ed11fdaad0d8fbb1
+    commands:
+      - name: new
+        description: Create a post in an article
+        long_description: |-
+          Create a post piece named <id> (a slug, unique within the article) with an optional label,
+          image and platforms. The image is the piece's attachment on every platform that takes one:
+          --image names the file in the bundle, --image-url its public URL (supplied by you, never
+          derived; Instagram accepts only a URL), --alt its alt text (composed by `social gen` when
+          absent). --platform (repeatable) says which platforms the post is for; a piece is for
+          exactly the platforms it has a record on (spec 0062 D1). --brief frames the copy for the
+          composer (the campaign, its phase, the angle, the call to action).
+        args: ExactArgs(1)
+        hashes:
+          cmd.go: b1b7c073cefbb4a5296a8b56a2b2f60aabe00b4dcf1ceb7d8ca2caec5e1a890e
+        flags:
+          - name: article
+            type: string
+            description: the article's bundle directory
+          - name: label
+            type: string
+            description: a human label for the campaign
+          - name: image
+            type: string
+            description: the image file, bundle-relative
+          - name: image-url
+            type: string
+            description: the image's public URL
+          - name: alt
+            type: string
+            description: the image's alt text
+          - name: platform
+            type: stringarray
+            description: platform(s) the post is for; repeatable; none leaves it for `social gen` to decide
+          - name: brief
+            type: string
+            description: framing for the composer (campaign, phase, angle, call to action)
+      - name: list
+        description: List an article's pieces
+        long_description: List an article's reels and posts with each outlet's platform, status and due hour.
+        hashes:
+          cmd.go: 4e5ee953ba7f99ecb203dbfca82d08526840c4b370c1aea2ecdc82c792de9c31
+        flags:
+          - name: article
+            type: string
+            description: the article's bundle directory
+      - name: rm
+        description: Remove a post from an article
+        long_description: |-
+          Remove a post piece. A post that has been published on any platform is the only ledger of
+          that send, so removing it needs --yes.
+        args: ExactArgs(1)
+        hashes:
+          cmd.go: 2a2e1112a982fd85b1d40cc1775b0dc29ab2f074d1ae9bd42cd538d4ddf4b331
+        flags:
+          - name: article
+            type: string
+            description: the article's bundle directory
+          - name: "yes"
+            type: bool
+            description: remove even a published post
+            default: "false"
+      - name: image
+        description: Set a post's image from the cover, a picture the project has, or a fresh generation
+        long_description: |-
+          Give a post its image (spec 0062 D4, D5). --from-cover encodes the article's cover to JPEG
+          beside it; --pick <path> copies a picture the project already has (a reel's cover, card or
+          take, another post's image, an article's cover; a project-relative path) into the bundle as
+          post-<id>.jpg, fetching it from the object store first when it is not local; --gen "<brief>"
+          generates candidates with the cover machinery (the theme's aesthetic, --theme to choose one,
+          --takes for how many, --aspect for the frame, 1:1 by default) into posts/<article>/<post>/
+          and lists them, and --take T makes one the post's image. Spends: --gen calls the paid image
+          provider once per take. Either way the public URL follows from announce.public_base_url, the
+          alt text is kept, and the source is recorded.
+        args: NoArgs
+        hashes:
+          cmd.go: d7944bab83d4610d3309efa6f919130d6f918121a85148190d86ce584d31a985
+        flags:
+          - name: article
+            type: string
+            description: the article's bundle directory
+          - name: post
+            type: string
+            description: the post piece (its id, from `post new`)
+          - name: from-cover
+            type: bool
+            description: use the article's cover
+          - name: pick
+            type: string
+            description: a project-relative path to copy in
+          - name: gen
+            type: string
+            description: generate candidates from this brief (spends)
+          - name: theme
+            type: string
+            description: theme keyword for --gen; default the project's
+          - name: takes
+            type: int
+            description: how many candidates --gen makes
+            default: "2"
+          - name: aspect
+            type: string
+            description: frame for --gen, W:H; default 1:1
+          - name: take
+            type: int
+            description: make generated take T the post's image
+          - name: force
+            type: bool
+            description: regenerate even when the brief is unchanged
+  - name: publish
+    description: Publish approved outlets to a platform (or all/due)
+    long_description: |-
+      Publish an article's approved outlets to a platform — or `publish all` / `publish due` to fan
+      out across enabled, approved outlets and report per-outlet results (spec 0061 D2: the verb;
+      `post` is the noun). Refuses outlets that aren't approved (the `approve` gate) and sends at most
+      one outlet per platform per run. Target an article with --article <dir>, one of its pieces with
+      --reel <slug> or --post <id>, or a reel with --workspace <slug>; `publish due` with no target
+      sweeps every article the project's content sources name (the unattended CI entrypoint).
+      --dry-run runs the pre-flight and reports credential presence without sending; --force re-sends
+      an already-published outlet.
+    args: ExactArgs(1)
+    hashes:
+      cmd.go: ae3ac6429fb3072cf4a8b5e0320f68fbd19bf60e03cd5ed5bc76c3928051113a
+    mcp_enabled: false
+    flags:
+      - name: article
+        type: string
+        description: the article's bundle directory (its announcement set)
+      - name: reel
+        type: string
+        description: narrow to one reel piece (a workspace slug)
+      - name: post
+        type: string
+        description: narrow to one post piece (its id)
+      - name: workspace
+        type: string
+        description: shorthand for --article <its bundle> --reel <slug>
+        shorthand: w
+      - name: dry-run
+        type: bool
+        description: run the pre-flight, report credential presence, send nothing
+        default: "false"
+      - name: require-credentials
+        type: bool
+        description: with --dry-run, fail when a credential is absent rather than reporting it
+        default: "false"
+      - name: force
+        type: bool
+        description: re-send an already-published outlet
+        default: "false"
+  - name: reel
+    description: Build and manage reels
+    long_description: |-
+      Create and manage reel workspaces and assemble the finished mp4. A workspace holds the storyboard,
+      takes, selected inputs, and output. Typical flow: `reel new` -> author the storyboard -> generate +
+      select VO/cards/music (or `reel make` for one-pass) -> `reel build`. keryx keeps no state itself —
+      the workspace lives in the owning project's repo.
+    hashes:
+      cmd.go: d1c02e7a6b438b8650675549abe47c92ae4b0d1f941a92342981effcffc91eb9
+    commands:
+      - name: build
+        description: Assemble a reel from a storyboard
+        long_description: |-
+          Assemble a reel from a storyboard into an mp4. VO clips drive per-card timing (each card = its
+          narration length + lead + tail; cards crossfade) with the music bed mixed under at reduced gain;
+          --silent renders a no-audio timing/format proof. Reads a --workspace <slug> (or a standalone
+          --storyboard path); --cover bookends, --theme sets palette/fonts, --out overrides the output path.
+          Renders over any backend selected by providers.render (local ffmpeg or in-memory afmpeg).
+        hashes:
+          cmd.go: beefb2cdcc3ad32b0537c5f4108ac9317bb4d00200107b6e6e93963c4b53d443
+        flags:
+          - name: storyboard
+            type: string
+            description: storyboard.json path (standalone)
+          - name: cover
+            type: string
+            description: cover image path
+          - name: theme
+            type: string
+            description: reel theme keyword
+          - name: aspect
+            type: string
+            description: 'frame aspect "W:H" (default: workspace/config, else 9:16)'
+          - name: out
+            type: string
+            description: output mp4 path
+          - name: workspace
+            type: string
+            description: reel workspace dir
+          - name: silent
+            type: bool
+            description: render without audio
+            default: "false"
+      - name: duplicate
+        description: Duplicate a reel workspace (the copy starts as a draft)
+        long_description: |-
+          Duplicate a reel workspace's authoring inputs to a new slug — for spinning a variant without
+          re-authoring from scratch. The posting record is the article's, not the reel's, so the copy
+          starts as a draft with none.
+        hashes:
+          cmd.go: 4a72ca610569ab33ab502c995de55a62b78ac5242e31cec9f549457fc52b80f7
+      - name: link
+        description: Associate a reel with a content directory
+        long_description: Associate a reel workspace with a content directory (the owning post) for bundle resolution.
+        hashes:
+          cmd.go: 210c9f1711031395f481a4be1fbb4490856962cd386a7900db393e4ff5025721
+      - name: list
+        description: List the project's reels
+        long_description: List the project's reel workspaces with their status (draft / social / posted).
+        hashes:
+          cmd.go: 5ac8af99f8e55040b711fe028d87520a3c3e47b23341f398202b9ec820c9f46f
+      - name: make
+        description: Generate every artefact + build the reel in one pass
+        long_description: |-
+          Generate every missing artefact and build the reel in one pass over an existing storyboard (spec
+          0020): VO + music + cards (+ optional --cover) are generated and each auto-picked (take 1), then
+          `reel build` runs. Idempotent — it generates only what has no selection yet, so a re-run resumes and
+          already-selected (or locked) assets are left untouched. Prints a plan + spend estimate first
+          (--dry-run to preview, --yes to skip the confirm); --takes sets candidates per stage, --silent skips
+          audio, --no-music keeps VO only.
+
+          Spends money, and more of it than anything else here: VO, music, cards and optionally a cover, all
+          in one pass. Price a run first with --dry-run, which calls no provider and writes nothing; an
+          unchanged request is served from the content cache without spending.
+
+          The confirm it prints for an over-cap estimate cannot be answered over MCP, because a tool
+          subprocess has no stdin — such a run is refused there rather than asked about.
+
+          If you are invoking this for someone else — an assistant driving the CLI, or the MCP tool — get
+          their agreement to the spend before you run it.
+        hashes:
+          cmd.go: dca8e5139c7502d5db213949394dc11a2c440462afa53212360b38a34273eebc
+        flags:
+          - name: workspace
+            type: string
+            description: Reel workspace slug (required)
+            shorthand: w
+          - name: takes
+            type: int
+            description: Candidate takes per stage (default 1; auto-picks take 1)
+            default: "0"
+          - name: theme
+            type: string
+            description: Theme for cards/cover/VO/music
+          - name: avatar
+            type: string
+            description: Render overlay cards from this avatar (image-to-image)
+          - name: cover
+            type: string
+            description: Also generate a themed cover from this scene
+          - name: silent
+            type: bool
+            description: Text-only timing — skip VO + music; build a silent reel
+            default: "false"
+          - name: no-music
+            type: bool
+            description: Skip the music bed (keep VO)
+            default: "false"
+          - name: dry-run
+            type: bool
+            description: Print the plan + provider-call estimate; generate nothing
+            default: "false"
+          - name: "yes"
+            type: bool
+            description: Skip the spend confirmation (unattended/CI)
+            default: "false"
+      - name: new
+        description: Create a reel workspace
+        long_description: |-
+          Create a reel workspace under the project's reel root: storyboard.json, the vo/ and cards/ dirs,
+          the disposable takes/ + .cache/ dirs, and a .gitignore. --from-post seeds an AI-drafted storyboard
+          from a post (marked unreviewed); --theme sets the reel theme, --bundle links a content dir, --force
+          overwrites an existing workspace.
+        hashes:
+          cmd.go: 27c2732fb9649f88321bb98a37b0d200ffa5da44afbcd01328e2d9f7b17631cc
+        flags:
+          - name: theme
+            type: string
+            description: reel theme keyword
+          - name: bundle
+            type: string
+            description: associate a content directory
+          - name: from-post
+            type: string
+            description: seed from a post (AI draft; Phase 1.5 LLM)
+          - name: force
+            type: bool
+            description: overwrite an existing workspace
+            default: "false"
+      - name: prune
+        description: Drop candidate takes + cache (keep selected)
+        long_description: |-
+          Drop the disposable candidate takes and generation cache (vo/takes, cards/takes, music/takes,
+          .cache), keeping every selected input and the output. Reclaims space without affecting the reel.
+        hashes:
+          cmd.go: 1a29d7e36ad195402b1ae9bd0eebc6e3311128adcdec821af929cd9ca3cac318
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+      - name: rename
+        description: Rename a reel workspace
+        long_description: Rename a reel workspace (re-slug), preserving its contents.
+        hashes:
+          cmd.go: d2605e97ce2925906e897ce03533067418de56dbd4c17a325d05a66a1b65adb2
+      - name: rm
+        description: Remove a reel workspace
+        long_description: Remove a reel workspace. Refuses without --yes (there is no interactive prompt).
+        hashes:
+          cmd.go: cd1429c89c5357a8c38c6cbf232964c80f16e716345a7d2fbe8ebba6cfb55370
+        flags:
+          - name: "yes"
+            type: bool
+            description: skip the confirmation prompt
+            default: "false"
+      - name: plan
+        description: Show VO-driven timing + pre-build sanity for a reel workspace
+        long_description: |-
+          Report a reel workspace's real timing and pre-build readiness — read-only, generating and
+          rendering nothing. With promoted VO it prints the VO-driven total and per-card timing (dur,
+          start, vo_delay) identical to what `reel build` assembles, plus the music-bed length
+          `music gen --takes` would request; with no VO it degrades to the storyboard dur (silent)
+          timing and says so. It also flags pre-build gaps: lines missing VO, generated-but-unpromoted
+          takes, overlay cards missing media, a missing cover, and an absent music bed. --output json
+          emits the timing + gaps for the studio / CI. Probes VO through the backend selected by
+          providers.render (local ffmpeg or in-memory afmpeg).
+        hashes:
+          cmd.go: 6dacbbb623b0887e735324afdc069ce1e42698ca1c6dcef1d32284a3154d77d5
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+      - name: lock
+        description: Mark a selected asset as reviewed/approved (immutable until unlocked)
+        long_description: |-
+          Record that a selected asset has been reviewed and approved, so tooling treats it as immutable:
+          a `voice pick` / `cards pick` / `cards set` / `music pick` or take re-roll of it refuses without
+          --force, and `reel make` leaves it alone. This is the durable fix for take variance re-mangling
+          an approved read on regeneration (spec 0025). kind is vo|card|music|cover; index is the 1-based
+          line/card for vo/card and omitted for the singleton music/cover. The asset must already be
+          selected. State is recorded under `locked` in workspace.yaml (auditable, survives `reel prune`).
+        hashes:
+          cmd.go: 52691d22e7906e54310c7091f8d70208b2f0560bda5f94d6d5a9a41abd06d364
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+      - name: unlock
+        description: Clear the reviewed/approved state for an asset
+        long_description: |-
+          Clear the reviewed/approved (locked) state for an asset, so it can be re-picked or regenerated
+          again without --force (the inverse of `reel lock`; spec 0025). kind is vo|card|music|cover;
+          index is the 1-based line/card for vo/card and omitted for the singleton music/cover. Idempotent
+          — unlocking something not locked is a no-op.
+        hashes:
+          cmd.go: 01b129490ef3ce0eec7f9c6c273ea85b0c5548dc9da0dc25625d505b933b720b
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+      - name: migrate
+        description: Bring a reel workspace to the current schema version
+        long_description: Bring a reel workspace to the current schema version
+        hashes:
+          cmd.go: 3aa7f383f7f8a0218ff76e953442a871d54bfee57d00456a3c6707e74ae98a1a
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+          - name: all
+            type: bool
+            description: migrate every workspace under the reel root
+          - name: dry-run
+            type: bool
+            description: report what would change without writing
+  - name: social
+    description: Compose a piece's copy, per platform
+    long_description: |-
+      Compose the copy an article's piece is announced with (spec 0060, 0061): per platform, on a
+      reel (--reel <slug>, or --workspace) or a post (--post <id>, made with `post new`), held in the
+      article's `social.json`. `social gen` drafts platform-appropriate copy via the LLM; `social set`
+      injects fields by hand; `social show` lists the outlets with per-platform constraint checks.
+    hashes:
+      cmd.go: 5fd4660223c67c6b60b6e8a6f84191bed6a12640d981b441d37a44ee47286a66
+    commands:
+      - name: gen
+        description: Generate a piece's copy (LLM)
+        long_description: |-
+          Generate a piece's copy (text, title, description, tags, link) with the LLM, tuned to each
+          platform's conventions and limits. --platform is repeatable; without it the piece's own
+          platforms are composed, or, for a piece that targets none yet, every enabled platform whose
+          publisher can take it (spec 0062 D1). A post with an image and no alt text gets alt text
+          from the same call. --brief frames the copy (the campaign, its phase, the angle, the call to
+          action) and is saved on the piece, so a later run keeps it; a reel's brief overrides its
+          workspace direction for the copy. Review with `social show`. Spends: one chat call per platform.
+        hashes:
+          cmd.go: ae264d28acf1249127d42415727f2300f33de960af790d901634ee12942785e3
+        flags:
+          - name: article
+            type: string
+            description: the article's bundle directory
+          - name: reel
+            type: string
+            description: the reel piece (a workspace slug)
+          - name: post
+            type: string
+            description: the post piece (its id, from `post new`)
+          - name: workspace
+            type: string
+            description: shorthand for --article <its bundle> --reel <slug>
+            shorthand: w
+          - name: platform
+            type: stringarray
+            description: platform(s) to compose; repeatable; default the piece's own
+          - name: brief
+            type: string
+            description: framing for the composer, saved on the piece (campaign, phase, angle, call to action)
+      - name: set
+        description: Set a piece's social fields on a platform (inject)
+        long_description: |-
+          Set a piece's fields on a platform by hand (inject), bypassing the LLM: --text (primary post
+          body), --title, --description (the link card on platforms that will not build one), --link
+          and repeatable --tags. A content change to an approved or published outlet drops it back to
+          draft.
+        hashes:
+          cmd.go: f1750c9e59b56311e3a3fa394146688912b5185c8bc42b87ee34047bb43d7465
+        flags:
+          - name: article
+            type: string
+            description: the article's bundle directory
+          - name: reel
+            type: string
+            description: the reel piece (a workspace slug)
+          - name: post
+            type: string
+            description: the post piece (its id, from `post new`)
+          - name: workspace
+            type: string
+            description: shorthand for --article <its bundle> --reel <slug>
+            shorthand: w
+          - name: text
+            type: string
+            description: primary post text
+          - name: title
+            type: string
+            description: title (youtube, link cards)
+          - name: description
+            type: string
+            description: one sentence for the link card on platforms that will not build one
+          - name: link
+            type: string
+            description: link url
+          - name: tags
+            type: stringslice
+            description: hashtags (repeatable)
+            default: '[]'
+      - name: show
+        description: Show an article's outlets with constraint checks
+        long_description: |-
+          Show the outlets in scope (the article's, or one piece's) with per-platform constraint checks
+          (length, tag, and field rules) so issues surface before publishing.
+        hashes:
+          cmd.go: ca3f77601d90123f1d3db2c8e9adacc7cb403fae9a1974e9e7fc9ab9793f3683
+        flags:
+          - name: article
+            type: string
+            description: the article's bundle directory
+          - name: reel
+            type: string
+            description: the reel piece (a workspace slug)
+          - name: post
+            type: string
+            description: the post piece (its id, from `post new`)
+          - name: workspace
+            type: string
+            description: shorthand for --article <its bundle> --reel <slug>
+            shorthand: w
+      - name: rm
+        description: Drop a platform from a piece
+        long_description: 'Drop a platform from a piece''s announcement set: the piece stops targeting <platform> and its record on it is deleted (spec 0062 D3). A platform that has been posted to is refused, because that record is the only ledger of the send. A post''s whole removal is `post rm`.'
+        args: ExactArgs(1)
+        hashes:
+          cmd.go: f6fcdebe8cf7e2297120b46fc45a93b88acde1101473258660af3f5963b9c8c1
+        flags:
+          - name: article
+            type: string
+            description: the article's bundle directory
+          - name: reel
+            type: string
+            description: the reel piece (a workspace slug)
+          - name: post
+            type: string
+            description: the post piece (its id, from `post new`)
+          - name: workspace
+            type: string
+            description: shorthand for --article <its bundle> --reel <slug>
+            shorthand: w
+  - name: storyboard
+    description: Author the storyboard (draft from a post or inject)
+    long_description: |-
+      Author the reel's storyboard — the ordered cards (on-screen text + vo narration + scene) that
+      drive everything downstream. `storyboard draft` seeds it from a post via the LLM, or injects a
+      provided storyboard.json verbatim. The schema matches the reference Python scripts.
+      A hand-authored storyboard.json is always accepted directly.
+    hashes:
+      cmd.go: 1355085ded482487e6aac3745657abaf8bbeaebb22310bdd6f177547ebc8c4cd
+    commands:
+      - name: draft
+        description: Draft a storyboard from a post (LLM) or inject one
+        long_description: |-
+          Draft a storyboard from a post using the LLM, or inject a ready-made one. --inject writes a
+          provided storyboard.json with no LLM call; otherwise the post is distilled into cards (one idea per
+          card, accent words marked). --workspace targets a reel; --out writes a standalone file; --theme is a
+          tone hint. Review the draft before generating media (it lands marked unreviewed).
+
+          Spends money. Drafting calls the paid chat provider once per run. Price a run first with
+          --dry-run, which calls no provider and writes nothing; --inject writes a ready-made board and
+          calls nothing either way.
+
+          If you are invoking this for someone else — an assistant driving the CLI, or the MCP tool — get
+          their agreement to the spend before you run it.
+        hashes:
+          cmd.go: a327ecf0378a43260cd51ae3d931b50b31f3e15b657cd18933d58325e5c336ba
+        flags:
+          - name: dry-run
+            type: bool
+            description: estimate what this would cost and draft nothing
+            default: "false"
+          - name: out
+            type: string
+            description: output storyboard.json path
+          - name: inject
+            type: string
+            description: write a provided storyboard.json (no LLM)
+          - name: workspace
+            type: string
+            description: reel workspace slug
+          - name: theme
+            type: string
+            description: reel theme (tone hint)
+      - name: migrate
+        description: Rewrite a storyboard onto the current schema
+        long_description: Rewrite a storyboard onto the current schema
+        args: MaximumNArgs(1)
+        hashes:
+          cmd.go: 57d8659b7e84c0f34f0f237c962168b3bcbb49cf701093903f037b9dcf11ab44
+        flags:
+          - name: all
+            type: bool
+            description: migrate every workspace under the reel root
+            default: "false"
+          - name: dry-run
+            type: bool
+            description: report what would change without writing
+            default: "false"
+  - name: studio
+    description: Run the local web studio (authoring UI over a reel workspace)
+    long_description: |-
+      Run the local web studio — the browser authoring UI over a reel workspace (author, preview,
+      render, publish). --port binds a port (0 picks a free one); --host 0.0.0.0 exposes it on the LAN.
+      Mirrors the CLI cores, so studio and CLI takes are identical.
+    hashes:
+      cmd.go: 6b4360b6fcec64d19dc9b7949e9169c3d19fcc558ac41aa1e53aa90e3fdbc066
+    mcp_enabled: false
+    flags:
+      - name: port
+        type: int
+        description: Bind port, 0 picks a free port
+        shorthand: p
+        default: "0"
+      - name: host
+        type: string
+        description: Bind host, 0.0.0.0 exposes on the LAN
+        shorthand: H
+        default: 127.0.0.1
+      - name: no-auth
+        type: bool
+        description: Disable the exposure auth token on a non-loopback bind (trusted networks only)
+  - name: theme
+    description: Manage the theme catalog (config-driven aesthetics)
+    long_description: |-
+      Manage the theme catalog: the config-driven aesthetic profiles (image style, palette, music tone,
+      voice), each identified by one keyword. Each generation command takes --theme <keyword>, falling
+      back to the catalog's single default. keryx seeds no themes; the first one added becomes the
+      default.
+    hashes:
+      cmd.go: 680259ebadda4216797c0df93ab4e9054aa65cde986571b10a029a4662bea5ba
+    commands:
+      - name: add
+        description: Register a new theme
+        long_description: |-
+          Register a new theme in the catalog. --from clones an existing theme as a starting point, and
+          repeatable --set key=value populates fields (palette, style, voice, music). A theme is an aesthetic
+          and has no type — the target supplies the format. Themes are config, never code.
+        hashes:
+          cmd.go: 6a66d862a94003909d32186278da3147f3dc2187e415396460c42c62f2f1261b
+        flags:
+          - name: from
+            type: string
+            description: clone from keyword
+          - name: set
+            type: stringarray
+            description: set key=value (repeatable)
+            default: '[]'
+      - name: edit
+        description: Edit an existing theme
+        long_description: |-
+          Change fields on an existing theme via repeatable --set key=value, using dotted paths
+          (card.style, palette.teal, voice.stability). Writes to the project's .keryx.yaml when you are
+          inside a project, otherwise to your user theme library.
+        hashes:
+          cmd.go: 0407ff5c4dbbe54741c31251aa8e133f0bc6125ee23bed5510f57f53d794471a
+        flags:
+          - name: set
+            type: stringarray
+            description: set key=value (repeatable)
+            default: '[]'
+      - name: list
+        description: List the theme catalog
+        long_description: List every theme in the catalog, marking the default and where each is defined.
+        hashes:
+          cmd.go: aa9a6034e84536a3907dd27e7d716c0db33e06dc9af78137bad670f37a777da8
+      - name: rm
+        description: Remove a theme
+        long_description: |-
+          Remove a theme from the catalog. There is no confirmation prompt. The catalog default cannot be
+          removed: point the default at another theme with `keryx theme use` first.
+        hashes:
+          cmd.go: b15700a967ea5991a309642ab4b499b5a4845bd9a017c1c8913a1edee7cae7e7
+      - name: show
+        description: Show a theme's full definition
+        long_description: |-
+          Print a theme's full definition: every field it sets, merged across scopes. Fields it does not
+          set are omitted, so what you see is what the theme actually contributes. An aspect line appears
+          only where the theme overrides a target's built-in frame.
+        hashes:
+          cmd.go: a3c0e370f58051aac9c48d69a96f1fe430ca7f4146b6b98b4ab3bd8c93ee11b8
+      - name: use
+        description: Make a theme the catalog default
+        long_description: |-
+          Make a theme the default every generation resolves to when --theme is omitted. There is one
+          default, not one per kind of output: the same aesthetic serves a cover, a card and an avatar,
+          and only the frame differs.
+
+          The write lands where the rest of your theme edits land — the project's .keryx.yaml inside a
+          project, otherwise your user config — and the command reports which file it wrote.
+        hashes:
+          cmd.go: c575899cb111d47036a5d591f1302e9d4a989a84d7fc742c12cb2409004ecc0e
+        flags:
+          - name: project
+            type: bool
+            description: write to the project's .keryx.yaml (travels with the repo, reaches CI)
+          - name: user
+            type: bool
+            description: write to your user config (applies across projects)
+      - name: promote
+        description: Copy a project theme into your user library
+        long_description: |-
+          Move a project theme into your user library, so every project can use it.
+
+          Themes are usually authored in a project, against a real reel. Promoting lifts one into your
+          user config and the project stops carrying its own copy — safe because CI publishes an
+          already-generated reel and never resolves a theme.
+        hashes:
+          cmd.go: c488cba369d5fae694f51f49595bae8103ebcaee4f18e9950abed429ab6a88c8
+      - name: pin
+        description: Copy a user theme into this project so CI resolves it
+        long_description: |-
+          Copy a theme from your user library into this project's .keryx.yaml.
+
+          A build runner has no user config, so a project that must generate unattended has to carry the
+          themes it uses. Pinning makes that dependency explicit and committable. Your library keeps its
+          copy, and inside the project the pinned one wins.
+        hashes:
+          cmd.go: 1b1acb149f77190b6237e3a2350d06d3f834d0b1d5b52fb214822fad0f6acb5c
+      - name: migrate
+        description: Move the theme catalog into ~/.keryx/themes.yaml and flatten it (spec 0047)
+        long_description: Move the theme catalog into ~/.keryx/themes.yaml and flatten it (spec 0047)
+        hashes:
+          cmd.go: 828893cfeb3633db341f730ba4a7682ce0900b599157cb34b5cd9319f46f0127
+        flags:
+          - name: dry-run
+            type: bool
+            description: report what would change without writing anything
+            default: "false"
+          - name: default
+            type: string
+            description: which theme becomes the single default, when the old per-type defaults disagree
+  - name: voice
+    description: Generate and select voice-over narration (ElevenLabs)
+    long_description: |-
+      Generate and select the voice-over narration in the configured clone voice (ElevenLabs). The take
+      workflow is gen -> pick: `voice gen` synthesizes candidates (per storyboard line, or standalone),
+      `voice pick <line> <take>` promotes one to vo/NN.mp3. Selected VO drives per-card timing at build.
+    hashes:
+      cmd.go: c7369f0a69f9844a1ec443827c5fd2dd61f1fdb7759a03153edcff33f3aa0d0e
+    commands:
+      - name: gen
+        description: Synthesize narration (standalone --text, or --takes into a workspace)
+        long_description: |-
+          Synthesize voice-over narration in the configured clone voice (ElevenLabs).
+
+          Two modes:
+            - Workspace take mode (--workspace <slug> --line N --takes M): generate M
+              candidate takes for storyboard line N into vo/takes/NN-T.mp3, then choose
+              one with `keryx voice pick <line> <take>`. Re-roll a line freely; other
+              lines' takes and selections are untouched.
+            - Standalone (--text "..." --out path.mp3): synthesize a single line straight
+              to a file, honouring the resolved theme voice.
+
+          Voice settings default from the resolved reel theme's `voice` and can be
+          overridden per call with --stability/--similarity/--style/--speed. The vo text
+          is passed through verbatim, including control tags (SSML <break>, phonetic
+          spellings). Unchanged text + settings hit the cache (no re-spend).
+
+          Spends money. Each run calls the paid voice provider and is billed per 1,000 characters of
+          narration, multiplied by --takes. Price a run first with --dry-run, which calls no provider and
+          writes nothing; an unchanged request is served from the content cache without spending.
+
+          If you are invoking this for someone else — an assistant driving the CLI, or the MCP tool — get
+          their agreement to the spend before you run it.
+        hashes:
+          cmd.go: 1158d53186cc47e871d8db39bf725debf3c3d33614b025b9d042d70d96fe359c
+        flags:
+          - name: dry-run
+            type: bool
+            description: estimate what this would cost and generate nothing
+            default: "false"
+          - name: text
+            type: string
+            description: line to narrate (standalone mode)
+          - name: out
+            type: string
+            description: output mp3 path
+          - name: voice
+            type: string
+            description: override the clone voice id
+          - name: stability
+            type: float64
+            description: override voice stability
+            default: "0.0"
+          - name: similarity
+            type: float64
+            description: override voice similarity
+            default: "0.0"
+          - name: theme
+            type: string
+            description: reel theme for voice defaults
+          - name: workspace
+            type: string
+            description: reel workspace slug (take mode)
+          - name: line
+            type: int
+            description: storyboard line index for take generation
+            default: "0"
+          - name: takes
+            type: int
+            description: number of candidate takes to generate
+            default: "0"
+          - name: style
+            type: float64
+            description: voice style/exaggeration 0-1 (higher = more expressive, can drift accent)
+            default: "0.0"
+          - name: speed
+            type: float64
+            description: speech rate 0.7 (slow) to 1.2 (fast); default 1.0
+            default: "0.0"
+          - name: model
+            type: string
+            description: TTS model id (empty = theme/default eleven_multilingual_v2)
+          - name: allow-unknown-model
+            type: bool
+            description: accept a --model outside the known allowlist
+          - name: lines
+            type: string
+            description: re-roll exactly these lines (e.g. 3,5,7 or 3-6); --line N is the single-line alias
+          - name: force
+            type: bool
+            description: bypass the content cache and regenerate (R-GEN-8)
+      - name: pick
+        description: Promote a generated VO take to the selected slot
+        long_description: |-
+          Promote a generated VO take (vo/takes/NN-T.mp3) to the selected slot (vo/NN.mp3) for that
+          storyboard line, so `reel build` uses it and the line's timing is set. Re-runnable; only the named
+          line's selection changes. Replaces the manual copy step. `voice pick <line> <take>` promotes a
+          take you chose; `voice pick --best <line>` stilt-screens the line and promotes the cleanest take
+          for you (duration + internal-silence ranking; spec 0023 R-GEN-39).
+        args: MaximumNArgs(2)
+        hashes:
+          cmd.go: bb70e4c82ca398216734ca1bb10cf159265ba3b474f526188050a4830b790e21
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+          - name: force
+            type: bool
+            description: overwrite a locked (approved) asset
+          - name: best
+            type: int
+            description: Auto-promote the cleanest take for this storyboard line (stilt-screened); replaces the <line> <take> args
+          - name: lock
+            type: bool
+            description: approve the line as well, so a re-roll refuses without --force
+            default: "false"
+      - name: takes
+        description: List VO candidate takes with durations + the selected marker
+        long_description: |-
+          List a workspace's VO candidate takes (vo/takes/NN-T.mp3) per storyboard line, with each take's
+          duration and a marker on the promoted one — so the "re-roll these lines and choose the best"
+          loop can be screened without leaving the CLI (spec 0023). Durations probe through the backend
+          selected by providers.render (best-effort: listing degrades to no durations rather than failing).
+          Actual listening stays out-of-band or in the studio. --line filters to one line; --output json
+          emits the listing for the studio / scripts. --screen stilt-screens each line — ranking takes by
+          duration deviation + internal silence and flagging lines whose best take still reads over-paused
+          (reword/respell). Pair with `voice gen --lines 3,5,7 --takes M` to re-roll a subset and
+          `voice pick <line> <take>` (or `voice pick --best <line>`) to promote a winner.
+        hashes:
+          cmd.go: 0f2ce160d361075fa94b2f3217d2f40aea955e79ef0a65e24bdab977e39b24ef
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+          - name: line
+            type: int
+            description: list only this storyboard line (0 = all)
+          - name: screen
+            type: bool
+            description: 'Stilt-screen the takes: rank by duration + internal-silence and flag over-paused lines'
+      - name: lexicon
+        description: Manage the pronunciation dictionary from a local pronunciation.yaml
+        long_description: Manage the pronunciation dictionary from a local pronunciation.yaml
+        hashes:
+          cmd.go: 12560db831bc5b2856d598357d5766756ae07c025bd26a3b6f7447a1b4908a28
+        commands:
+          - name: list
+            description: List the pronunciation rules declared in pronunciation.yaml
+            long_description: List the pronunciation rules declared in pronunciation.yaml
+            hashes:
+              cmd.go: 01914f75e5eb2d0668aec864cb2eddf45601354fc2f694fc1b7750908e467379
+            flags:
+              - name: file
+                type: string
+                description: pronunciation rules file (default pronunciation.yaml)
+          - name: add
+            description: Add or update a pronunciation rule in pronunciation.yaml
+            long_description: Add or update a pronunciation rule in pronunciation.yaml
+            hashes:
+              cmd.go: 6b389c3fa3dcca2fbdf129573fb2b231604087604949c52fec7c8558a33e27b0
+            flags:
+              - name: file
+                type: string
+                description: pronunciation rules file (default pronunciation.yaml)
+              - name: ipa
+                type: string
+                description: IPA phoneme string for the word (mutually exclusive with --alias)
+              - name: alias
+                type: string
+                description: plain-spelling alias for the word (mutually exclusive with --ipa)
+          - name: sync
+            description: Push pronunciation.yaml rules to the voice provider's dictionary
+            long_description: Push pronunciation.yaml rules to the voice provider's dictionary
+            hashes:
+              cmd.go: 063af5cc433e8e52677909299a5ca26009c2d74aa83d4d6b6e0a151b6b5f04e5
+            flags:
+              - name: file
+                type: string
+                description: pronunciation rules file (default pronunciation.yaml)
+              - name: dict
+                type: string
+                description: 'dictionary id to sync into (default: config voice.pronunciation; empty creates a new dictionary)'
+              - name: name
+                type: string
+                description: name for a newly created dictionary (only used when creating)
+              - name: theme
+                type: string
+                description: 'reel theme whose voice.pronunciation dictionary to sync into (default: the default reel theme)'
+      - name: quota
+        description: Show the voice provider's character quota (used / limit / remaining)
+        long_description: Show the voice provider's character quota (used / limit / remaining)
+        hashes:
+          cmd.go: 66c02e7dfdb4d9708be6b690a2e0b214f4423117228ab41178b8dfedada4207e
+      - name: add
+        description: Bring an audio file in as a VO take
+        long_description: Bring an audio file in as a VO take
+        hashes:
+          cmd.go: 9865b246cd3f6ebdad232a8aae6d5e784878fa2aa1c8050d1684279c44586aa2
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+          - name: line
+            type: int
+            description: storyboard line (1-based)
+          - name: file
+            type: string
+            description: audio file to import
+          - name: select
+            type: bool
+            description: promote the imported take to the selected slot
+  - name: media
+    description: Sync workspace media with the object store
+    long_description: Sync workspace media with the object store
+    hashes:
+      cmd.go: 547b312ba4f009eb366327d04a408c2ec3cace35b973e444297dc768be49ffbe
+    commands:
+      - name: push
+        description: Push changed workspace media to the object store
+        long_description: Push changed workspace media to the object store
+        hashes:
+          cmd.go: 5ab1e4b2cee8d7c56383237cbfcff67b68b7a01129288d154827419560f92a94
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+      - name: pull
+        description: Pull workspace media from the object store (hydrate a fresh clone)
+        long_description: Pull workspace media from the object store (hydrate a fresh clone)
+        hashes:
+          cmd.go: b775672325c135667c627e02a72adaad93af2f9c7d715f109ba1068caee8e746
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+          - name: force
+            type: bool
+            description: overwrite locally-modified media with the pinned versions
+      - name: versions
+        description: List a media file's version history
+        long_description: List a media file's version history
+        args: ExactArgs(1)
+        hashes:
+          cmd.go: f143a70ac1d72cba433b041aa6851fc5a5af1579cc7d7df23d28ef217854d8c8
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+      - name: rollback
+        description: Roll a media file back to an earlier version
+        long_description: Roll a media file back to an earlier version
+        args: ExactArgs(2)
+        hashes:
+          cmd.go: c598a8798ac0336bdc0c9438a971c2dd1565872bf3b5d229ceb5dcde9b027329
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+      - name: migrate
+        description: Migrate a workspace to the content-addressed layout
+        long_description: Migrate a workspace to the content-addressed layout
+        hashes:
+          cmd.go: 7be4527bc85f9d9ad948e1ce30dae23a273c45314db94787e63e86c64a2ac532
+        flags:
+          - name: workspace
+            type: string
+            description: reel workspace slug
+            shorthand: w
+          - name: dry-run
+            type: bool
+            description: report what would change without writing
+      - name: gc
+        description: Reclaim object-store blobs no workspace references
+        long_description: Reclaim object-store blobs no workspace references
+        hashes:
+          cmd.go: 0dc9b9e3810ff63a4e7b7dba119175cf316859f1840b90b38933cdd05a411eb9
+        flags:
+          - name: prune
+            type: bool
+            description: 'actually delete the orphans (default: report only)'
+  - name: font
+    description: Manage the typefaces reels are drawn with
+    long_description: Manage the typefaces reels are drawn with
+    hashes:
+      cmd.go: 5bf7e20db169163b324cdc366a6ea69fea242b319ff5b7cd72c20c4e66cb785b
+    commands:
+      - name: list
+        description: List the fonts available, and which scope each comes from
+        long_description: List the fonts available, and which scope each comes from
+        hashes:
+          cmd.go: 981dced177c6b094ade336f33d5f307a39ead557a47e21717a0222891f19010c
+        flags:
+          - name: system
+            type: bool
+            description: Include fonts installed on this machine, not just the ones keryx manages
+      - name: show
+        description: Show one font — where it resolves from, and its declared licence
+        long_description: Show one font — where it resolves from, and its declared licence
+        hashes:
+          cmd.go: 574997905d79a71236139f1d9d47eb6b2791585d86333730149bb6b0096fc20e
+      - name: add
+        description: Install a font into this project, or into your user library
+        long_description: Install a font into this project, or into your user library
+        hashes:
+          cmd.go: 36e6aaebcb574523cc4da8665cf7223f00be91b0d5abd12bb02933d4d24e2ab3
+        flags:
+          - name: user
+            type: bool
+            description: Install into your user library instead of this project
+          - name: licence
+            type: string
+            description: Record the licence this font is distributed under (never enforced)
+      - name: rm
+        description: Remove an installed font
+        long_description: Remove an installed font
+        hashes:
+          cmd.go: d1195bb6c5362e3a16f583ac5e34b20e1392ea77ea10246ca4f94efcfe3e7744
+        flags:
+          - name: user
+            type: bool
+            description: Remove from your user library instead of this project
+      - name: promote
+        description: Copy a project font into your user library
+        long_description: Copy a project font into your user library
+        hashes:
+          cmd.go: 5a7c59b4606d4b03a9b793b1badf74d336753376c893e092f6d654d930c3092e
+      - name: use
+        description: Point a theme's card text at an installed font
+        long_description: Point a theme's card text at an installed font
+        hashes:
+          cmd.go: a60fa4755be772bbab8bfbcea1dd4f800187369f99b2e60422b8e8cf857f6fb9
+        flags:
+          - name: theme
+            type: string
+            description: 'Theme to change (default: the configured default theme)'
+          - name: mono
+            type: bool
+            description: Set the monospace face (the URL closer) instead of the body face
+  - name: config
+    description: Manage configuration
+    long_description: View and change keryx configuration, and trust a project file. Withheld from the MCP surface.
+    hashes:
+      cmd.go: ed0aa6bd2326ff0fdb01aa605be8d23113aafa23dae23ff925fad47fec6ce82b
+    protected: true
+    mcp_enabled: false

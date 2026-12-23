@@ -74,6 +74,17 @@ does not compile. It holds only the functions that are missing. When nothing
 calls into it, as with a hand-written `cmd.go`, it stays gone. Use `sealed` when
 you mean it should stay gone whatever calls it.
 
+### Protect a whole command
+
+`gtb generate command protect <path>` adds the plain rule `pkg/cmd/<path>/*`,
+which covers the files in that command's folder and not its subcommands. New
+subcommands are still wired in. `unprotect` removes the line. Both only edit this
+file, so writing the rule by hand does the same.
+
+A verb that changes one command's `cmd.go` (`generate command`,
+`generate add-flag`, `annotate`, `enable mcp`, `disable mcp`) is refused while any
+rule covers that file, and changes nothing.
+
 ### Files with their own rule
 
 Most files have a recorded hash, so the generator can tell an edited one from
