@@ -845,3 +845,53 @@ func generatedAt(t *testing.T, g *Generator, path string) *ManifestCommand {
 
 	return c
 }
+
+// #339: a feature that is off does not mean the built tool lacks the command,
+// so gtb must not call it off when it cannot see.
+func TestSetMCPExposure_ABuiltinGTBCannotSee(t *testing.T) {
+	t.Parallel()
+
+	m := func() *Manifest {
+		m := &Manifest{}
+		m.Properties.Name = "mytool"
+		m.Properties.Features = []ManifestFeature{{Name: "config", Enabled: false}}
+
+		return m
+	}
+
+	for name, exposed := range map[string]bool{"turned on": true, "turned off": false} {
+		t.Run("the project's own command may add it, "+name, func(t *testing.T) {
+			t.Parallel()
+
+			owned := m()
+			owned.Commands = []ManifestCommand{{Name: "config"}}
+
+			_, err := planMCPExposure(owned, &IgnoreRules{}, []string{"config/get"}, exposed)
+			require.ErrorIs(t, err, ErrMCPCommandUnseen)
+			assert.Contains(t, errors.FlattenHints(err), "pkg/cmd/config/cmd.go")
+			assert.Contains(t, errors.FlattenHints(err), "setup.ExcludeFromMCP")
+		})
+	}
+
+	t.Run("an attached command may be it, so it is withheld", func(t *testing.T) {
+		t.Parallel()
+
+		attached := m()
+		attached.Properties.ExternalCommandsAdapter = true
+
+		plan, err := planMCPExposure(attached, &IgnoreRules{}, []string{"config/get"}, false)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"config/get"}, plan.withhold)
+		assert.Equal(t, []string{"config/get"}, plan.report.Listed)
+		assert.Empty(t, plan.report.Unchanged)
+	})
+
+	t.Run("nothing else can own it, so it is off", func(t *testing.T) {
+		t.Parallel()
+
+		plan, err := planMCPExposure(m(), &IgnoreRules{}, []string{"config/get"}, false)
+		require.NoError(t, err)
+		assert.Empty(t, plan.withhold)
+		assert.Equal(t, []string{"config/get"}, plan.report.Unchanged)
+	})
+}

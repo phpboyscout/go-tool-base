@@ -159,6 +159,10 @@ A change to either list re-renders the root.
 - **Built-ins come from a catalogue.** gtb knows the framework's built-ins and
   which feature each needs. `enable mcp` refuses a built-in of a feature the
   project does not select and names the feature to turn on.
+- **A built-in your own command may add is refused.** If the `config` feature is
+  off and the project has its own `config` command, gtb can't see whether that
+  command adds `config/get`. Decide it in that command's `cmd.go`, with
+  `setup.ExcludeFromMCP` or `setup.IncludeInMCP`.
 - **A command whose `cmd.go` a `.gtb/ignore` rule covers is refused**, and
   nothing changes. The error names the rule. Take the rule away, or add or
   remove `setup.IncludeInMCP` in the file by hand.

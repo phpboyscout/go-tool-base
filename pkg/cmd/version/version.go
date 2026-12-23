@@ -175,7 +175,7 @@ builds.`,
 		"fail with a non-zero exit when the release source is unreachable (also checks on development builds)")
 
 	// "" feature: version is a generic built-in (no feature-specific middleware).
-	return setup.IncludeInMCP(setup.AnnotateMCP(setup.Wrap("", cmd), setup.MCPReadOnly()))
+	return setup.IncludeInMCPByDefault(setup.AnnotateMCP(setup.Wrap("", cmd), setup.MCPReadOnly()))
 }
 
 // localOnly fills in what is known without the release source, and reports

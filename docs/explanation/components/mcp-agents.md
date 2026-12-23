@@ -89,6 +89,9 @@ fully usable on the CLI whatever its exposure.
 - **Withholding beats enabling.** A path on `props.Tool.MCP.Withhold` takes that
   command and everything beneath it off the surface, whatever enables it. That
   is how a tool takes a default built-in off.
+- **An author's exclusion beats a default.** `setup.ExcludeFromMCP` on a command
+  keeps it off, along with any framework default beneath it. A subcommand the
+  author enables is still on, because that decision is nearer to it.
 - **Plugins are never published.** The plugin host keeps `plugin`,
   `plugin trust` and every plugin off the surface, whatever either list says,
   because a plugin's commands come from whichever build is installed and no
@@ -206,8 +209,9 @@ Only those two verbs write the lists. `gtb set mcp.withhold` and
 ### How it works
 
 `setup.IncludeInMCP` stamps an annotation on the command, and
-`setup.IsExposedToMCP` reports whether a command carries it, with no walk up the
-tree. `pkg/mcp.BindingOptions` hands the go/mcp Cobra binding one exposure
+`setup.IsExposedToMCP` reports whether a command carries it. The framework's
+built-ins use `setup.IncludeInMCPByDefault` instead, which gives way to
+`setup.ExcludeFromMCP` on the command or any ancestor. `pkg/mcp.BindingOptions` hands the go/mcp Cobra binding one exposure
 policy: a command is bound when it carries its own enable or its path is on
 `props.Tool.MCP.Enable`, it is not a pure group, neither its path nor an
 ancestor's is on `props.Tool.MCP.Withhold`, and neither it nor an ancestor was

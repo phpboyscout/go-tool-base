@@ -106,7 +106,7 @@ pinpoint a misconfigured or missing dependency.`,
 	// root's missing-config gate must not refuse the run before it starts.
 	setup.SkipConfigCheck(cmd)
 
-	doctorCmd := setup.IncludeInMCP(setup.AnnotateMCP(setup.Wrap(p.DoctorCmd, cmd), setup.MCPReadOnly()))
+	doctorCmd := setup.IncludeInMCPByDefault(setup.AnnotateMCP(setup.Wrap(p.DoctorCmd, cmd), setup.MCPReadOnly()))
 
 	// `doctor report` — the paste-ready, redacted support bundle that wraps the
 	// health verdict with a config/paths/flags state dump. Registered (not raw

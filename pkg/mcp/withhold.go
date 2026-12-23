@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -25,6 +26,11 @@ var ErrEnabledPathNotFound = errors.NewSentinel("gtb.mcp.enabled_path_not_found"
 // list can publish (spec 0232 D10).
 var ErrEnabledPathKeptOff = errors.NewSentinel("gtb.mcp.enabled_path_kept_off", "an enabled MCP path names a command that is never published")
 
+// ErrEnabledPathExcluded reports a path on the tool's MCP enable list that
+// names a command its own code excludes with [setup.ExcludeFromMCP]. The
+// exclusion wins (spec 0232 D8).
+var ErrEnabledPathExcluded = errors.NewSentinel("gtb.mcp.enabled_path_excluded", "an enabled MCP path names a command the tool excludes")
+
 // servingCommands are the go/mcp subcommands that bind the tree.
 var servingCommands = map[string]bool{"start": true, "stream": true, "tools": true}
 
@@ -45,6 +51,10 @@ func enabling(list []string) func(*cobra.Command) bool {
 	return func(cmd *cobra.Command) bool {
 		return slices.Contains(list, pathFromRoot(cmd))
 	}
+}
+
+func excluded(cmd *cobra.Command) bool {
+	return setup.MCPExposureOf(cmd) == setup.MCPExposureExcluded
 }
 
 func pathFromRoot(cmd *cobra.Command) string {
@@ -98,28 +108,56 @@ func refusingStalePaths(p *props.Props, serve func(*cobra.Command, []string) err
 				p.Tool.Name)
 		}
 
-		if kept := keptOffPaths(cmd.Root(), p.Tool.MCP.Enable); len(kept) > 0 {
+		if kept := pathsNaming(cmd.Root(), p.Tool.MCP.Enable, setup.IsKeptOffMCP); len(kept) > 0 {
 			return errors.WithHintf(errors.Wrapf(ErrEnabledPathKeptOff, "%s", strings.Join(kept, ", ")),
 				"%s never publishes plugins or the plugin command over MCP, because an author cannot vouch for what a plugin's build will offer. "+
 					"Take the path off with `gtb disable mcp <path>`, then rebuild.",
 				p.Tool.Name)
 		}
 
+		if off := pathsNaming(cmd.Root(), p.Tool.MCP.Enable, excluded); len(off) > 0 {
+			return errors.WithHintf(errors.Wrapf(ErrEnabledPathExcluded, "%s", strings.Join(off, ", ")),
+				"%s enables these for MCP by path, and its code excludes them with setup.ExcludeFromMCP. "+
+					"Remove the ExcludeFromMCP call, or take the path off with `gtb disable mcp <path>`, then rebuild.",
+				p.Tool.Name)
+		}
+
+		if both := contradicted(cmd.Root()); len(both) > 0 {
+			p.Logger.Warn(fmt.Sprintf("Off MCP, because the code calls both setup.ExcludeFromMCP and setup.IncludeInMCP on: %s. Remove one of the calls.",
+				strings.Join(both, ", ")))
+		}
+
 		return serve(cmd, args)
 	}
 }
 
-// keptOffPaths returns the paths on list that name a command kept off MCP.
-func keptOffPaths(root *cobra.Command, list []string) []string {
-	var kept []string
+// pathsNaming returns the paths on list whose command matches.
+func pathsNaming(root *cobra.Command, list []string, matches func(*cobra.Command) bool) []string {
+	var named []string
 
 	for _, path := range list {
-		if cmd := commandBeneath(root, strings.Split(path, "/")); cmd != nil && setup.IsKeptOffMCP(cmd) {
-			kept = append(kept, path)
+		if cmd := commandBeneath(root, strings.Split(path, "/")); cmd != nil && matches(cmd) {
+			named = append(named, path)
 		}
 	}
 
-	return kept
+	return named
+}
+
+// contradicted returns the paths beneath cmd that are both excluded and
+// included in code.
+func contradicted(cmd *cobra.Command) []string {
+	var paths []string
+
+	for _, child := range cmd.Commands() {
+		if setup.IsMCPExposureContradicted(child) {
+			paths = append(paths, pathFromRoot(child))
+		}
+
+		paths = append(paths, contradicted(child)...)
+	}
+
+	return paths
 }
 
 // stalePaths returns the paths on list that name no command under root. A path

@@ -30,6 +30,12 @@ var ErrMCPBuiltinFeatureOff = errors.NewSentinel("gtb.generator.mcp_builtin_feat
 var ErrMCPKeptOff = errors.NewSentinel("gtb.generator.mcp_kept_off",
 	"the command is never published over MCP")
 
+// ErrMCPCommandUnseen is returned for a built-in whose feature is off but whose
+// root is one of the project's own commands, which may add the built-in itself.
+// gtb cannot tell, so it neither changes the command nor calls it off.
+var ErrMCPCommandUnseen = errors.NewSentinel("gtb.generator.mcp_command_unseen",
+	"gtb cannot see whether the tool has this command")
+
 // MCPExposureReport says what SetMCPExposure did with each path it was given.
 type MCPExposureReport struct {
 	// Tool is the project's tool name.
@@ -352,8 +358,24 @@ func (p *mcpPlanner) plan(path string) error {
 }
 
 // unavailable refuses to expose a built-in whose feature is off, and reports
-// one asked to go off as already off.
+// one asked to go off as already off, unless something gtb cannot see inside
+// could be serving it.
 func (p *mcpPlanner) unavailable(path string, builtin BuiltinMCPCommand) error {
+	root, _, _ := strings.Cut(path, "/")
+
+	if walkCommandPath(p.m.Commands, []string{root}) != nil {
+		return errors.WithHintf(errors.Wrapf(ErrMCPCommandUnseen, "%s", path),
+			"This project has its own %[1]s command, which may add the framework's. Decide it in %[2]s: setup.ExcludeFromMCP on %[1]s keeps the framework's commands beneath it off, "+
+				"and setup.IncludeInMCP turns one on. Then rebuild and check with `%[3]s mcp tools`.",
+			root, commandFileOf(root), p.m.Properties.Name)
+	}
+
+	if !p.exposed && !isDormantMCPPath(*p.m, path, true) {
+		p.record(path, false, decide(p.withhold, p.enable, path, false, BuiltinMCPCommand{}, false))
+
+		return nil
+	}
+
 	if p.exposed {
 		feature := builtin.missingFeature(p.m.Properties.Features)
 

@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"context"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gitlab.com/phpboyscout/go/mcp/cli"
 	mcpcobra "gitlab.com/phpboyscout/go/mcp/cobra"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -25,7 +27,8 @@ func leaf(use string) *cobra.Command {
 
 // surface binds a tree holding a built-in with two subcommands, a command
 // attached from another module, a group whose one child is stamped as
-// included, and two commands kept off MCP as the plugin host keeps its own,
+// included, two commands kept off MCP as the plugin host keeps its own, and
+// one the author excluded,
 // and returns the names of the operations the tool's lists leave.
 func surface(t *testing.T, lists props.MCPConfig) []string {
 	t.Helper()
@@ -43,7 +46,7 @@ func surface(t *testing.T, lists props.MCPConfig) []string {
 	setup.KeepOffMCP(plugin.Command)
 
 	root.AddCommand(config.Command, keys.Command, setup.Wrap("", leaf("sign")).Command, leaf("post"),
-		plugin.Command, setup.KeepOffMCP(leaf("deploy")))
+		plugin.Command, setup.KeepOffMCP(leaf("deploy")), setup.ExcludeFromMCP(setup.Wrap("", leaf("draft"))).Command)
 
 	p := &props.Props{Tool: props.Tool{Name: "tool", MCP: lists}, Logger: logger.NewNoop()}
 
@@ -107,6 +110,7 @@ func TestBindingOptions_ExposesOnlyWhatIsEnabled(t *testing.T) {
 		"a listed parent enables no child":          {enable: []string{"config", "keys"}, want: []string{"tool_keys_publish"}},
 		"a path is anchored at the root":            {enable: []string{"get", "mint"}, want: []string{"tool_keys_publish"}},
 		"a path is whole segments, not a prefix":    {enable: []string{"config/ge", "pos"}, want: []string{"tool_keys_publish"}},
+		"an excluded command stays off, listed":     {enable: []string{"draft"}, want: []string{"tool_keys_publish"}},
 		"a command kept off stays off, listed":      {enable: []string{"deploy", "plugin/trust"}, want: []string{"tool_keys_publish"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -165,6 +169,75 @@ func TestNewCmdMCP_RefusesToServeOnAnEnabledPathKeptOff(t *testing.T) {
 			assert.NotContains(t, err.Error(), "post", "a path that may be published is not reported")
 		})
 	}
+}
+
+// Spec 0232 D8: an exclusion in the code beats an enable for the same command,
+// and beats the framework's own defaults beneath it.
+func TestNewCmdMCP_AnExclusionHolds(t *testing.T) {
+	t.Parallel()
+
+	build := func(t *testing.T, enable ...string) (*cobra.Command, interface{ Contains(string) bool }, string) {
+		t.Helper()
+
+		log := logger.NewBuffer()
+		p := &props.Props{Tool: props.Tool{Name: "tool", MCP: props.MCPConfig{Enable: enable}}, Logger: log}
+
+		config := setup.Wrap(props.ConfigCmd, &cobra.Command{Use: "config", Short: "c", RunE: setup.GroupRunE})
+		config.Register(
+			setup.IncludeInMCPByDefault(setup.Wrap(props.ConfigCmd, leaf("get"))),
+			setup.IncludeInMCPByDefault(setup.Wrap(props.ConfigCmd, leaf("list"))),
+			setup.IncludeInMCP(setup.Wrap(props.ConfigCmd, leaf("show"))),
+			setup.IncludeInMCP(setup.ExcludeFromMCP(setup.Wrap(props.ConfigCmd, leaf("edit")))),
+		)
+		setup.ExcludeFromMCP(config)
+
+		root := &cobra.Command{Use: "tool", SilenceUsage: true, SilenceErrors: true}
+		root.AddCommand(config.Command, setup.ExcludeFromMCP(setup.Wrap("", leaf("post"))).Command,
+			mcp.NewCmdMCP(p, &slog.LevelVar{}, cli.WithBinding(mcpcobra.WithExecutable(os.Args[0]))).Command)
+
+		out := filepath.Join(t.TempDir(), "tools.json")
+		root.SetArgs([]string{"mcp", "tools", "--output", out})
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+
+		return root, log, out
+	}
+
+	served := func(t *testing.T, out string) []string {
+		t.Helper()
+
+		raw, err := os.ReadFile(out)
+		require.NoError(t, err)
+
+		return toolNames(t, []byte(`{"tools":`+string(raw)+`}`))
+	}
+
+	t.Run("over the defaults beneath it", func(t *testing.T) {
+		t.Parallel()
+
+		root, log, out := build(t)
+		require.NoError(t, root.Execute())
+		assert.Equal(t, []string{"tool_config_show"}, served(t, out))
+		assert.True(t, log.Contains("on: config/edit."), "a command both excluded and included is named")
+	})
+
+	t.Run("but a subcommand enabled by path is on", func(t *testing.T) {
+		t.Parallel()
+
+		root, _, out := build(t, "config/get")
+		require.NoError(t, root.Execute())
+		assert.Equal(t, []string{"tool_config_get", "tool_config_show"}, served(t, out))
+	})
+
+	t.Run("an enabled path naming the excluded command is refused", func(t *testing.T) {
+		t.Parallel()
+
+		root, _, _ := build(t, "post", "config/get")
+		err := root.Execute()
+		require.ErrorIs(t, err, mcp.ErrEnabledPathExcluded)
+		assert.Contains(t, err.Error(), "post")
+		assert.NotContains(t, err.Error(), "config/get")
+	})
 }
 
 func runMCP(t *testing.T, author props.Tool, args ...string) error {
