@@ -169,15 +169,33 @@ The protected set is the exact list in
 
 - `update.require_signature`, `update.require_checksum`,
   `update.require_external_crosscheck`, `update.policy`, `update.key_source`,
-  `update.external_key_email`, `update.rotation.enabled`
-- `telemetry.enabled`, `telemetry.consent`
+  `update.external_key_email`, `update.rotation.enabled`,
+  `update.checksum_asset_name`, `update.signature_asset_name`
+- `telemetry.enabled`, `telemetry.consent`, `telemetry.local_only`, and the
+  `endpoint`, `headers` and `insecure` keys under `telemetry`,
+  `telemetry.tracing`, `telemetry.metrics` and `telemetry.logs`
+- where a forge is: `vcs.provider`, every `url` key in a forge's section
+  (`gitlab.url.api`, `github.url.upload`, `gitea.<source>.url.api`, …) and the
+  whole `direct` section
+- where prompts go: `ai.provider`, `ai.base_url`, `ai.project`, `ai.location`,
+  `ai.fallback` and `ai.claude.local`. `ai.model` and `ai.request_timeout` stay
+  ordinary workflow keys.
 - every credential subtree: any path with an `auth` segment (`github.auth.env`,
   `gitlab.auth.value`, …), plus `anthropic.api`, `openai.api`, `gemini.api`,
-  `azure.api` and `bitbucket.app_password`
+  `azure.api`, `bitbucket.username`, `bitbucket.app_password` and
+  `bitbucket.keychain`
 - the plugin host: every `plugin_host.*` key, and every `.env`, `.keychain` and
   `.value` key under `plugins.<name>.`, so a project file can neither redirect a
   plugin's secret nor supply one. A plugin's other settings under
   `plugins.<name>` are ordinary workflow keys.
+
+A section holding any of these must be a map. A bare value there (`update:` with
+nothing under it, or `gitlab: off`) would replace your own settings for the whole
+section, so it is ignored too.
+
+A repository whose project file names a self-hosted forge or an AI provider needs
+`<tool> config trust` once per person, and again when the file changes. Without
+it, set those keys in your own config, the environment or flags.
 
 Stripping is never silent. Each decode logs one WARN naming the file and the keys:
 
