@@ -152,7 +152,7 @@ func TestPluginTrust_MarksWhatANewBuildAsksFor(t *testing.T) {
 	f := newHostFixture(t)
 	f.host.Getenv = func(string) string { return "" }
 
-	pluginhost.DescribeAs(f.host, &pluginv1.DescribeResponse{Secrets: []string{"plugins.heavy.token"}})
+	pluginhost.DescribeAs(f.host, &pluginv1.DescribeResponse{Root: heavyRoot(), Secrets: []string{"plugins.heavy.token"}})
 
 	out, err := f.run(t, "trust", "heavy")
 	require.NoError(t, err)
@@ -160,7 +160,7 @@ func TestPluginTrust_MarksWhatANewBuildAsksFor(t *testing.T) {
 	assert.NotContains(t, out, "(new)")
 	assert.NotContains(t, out, "proxy password")
 
-	pluginhost.DescribeAs(f.host, &pluginv1.DescribeResponse{Secrets: []string{"plugins.heavy.key"}})
+	pluginhost.DescribeAs(f.host, &pluginv1.DescribeResponse{Root: heavyRoot(), Secrets: []string{"plugins.heavy.key"}})
 	f.build(t, "plugin v2", &pluginKey)
 
 	out, err = f.run(t, "trust", "heavy")
@@ -628,4 +628,8 @@ func TestChecks_Revocation(t *testing.T) {
 
 		assert.Equal(t, "fail", f.check(t, revocationCheck).Status)
 	})
+}
+
+func heavyRoot() *pluginv1.Command {
+	return &pluginv1.Command{Name: "heavy", Commands: []*pluginv1.Command{{Name: "lift", Runnable: true}}}
 }

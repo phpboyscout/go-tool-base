@@ -34,11 +34,11 @@ func TestPayload_RefusesAConfigKeyNamingAHostCredential(t *testing.T) {
 
 			desc := &pluginv1.DescribeResponse{Config: schema, ConfigKeys: []*pluginv1.ConfigKey{{Key: key, Field: "name"}}}
 
-			_, err := payloadHost(t, "").payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{key}})
+			_, err := payloadHost(t, "").checkedPayload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{key}})
 			require.ErrorIs(t, err, ErrConfigRefused)
 			require.ErrorContains(t, err, key, "the refusal names the key")
 
-			require.ErrorIs(t, refuseConfigKeys("noddy", describedMessage(desc), desc.GetConfigKeys(), nil), ErrConfigRefused, "and trust refuses it too")
+			require.ErrorIs(t, checkAtTrust(desc), ErrConfigRefused, "and trust refuses it too")
 		})
 	}
 }
@@ -54,7 +54,7 @@ func TestPayload_AKeyNearAHostCredentialStillWorks(t *testing.T) {
 
 			desc := &pluginv1.DescribeResponse{Config: schema, ConfigKeys: []*pluginv1.ConfigKey{{Key: key, Field: "name"}}}
 
-			require.NoError(t, refuseConfigKeys("noddy", describedMessage(desc), desc.GetConfigKeys(), nil), "a scalar field at a key no pattern covers reads no credential")
+			require.NoError(t, checkAtTrust(desc), "a scalar field at a key no pattern covers reads no credential")
 		})
 	}
 }
@@ -68,27 +68,25 @@ func TestRefuseHostCredentials_FollowsTheFieldAKeyFills(t *testing.T) {
 
 	for _, tc := range []struct {
 		key, field string
-		refused    bool
+		refused    error
 	}{
-		{"github", "forge", false},
-		{"github", "forge_auth", true},
-		{"github.auth", "auth", true},
-		{"github", "extra", true},
-		{"github.auth", "extra", true},
-		{"log", "forge", false},
-		{"github", "node", true},
-		{"github", "renamed", true},
-		{"github", "nope", false},
-		{"github", "forge.url.deeper", false},
+		{"github", "forge", nil},
+		{"github", "forge_auth", ErrConfigRefused},
+		{"github.auth", "auth", ErrConfigRefused},
+		{"github", "extra", ErrPluginDefinition},
+		{"github.auth", "extra", ErrPluginDefinition},
+		{"log", "forge", nil},
+		{"github", "node", ErrPluginDefinition},
+		{"github", "renamed", ErrConfigRefused},
 	} {
 		t.Run(tc.key+"->"+tc.field, func(t *testing.T) {
 			t.Parallel()
 
 			desc := &pluginv1.DescribeResponse{Config: schema, ConfigKeys: []*pluginv1.ConfigKey{{Key: tc.key, Field: tc.field}}}
 
-			err := refuseConfigKeys("noddy", describedMessage(desc), desc.GetConfigKeys(), nil)
-			if tc.refused {
-				require.ErrorIs(t, err, ErrConfigRefused)
+			err := checkAtTrust(desc)
+			if tc.refused != nil {
+				require.ErrorIs(t, err, tc.refused)
 				require.ErrorContains(t, err, tc.key)
 
 				return
@@ -101,7 +99,7 @@ func TestRefuseHostCredentials_FollowsTheFieldAKeyFills(t *testing.T) {
 
 // A schema the host cannot read is refused at the run, so trust still checks
 // the keys by name.
-func TestRefuseConfigKeys_AnUnreadableSchemaStillChecksByName(t *testing.T) {
+func TestCheckDefinition_AnUnreadableSchemaStillChecksByName(t *testing.T) {
 	t.Parallel()
 
 	desc := &pluginv1.DescribeResponse{
@@ -109,8 +107,7 @@ func TestRefuseConfigKeys_AnUnreadableSchemaStillChecksByName(t *testing.T) {
 		ConfigKeys: []*pluginv1.ConfigKey{{Key: "github.auth.value", Field: "name"}},
 	}
 
-	require.Nil(t, describedMessage(desc))
-	require.ErrorIs(t, refuseConfigKeys("noddy", describedMessage(desc), desc.GetConfigKeys(), nil), ErrConfigRefused)
+	require.ErrorIs(t, checkAtTrust(desc), ErrPluginDefinition)
 }
 
 // credentialTestSchema is a payload message whose fields fill from config keys
@@ -222,15 +219,19 @@ func TestPayload_RefusesAKeyWhoseFieldWouldReadAHostCredential(t *testing.T) {
 	const forgeAuth = "github:\n  auth:\n    value: s3cret\n"
 
 	// Each config fits its field, so only the credential check can refuse it.
-	for name, tc := range map[string]struct{ key, field, config string }{
-		"forge_auth":       {"github", "forge_auth", forgeAuth},
-		"extra":            {"github", "extra", forgeAuth},
-		"node":             {"github", "node", forgeAuth},
-		"renamed":          {"github", "renamed", forgeAuth},
-		"a map of strings": {"log", "labels", "log:\n  level: s3cret\n"},
+	for name, tc := range map[string]struct {
+		key, field, config string
+		is                 error
+	}{
+		"forge_auth":       {"github", "forge_auth", forgeAuth, ErrConfigRefused},
+		"extra":            {"github", "extra", forgeAuth, ErrPluginDefinition},
+		"node":             {"github", "node", forgeAuth, ErrPluginDefinition},
+		"renamed":          {"github", "renamed", forgeAuth, ErrConfigRefused},
+		"a map of strings": {"log", "labels", "log:\n  level: s3cret\n", ErrPluginDefinition},
 		"a config source read whole": {
 			"config.sources.team", "extra",
 			"config:\n  sources:\n    team:\n      kind: vault\n      auth:\n        value: s3cret\n",
+			ErrPluginDefinition,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -238,10 +239,10 @@ func TestPayload_RefusesAKeyWhoseFieldWouldReadAHostCredential(t *testing.T) {
 
 			desc := &pluginv1.DescribeResponse{Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: tc.key, Field: tc.field}}}
 
-			require.ErrorIs(t, refuseConfigKeys("noddy", describedMessage(desc), desc.GetConfigKeys(), nil), ErrConfigRefused, "trust refuses it")
+			require.ErrorIs(t, checkAtTrust(desc), tc.is, "trust refuses it")
 
-			out, err := payloadHost(t, tc.config).payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{tc.key}})
-			require.ErrorIs(t, err, ErrConfigRefused)
+			out, err := payloadHost(t, tc.config).checkedPayload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{tc.key}})
+			require.ErrorIs(t, err, tc.is)
 			require.ErrorContains(t, err, "host credential")
 			require.NotContains(t, err.Error(), "is a host credential", "the key is not one; the field reads it whole")
 			require.NotContains(t, string(out), "s3cret")
@@ -250,7 +251,7 @@ func TestPayload_RefusesAKeyWhoseFieldWouldReadAHostCredential(t *testing.T) {
 
 	desc := &pluginv1.DescribeResponse{Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "github", Field: "forge"}}}
 
-	out, err := payloadHost(t, "github:\n  url: https://github.example\n").payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{"github.url"}})
+	out, err := payloadHost(t, "github:\n  url: https://github.example\n").checkedPayload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{"github.url"}})
 	require.NoError(t, err, "a message with no field below a credential is read")
 	require.Contains(t, string(out), "github.example")
 }
@@ -262,5 +263,5 @@ func TestPayload_ReadsThePluginsOwnSectionWhole(t *testing.T) {
 
 	desc := &pluginv1.DescribeResponse{Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "plugins.noddy.extra", Field: "extra"}}}
 
-	require.NoError(t, refuseConfigKeys("noddy", describedMessage(desc), desc.GetConfigKeys(), nil))
+	require.NoError(t, checkAtTrust(desc))
 }

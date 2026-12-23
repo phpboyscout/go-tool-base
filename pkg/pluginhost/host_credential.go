@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"gitlab.com/phpboyscout/go/errors"
+	"gitlab.com/phpboyscout/go/plugin"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -24,38 +26,55 @@ var hostCredentialNames = [][]string{
 	{strings.TrimPrefix(credentialposture.DualCredential("").Keychain, ".")},
 }
 
-// describedMessage is the payload message desc declares, or nil when it
-// declares none or one the host cannot read, which the run refuses.
-func describedMessage(desc *pluginv1.DescribeResponse) protoreflect.MessageDescriptor {
-	if desc.GetConfig().GetMessage() == "" {
-		return nil
-	}
-
-	md, err := payloadDescriptor(desc.GetConfig())
+// refuseHostCredentials refuses a config key that reads a path gtb keeps a
+// credential at, under any name its fields can be read by (spec 0223 D80).
+func refuseHostCredentials(name string, desc *pluginv1.DescribeResponse) error {
+	_, read, err := plugin.ConfigPaths(name, desc)
 	if err != nil {
-		return nil
+		return errors.Wrapf(ErrPluginDefinition, "%s: %v", name, err)
 	}
 
-	return md
+	for _, path := range read {
+		if !ownKey(name, path) && isHostCredential(strings.ReplaceAll(path, listMark, "")) {
+			return askAsSecret(errors.Wrapf(ErrConfigRefused, "%s would read the host credential %s", name, path))
+		}
+	}
+
+	return nil
 }
 
-// fieldAt is the field a config key's dotted field path names in md, or nil.
-func fieldAt(md protoreflect.MessageDescriptor, path string) protoreflect.FieldDescriptor {
-	var f protoreflect.FieldDescriptor
+// credentialBelow is the first path a field of md is read at, below at, that
+// names a host credential. The definition check has refused a message that
+// holds itself, so this ends.
+func credentialBelow(md protoreflect.MessageDescriptor, at string) string {
+	fields := md.Fields()
 
-	for _, n := range strings.Split(path, ".") {
-		if md == nil {
-			return nil
+	for i := range fields.Len() {
+		f := fields.Get(i)
+
+		for _, n := range plugin.FieldNames(f) {
+			path := joinKey(at, n)
+
+			sub := entryMessage(f)
+			if sub == nil {
+				if isHostCredential(path) {
+					return path
+				}
+
+				continue
+			}
+
+			if f.IsMap() {
+				path += mapMark
+			}
+
+			if found := credentialBelow(sub, path); found != "" {
+				return found
+			}
 		}
-
-		if f = fieldNamed(md, n); f == nil {
-			return nil
-		}
-
-		md = f.Message()
 	}
 
-	return f
+	return ""
 }
 
 func isHostCredential(key string) bool {

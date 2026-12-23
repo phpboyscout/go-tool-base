@@ -72,7 +72,7 @@ func TestPayload_LeavesOutAnUntrustedProjectFilesValues(t *testing.T) {
 
 			var stderr bytes.Buffer
 
-			data, err := h.payload(t.Context(), &stderr, "noddy", desc, Record{ApprovedKeys: []string{tc.key}})
+			data, err := h.checkedPayload(t.Context(), &stderr, "noddy", desc, Record{ApprovedKeys: []string{tc.key}})
 			require.NoError(t, err)
 			assert.NotContains(t, string(data), "theirs")
 			assert.Contains(t, string(data), tc.want)
@@ -111,7 +111,7 @@ func TestPayload_UntrustedWarningFollowsTheLogFormat(t *testing.T) {
 
 		var out bytes.Buffer
 
-		_, err := h.payload(t.Context(), &out, "noddy", desc, Record{ApprovedKeys: []string{"greeting"}})
+		_, err := h.checkedPayload(t.Context(), &out, "noddy", desc, Record{ApprovedKeys: []string{"greeting"}})
 		require.NoError(t, err)
 
 		return out.Bytes(), userFile, projectFile
@@ -141,7 +141,7 @@ func TestPayload_AMessageMergesWithoutTheUntrustedFile(t *testing.T) {
 
 	var stderr bytes.Buffer
 
-	data, err := h.payload(t.Context(), &stderr, "noddy", desc, Record{ApprovedKeys: []string{"github.url"}})
+	data, err := h.checkedPayload(t.Context(), &stderr, "noddy", desc, Record{ApprovedKeys: []string{"github.url"}})
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "https://mine.example")
 	assert.Contains(t, stderr.String(), `"github.url"`)
@@ -159,7 +159,7 @@ func TestPayload_NoWarningForAFieldThePluginDoesNotDeclare(t *testing.T) {
 
 	var stderr bytes.Buffer
 
-	data, err := h.payload(t.Context(), &stderr, "noddy", desc, Record{ApprovedKeys: []string{"github.url"}})
+	data, err := h.checkedPayload(t.Context(), &stderr, "noddy", desc, Record{ApprovedKeys: []string{"github.url"}})
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "https://mine.example")
 	assert.Empty(t, stderr.String())

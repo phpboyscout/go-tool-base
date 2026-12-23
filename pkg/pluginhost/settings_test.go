@@ -14,8 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go/config"
-
-	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 func TestLaunchRequest_CarriesTheHostsProxyAndCertificates(t *testing.T) {
@@ -34,7 +32,7 @@ func TestLaunchRequest_CarriesTheHostsProxyAndCertificates(t *testing.T) {
 	req := h.launchRequest()
 
 	assert.Equal(t, "1.2.3", req.GetHostVersion())
-	assert.Empty(t, req.GetHostSigner(), "a host built without release keys declares no signer")
+	assert.Empty(t, req.GetHostSigners(), "a host built without release keys declares no signer")
 	assert.Equal(t, "http://lower.internal:3128", req.GetHttpsProxy(), "the lower-case name counts, as Go's own lookup does")
 	assert.Equal(t, "http://upper.internal:3128", req.GetHttpProxy())
 	assert.Equal(t, "localhost", req.GetNoProxy())
@@ -64,8 +62,9 @@ func TestLaunchRequest_PluginHostSettingsWinOverTheEnvironment(t *testing.T) {
 	assert.Equal(t, "/etc/ssl/certs", req.GetSslCertDir(), "a setting replaces only what it names")
 }
 
-func TestLaunchRequest_DeclaresTheReleaseKeysTheHostWasBuiltWith(t *testing.T) {
-	t.Parallel()
+// releaseKey is a new release key's armoured public half, and its fingerprint.
+func releaseKey(t *testing.T) ([]byte, string) {
+	t.Helper()
 
 	entity, err := openpgp.NewEntity("release", "", "release@example.invalid",
 		&packet.Config{Algorithm: packet.PubKeyAlgoEdDSA, Curve: packet.Curve25519})
@@ -78,14 +77,25 @@ func TestLaunchRequest_DeclaresTheReleaseKeysTheHostWasBuiltWith(t *testing.T) {
 	require.NoError(t, entity.Serialize(w))
 	require.NoError(t, w.Close())
 
-	h := &Host{Getenv: func(string) string { return "" }}
-	h.Tool = props.Tool{}
-	h.Tool.Signing.EmbeddedKeys = [][]byte{pub.Bytes()}
+	return pub.Bytes(), strings.ToUpper(hex.EncodeToString(entity.PrimaryKey.Fingerprint))
+}
 
-	assert.Equal(t, strings.ToUpper(hex.EncodeToString(entity.PrimaryKey.Fingerprint)), h.launchRequest().GetHostSigner())
+func TestLaunchRequest_DeclaresEveryReleaseKeyTheHostWasBuiltWith(t *testing.T) {
+	t.Parallel()
+
+	first, firstPrint := releaseKey(t)
+	second, secondPrint := releaseKey(t)
+
+	h := &Host{Getenv: func(string) string { return "" }}
+
+	h.Tool.Signing.EmbeddedKeys = [][]byte{first}
+	assert.Equal(t, []string{firstPrint}, h.launchRequest().GetHostSigners(), "spec 0223 D78")
+
+	h.Tool.Signing.EmbeddedKeys = [][]byte{first, second}
+	assert.ElementsMatch(t, []string{firstPrint, secondPrint}, h.launchRequest().GetHostSigners(), "spec 0223 D78")
 
 	h.Tool.Signing.EmbeddedKeys = [][]byte{[]byte("not a key")}
-	assert.Empty(t, h.launchRequest().GetHostSigner(), "keys that do not load declare no signer")
+	assert.Empty(t, h.launchRequest().GetHostSigners(), "keys that do not load declare no signer")
 }
 
 func TestHost_DefaultsToTheProcesssEnvironment(t *testing.T) {

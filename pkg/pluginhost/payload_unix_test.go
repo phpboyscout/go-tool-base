@@ -68,13 +68,13 @@ func TestRun_ConfigThePayloadCannotTakeIsRefused(t *testing.T) {
 	}
 }
 
-func TestRefuseSchema_ASecretCannotBeAPayloadField(t *testing.T) {
+func TestCheckDefinition_ASecretCannotBeAPayloadField(t *testing.T) {
 	t.Parallel()
 
 	md := (&pluginv1.FlagValue{}).ProtoReflect().Descriptor()
 
-	require.ErrorIs(t, refuseSchema(md, "noddy", []string{"plugins.noddy.name"}), ErrConfigRefused, "D49")
-	require.NoError(t, refuseSchema(md, "noddy", []string{"plugins.noddy.token"}))
+	require.ErrorIs(t, checkSchema(md, []string{"plugins.noddy.name"}), ErrPluginDefinition, "D49")
+	require.NoError(t, checkSchema(md, []string{"plugins.noddy.token"}))
 }
 
 func TestTrust_ApprovesTheConfigKeysThePluginLists(t *testing.T) {
@@ -98,13 +98,13 @@ func TestByFieldName_MatchesEitherNameIgnoringCase(t *testing.T) {
 	assert.Equal(t, map[string]any{"default_value": "x", "colour": "red", "usage": "u"}, got)
 }
 
-func TestRefuseSchema_ComparesEveryNameIgnoringCase(t *testing.T) {
+func TestCheckDefinition_ComparesEveryNameIgnoringCase(t *testing.T) {
 	t.Parallel()
 
 	md := (&pluginv1.Flag{}).ProtoReflect().Descriptor()
 
 	for _, secret := range []string{"plugins.noddy.DefaultValue", "plugins.noddy.default_value", "plugins.noddy.defaultvalue.inner"} {
-		require.ErrorIs(t, refuseSchema(md, "noddy", []string{secret}), ErrConfigRefused, secret)
+		require.ErrorIs(t, checkSchema(md, []string{secret}), ErrPluginDefinition, secret)
 	}
 }
 
@@ -247,8 +247,8 @@ func TestPayload_RefusesASchemaOrKeyForASecret(t *testing.T) {
 
 			h := payloadHost(t, "")
 
-			_, err := h.payload(t.Context(), io.Discard, "noddy", desc, Record{})
-			require.ErrorIs(t, err, ErrConfigRefused, "refused for the schema alone, with no config set (D49)")
+			_, err := h.checkedPayload(t.Context(), io.Discard, "noddy", desc, Record{})
+			require.ErrorIs(t, err, ErrPluginDefinition, "refused for the schema alone, with no config set (D49)")
 		})
 	}
 }
@@ -262,8 +262,8 @@ func TestPayload_RefusesASecretOutsideThePluginsSection(t *testing.T) {
 
 			h := payloadHost(t, "plugins:\n  noddy:\n    token:\n      value: s3cret\n")
 
-			_, err := h.payload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Secrets: []string{secret}}, Record{})
-			require.ErrorIs(t, err, ErrSecretRefused, "refused even with no config schema (D42)")
+			_, err := h.checkedPayload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Secrets: []string{secret}}, Record{})
+			require.ErrorIs(t, err, ErrPluginDefinition, "refused even with no config schema (D42)")
 		})
 	}
 }
@@ -366,11 +366,11 @@ func TestPayload_ASchemaReadWholeCannotHaveASecret(t *testing.T) {
 	h := payloadHost(t, "plugins:\n  noddy:\n    name: kettle\n")
 	schema := schemaOf(&structpb.Struct{})
 
-	err := payloadOf(t, h, &pluginv1.DescribeResponse{Config: schema, Secrets: []string{"plugins.noddy.token"}}, Record{}, &structpb.Struct{})
-	require.ErrorIs(t, err, ErrConfigRefused, "listed")
+	err := checkAtTrust(&pluginv1.DescribeResponse{Config: schema, Secrets: []string{"plugins.noddy.token"}})
+	require.ErrorIs(t, err, ErrPluginDefinition, "listed")
 
-	err = payloadOf(t, h, &pluginv1.DescribeResponse{Config: schema}, Record{ApprovedSecrets: []string{"plugins.noddy.token"}}, &structpb.Struct{})
-	require.ErrorIs(t, err, ErrConfigRefused, "approved, and no longer listed")
+	_, err = h.checkedPayload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schema}, Record{ApprovedSecrets: []string{"plugins.noddy.token"}})
+	require.ErrorIs(t, err, ErrPluginDefinition, "approved, and no longer listed")
 
 	got := &structpb.Struct{}
 	require.NoError(t, payloadOf(t, h, &pluginv1.DescribeResponse{Config: schema}, Record{}, got))
@@ -440,12 +440,12 @@ func TestPayload_TwoMembersOfAOneofAreRefused(t *testing.T) {
 
 	h := payloadHost(t, "plugins:\n  noddy:\n    left: l\n    right: r\n")
 
-	_, err := h.payload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schemaOf(dynamicpb.NewMessage(md))}, Record{})
+	_, err := h.checkedPayload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schemaOf(dynamicpb.NewMessage(md))}, Record{})
 	require.ErrorIs(t, err, ErrConfigRefused)
 	assert.Contains(t, err.Error(), "plugins.noddy.left and plugins.noddy.right are both set, and only one of choice may be")
 }
 
-func TestRefuseSchema_TwoFieldsOneKeyCouldName(t *testing.T) {
+func TestCheckDefinition_TwoFieldsOneKeyCouldName(t *testing.T) {
 	t.Parallel()
 
 	field := func(name, json string) *descriptorpb.FieldDescriptorProto {
@@ -480,33 +480,33 @@ func TestRefuseSchema_TwoFieldsOneKeyCouldName(t *testing.T) {
 	}{
 		"at the top": {
 			testMessage(t, nil, field("name", "name"), field("Name", "Name")),
-			"test.Test has two fields named name ignoring case: Name and name",
+			"test.Test has two fields named name ignoring case, name and Name",
 		},
 		"by a JSON name": {
 			testMessage(t, nil, field("foo_bar", "fooBar"), field("FooBar", "FooBar")),
-			"test.Test has two fields named foobar ignoring case: FooBar and foo_bar",
+			"test.Test has two fields named foobar ignoring case, foo_bar and FooBar",
 		},
 		"in a nested message": {
 			testMessageWith(t, nil, []*descriptorpb.DescriptorProto{colliding},
 				inner("inner", descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL, ".test.Test.Inner")),
-			"test.Test.Inner has two fields named name ignoring case: Name and name",
+			"test.Test.Inner has two fields named name ignoring case, name and Name",
 		},
 		"in a list element": {
 			testMessageWith(t, nil, []*descriptorpb.DescriptorProto{colliding},
 				inner("items", descriptorpb.FieldDescriptorProto_LABEL_REPEATED, ".test.Test.Inner")),
-			"test.Test.Inner has two fields named name ignoring case: Name and name",
+			"test.Test.Inner has two fields named name ignoring case, name and Name",
 		},
 		"in a map value": {
 			testMessageWith(t, nil, []*descriptorpb.DescriptorProto{colliding, entry},
 				inner("by_name", descriptorpb.FieldDescriptorProto_LABEL_REPEATED, ".test.Test.ByNameEntry")),
-			"test.Test.Inner has two fields named name ignoring case: Name and name",
+			"test.Test.Inner has two fields named name ignoring case, name and Name",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			err := refuseSchema(tc.md, "noddy", nil)
-			require.ErrorIs(t, err, ErrConfigRefused)
+			err := checkSchema(tc.md, nil)
+			require.ErrorIs(t, err, ErrPluginDefinition)
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
@@ -520,28 +520,32 @@ func TestPayload_AFieldIsFilledOnce(t *testing.T) {
 	for name, tc := range map[string]struct {
 		settings string
 		keys     []*pluginv1.ConfigKey
+		is       error
+		want     string
 	}{
 		"by the section and a config key": {
 			"greeting: hello\nplugins:\n  noddy:\n    name: kettle\n",
 			[]*pluginv1.ConfigKey{{Key: "greeting", Field: "name"}},
+			ErrConfigRefused, "plugins.noddy.name and greeting both set the field name",
 		},
 		"by two config keys": {
 			"greeting: hello\nfarewell: bye\n",
 			[]*pluginv1.ConfigKey{{Key: "greeting", Field: "name"}, {Key: "farewell", Field: "name"}},
+			ErrPluginDefinition, `config keys "greeting" and "farewell" both fill the field name`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := payloadHost(t, tc.settings).payload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schema, ConfigKeys: tc.keys},
+			_, err := payloadHost(t, tc.settings).checkedPayload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schema, ConfigKeys: tc.keys},
 				Record{ApprovedKeys: []string{"greeting", "farewell"}})
-			require.ErrorIs(t, err, ErrConfigRefused)
-			assert.Contains(t, err.Error(), "the field name is already set")
+			require.ErrorIs(t, err, tc.is)
+			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
 }
 
-func TestRefuseSchema_AFieldReadWholeCannotSitAboveASecret(t *testing.T) {
+func TestCheckDefinition_AFieldReadWholeCannotSitAboveASecret(t *testing.T) {
 	t.Parallel()
 
 	structField := func(name string, label descriptorpb.FieldDescriptorProto_Label) *descriptorpb.FieldDescriptorProto {
@@ -585,9 +589,9 @@ func TestRefuseSchema_AFieldReadWholeCannotSitAboveASecret(t *testing.T) {
 
 			h := payloadHost(t, "plugins:\n  noddy:\n    extra:\n      token:\n        value: s3cret\n")
 
-			_, err := h.payload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schemaOf(dynamicpb.NewMessage(md)), Secrets: []string{secret}}, Record{})
-			require.ErrorIs(t, err, ErrConfigRefused, "a well-known type or a list is read whole, so it would carry the secret (D73)")
-			assert.Contains(t, err.Error(), "would read its secret "+secret)
+			_, err := h.checkedPayload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schemaOf(dynamicpb.NewMessage(md)), Secrets: []string{secret}}, Record{})
+			require.ErrorIs(t, err, ErrPluginDefinition, "a well-known type or a list is read whole, so it would carry the secret (D73)")
+			assert.Contains(t, err.Error(), "would read the secret "+secret)
 		})
 	}
 }
@@ -604,23 +608,26 @@ func TestPayload_OneofMembersFromConfigKeysAreRefused(t *testing.T) {
 	for name, tc := range map[string]struct {
 		settings string
 		keys     []*pluginv1.ConfigKey
+		want     string
 	}{
 		"one in the section, one by a config key": {
 			"r: R\nplugins:\n  noddy:\n    left: L\n",
 			[]*pluginv1.ConfigKey{{Key: "r", Field: "right"}},
+			"plugins.noddy.left sets the field left and r sets right, and only one of them may be set",
 		},
 		"each by a config key": {
 			"l: L\nr: R\n",
 			[]*pluginv1.ConfigKey{{Key: "l", Field: "left"}, {Key: "r", Field: "right"}},
+			"l sets the field left and r sets right, and only one of them may be set",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := payloadHost(t, tc.settings).payload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schema, ConfigKeys: tc.keys},
+			_, err := payloadHost(t, tc.settings).checkedPayload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schema, ConfigKeys: tc.keys},
 				Record{ApprovedKeys: []string{"l", "r"}})
 			require.ErrorIs(t, err, ErrConfigRefused)
-			assert.Contains(t, err.Error(), "r: the field right shares a oneof with left, which is already set")
+			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
 }
@@ -631,7 +638,7 @@ func TestPayload_TwoNamesForOneFieldInsideAListAreRefused(t *testing.T) {
 	h := payloadHost(t, "plugins:\n  noddy:\n    flags:\n      - defaultValue: a\n        default_value: b\n")
 
 	for range 20 {
-		_, err := h.payload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schemaOf(&pluginv1.Command{})}, Record{})
+		_, err := h.checkedPayload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schemaOf(&pluginv1.Command{})}, Record{})
 		require.ErrorIs(t, err, ErrConfigRefused, "a folded store lowercases both, so map order would choose (D73)")
 		assert.Contains(t, err.Error(), "default_value and defaultvalue both set the field default_value")
 	}
@@ -651,7 +658,7 @@ func TestByFieldName_TwoNamesDeepInsideAListOfListsAreRefused(t *testing.T) {
 
 // A JSON name may hold a dot, so one field can name a key below a secret that
 // no field path reaches by descent (#296).
-func TestRefuseSchema_ADottedJSONNameCannotReachBelowASecret(t *testing.T) {
+func TestCheckDefinition_ADottedJSONNameCannotReachBelowASecret(t *testing.T) {
 	t.Parallel()
 
 	for name, jsonName := range map[string]string{
@@ -664,12 +671,12 @@ func TestRefuseSchema_ADottedJSONNameCannotReachBelowASecret(t *testing.T) {
 
 			md := testMessage(t, nil, &descriptorpb.FieldDescriptorProto{Name: proto.String("leak"), JsonName: proto.String(jsonName)})
 
-			require.ErrorIs(t, refuseSchema(md, "noddy", []string{"plugins.noddy.token"}), ErrConfigRefused)
+			require.ErrorIs(t, checkSchema(md, []string{"plugins.noddy.token"}), ErrPluginDefinition)
 		})
 	}
 
 	md := testMessage(t, nil, &descriptorpb.FieldDescriptorProto{Name: proto.String("near"), JsonName: proto.String("tokens.value")})
-	require.NoError(t, refuseSchema(md, "noddy", []string{"plugins.noddy.token"}), "a sibling sharing a prefix is not below the secret")
+	require.NoError(t, checkSchema(md, []string{"plugins.noddy.token"}), "a sibling sharing a prefix is not below the secret")
 }
 
 func TestPayload_ADottedJSONNameNeverCarriesASecret(t *testing.T) {
@@ -680,8 +687,13 @@ func TestPayload_ADottedJSONNameNeverCarriesASecret(t *testing.T) {
 
 	h := payloadHost(t, "plugins:\n  noddy:\n    token:\n      value: s3cret\n")
 
-	data, err := h.payload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schema, Secrets: []string{"plugins.noddy.token"}}, Record{})
-	require.ErrorIs(t, err, ErrConfigRefused)
-	assert.Contains(t, err.Error(), "would read its secret")
+	data, err := h.checkedPayload(t.Context(), io.Discard, "noddy", &pluginv1.DescribeResponse{Config: schema, Secrets: []string{"plugins.noddy.token"}}, Record{})
+	require.ErrorIs(t, err, ErrPluginDefinition)
+	assert.Contains(t, err.Error(), "would read the secret")
 	assert.NotContains(t, string(data), "s3cret")
+}
+
+// checkSchema is trust's check of a plugin that takes md and lists secrets.
+func checkSchema(md protoreflect.MessageDescriptor, secrets []string) error {
+	return checkAtTrust(&pluginv1.DescribeResponse{Config: schemaOf(dynamicpb.NewMessage(md)), Secrets: secrets})
 }

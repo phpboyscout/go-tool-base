@@ -69,34 +69,45 @@ func TestTrust_RefusesASecretOutsideThePluginsSection(t *testing.T) {
 	installNoddy(t, h, p.Binary)
 
 	h.describer = func(context.Context, Prepared) (*pluginv1.DescribeResponse, error) {
-		return &pluginv1.DescribeResponse{Secrets: []string{"plugins.Noddy.token"}}, nil
+		return withCommand(&pluginv1.DescribeResponse{Secrets: []string{"plugins.Noddy.token"}}), nil
 	}
 
 	_, err := h.Trust(t.Context(), "noddy", TrustOptions{Scope: ScopeUser})
-	require.ErrorIs(t, err, ErrSecretRefused, "D42")
+	require.ErrorIs(t, err, ErrPluginDefinition, "D42")
+	require.ErrorContains(t, err, "plugins.Noddy.token")
 }
 
 func TestTrust_RefusesAConfigKeyItWouldRefuseAtRun(t *testing.T) {
 	t.Parallel()
 
-	for name, desc := range map[string]*pluginv1.DescribeResponse{
-		"a key above a secret":     {Secrets: []string{"plugins.noddy.token"}, ConfigKeys: []*pluginv1.ConfigKey{{Key: "plugins.noddy", Field: "name"}}},
-		"another plugin's section": {ConfigKeys: []*pluginv1.ConfigKey{{Key: "plugins.other.token", Field: "name"}}},
-		"a host credential":        {ConfigKeys: []*pluginv1.ConfigKey{{Key: "github.auth.value", Field: "name"}}},
-		"a message holding one":    {Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "github", Field: "forge_auth"}}},
-		"a field read whole":       {Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "github", Field: "extra"}}},
-		"a recursive message":      {Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "github", Field: "node"}}},
+	filling := func(key, field string, secrets ...string) *pluginv1.DescribeResponse {
+		return &pluginv1.DescribeResponse{
+			Config: credentialTestSchema(t), Secrets: secrets, ConfigKeys: []*pluginv1.ConfigKey{{Key: key, Field: field}},
+		}
+	}
+
+	for name, tc := range map[string]struct {
+		desc *pluginv1.DescribeResponse
+		is   error
+		want string
+	}{
+		"a key above a secret":     {filling("plugins.noddy", "forge", "plugins.noddy.token"), ErrPluginDefinition, "would carry the secret plugins.noddy.token"},
+		"another plugin's section": {filling("plugins.other", "forge"), ErrPluginDefinition, "outside the plugin's own section"},
+		"a host credential":        {filling("github.auth", "forge"), ErrConfigRefused, "host credential github.auth.url"},
+		"a message holding one":    {filling("github", "forge_auth"), ErrConfigRefused, "host credential github.auth.value"},
+		"a field read whole":       {filling("github", "extra"), ErrPluginDefinition, "read whole at github"},
+		"a recursive message":      {filling("github", "node"), ErrPluginDefinition, "read whole at github.auth"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			h, p := testLaunchHost(t, "1.2.3")
 			installNoddy(t, h, p.Binary)
-
-			h.describer = func(context.Context, Prepared) (*pluginv1.DescribeResponse, error) { return desc, nil }
+			DescribeAs(h, withCommand(tc.desc))
 
 			_, err := h.Trust(t.Context(), "noddy", TrustOptions{Scope: ScopeUser})
-			require.ErrorIs(t, err, ErrConfigRefused, "refused where the user is looking, not only at every run")
+			require.ErrorIs(t, err, tc.is, "refused where the user is looking, not only at every run")
+			require.ErrorContains(t, err, tc.want)
 		})
 	}
 }

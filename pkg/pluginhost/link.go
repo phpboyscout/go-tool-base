@@ -68,6 +68,8 @@ func pluginCommand(host *Host, name string) *setup.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, args = splitHostFlags(cmd.InheritedFlags(), args)
 
+			host.toolFlags = cmd.Root().PersistentFlags()
+
 			ctx := commandContext(cmd)
 
 			if asked, err := host.helpIfAsked(ctx, name, args, cmd.OutOrStdout()); asked || err != nil {

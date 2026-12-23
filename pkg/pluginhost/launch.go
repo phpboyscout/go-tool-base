@@ -93,6 +93,13 @@ func (h *Host) launch(ctx context.Context, p Prepared, folder startFolder) (*run
 			return r, nil
 		}
 
+		// Every other transport would reach the same plugin and hear the same.
+		if errors.Is(err, ErrProtocolMajor) {
+			_ = dir.Close()
+
+			return nil, errors.Wrapf(err, "%s", p.Plugin.Name)
+		}
+
 		tried = append(tried, errors.Wrapf(err, "%s", t))
 
 		if len(order) > 1 && ctx.Err() == nil {
@@ -149,24 +156,47 @@ func (h *Host) startOn(ctx context.Context, p Prepared, dir runDir, t Transport,
 
 	raw, err := r.dial(ctx, t, dir, token, stdout)
 	if err != nil {
-		r.kill()
-
-		return nil, r.withStderr(err)
+		return nil, h.failed(ctx, r, err)
 	}
 
 	conn, err := host.Connect(ctx, raw, token, h.launchRequest())
 	if err != nil {
 		_ = raw.Close()
 
-		r.kill()
-
-		return nil, r.withStderr(err)
+		return nil, h.failed(ctx, r, err)
 	}
 
 	r.Conn = conn
 	r.Transport = t
 
 	return r, nil
+}
+
+// failed ends a plugin that did not connect, and is why it did not: a wrong
+// protocol major, whether the host or the plugin noticed it, or err.
+func (h *Host) failed(ctx context.Context, r *running, err error) error {
+	if ctx.Err() == nil && !errors.Is(err, ErrProtocolMajor) {
+		r.waitBriefly()
+	}
+
+	r.kill()
+
+	refused := r.cmd.ProcessState.ExitCode() == plugin.ExitProtocol
+	if refused || errors.Is(err, plugin.ErrProtocol) {
+		err = errors.WithHintf(errors.Wrapf(ErrProtocolMajor, "%v", err),
+			"Update whichever is older, the plugin or %s.", h.Tool.Name)
+	}
+
+	return r.withStderr(err)
+}
+
+// waitBriefly gives a plugin that is ending time to exit by itself, so its
+// exit code and last words are its own.
+func (r *running) waitBriefly() {
+	select {
+	case <-r.exited:
+	case <-time.After(stderrSettle):
+	}
 }
 
 // spawn execs the plugin's private copy with the environment the host built
@@ -339,12 +369,22 @@ func (r *running) readListening(ctx context.Context, stdout io.Reader) (plugin.L
 	}
 }
 
+func anotherMajor(major uint32) error {
+	older := "the plugin"
+	if major > pluginv1.Major {
+		older = "this tool"
+	}
+
+	return errors.WithHintf(errors.Wrapf(ErrProtocolMajor, "the plugin speaks %d, the host %d", major, pluginv1.Major),
+		"Update %s.", older)
+}
+
 // checkListening refuses a listening line the host did not ask for: another
 // protocol major (D20), another transport, a socket outside the run
 // directory, or a port off loopback (D11).
 func checkListening(line plugin.Listening, t Transport, dir runDir) error {
 	if line.Major != pluginv1.Major {
-		return errors.Wrapf(ErrProtocolMajor, "the plugin speaks %d, the host %d", line.Major, pluginv1.Major)
+		return anotherMajor(line.Major)
 	}
 
 	if Transport(line.Transport) != t {

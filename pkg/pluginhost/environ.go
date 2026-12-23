@@ -22,7 +22,7 @@ func pluginEnv(getenv func(string) string, dir, transport, address string) []str
 		env = append(env, key+"="+dir)
 	}
 
-	env = append(env, plugin.EnvTransport+"="+transport)
+	env = append(env, plugin.EnvProtocols+"="+plugin.Protocols(), plugin.EnvTransport+"="+transport)
 
 	if address != "" {
 		env = append(env, plugin.EnvAddress+"="+address)

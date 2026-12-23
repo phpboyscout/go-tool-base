@@ -56,6 +56,10 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 		return err
 	}
 
+	if err := h.checkDefinition(p.Plugin.Name, desc, p.Selection.Record.ApprovedSecrets); err != nil {
+		return err
+	}
+
 	start, err := startFor(desc.GetRoot(), args)
 	if err != nil {
 		return errorhandling.WithExitCode(err, errorhandling.ExitCodeUsage)
@@ -298,10 +302,7 @@ func (h *Host) secondSignal() (<-chan os.Signal, func()) {
 // ended is the host's own error for a plugin that stopped without an exit
 // event, with what it wrote to stderr, and exit code 70 (D37).
 func (h *Host) ended(r *running, name string, cause error) error {
-	select {
-	case <-r.exited:
-	case <-time.After(stderrSettle):
-	}
+	r.waitBriefly()
 
 	err := r.withStderr(errors.Wrapf(ErrPluginEnded, "%s: %v", name, cause))
 
