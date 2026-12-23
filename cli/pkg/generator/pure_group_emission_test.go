@@ -306,10 +306,10 @@ func TestPureGroup_MainFileLeavesWhatTheAuthorWrote(t *testing.T) {
 
 			g, cmdDir := emissionFixture(t, "", "")
 			g.config.Overwrite = "deny"
-			require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(cmdDir, tt.file), []byte(tt.src), DefaultFileMode))
+			require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(cmdDir, tt.file), []byte(tt.src), DefaultFileMode))
 			// Files either side of it in the listing, so neither stops the scan.
 			for _, beside := range []string{".aaa.go", "zzz.go"} {
-				require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(cmdDir, beside), []byte("package lexicon\n"), DefaultFileMode))
+				require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(cmdDir, beside), []byte("package lexicon\n"), DefaultFileMode))
 			}
 
 			data := templates.CommandData{
@@ -342,10 +342,10 @@ func TestMainFile_LeavesEachFunctionAnotherFileHas(t *testing.T) {
 				g, cmdDir := emissionFixture(t, "", "")
 				mainFile := filepath.Join(cmdDir, "main.go")
 
-				require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(cmdDir, "hooks.go"), []byte("package lexicon\n\nfunc "+left+"() {}\n"), DefaultFileMode))
+				require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(cmdDir, "hooks.go"), []byte("package lexicon\n\nfunc "+left+"() {}\n"), DefaultFileMode))
 
 				if tt.existing != "" {
-					require.NoError(t, afero.WriteFile(g.props.FS, mainFile, []byte(tt.existing), DefaultFileMode))
+					require.NoError(t, afero.WriteFile(g.writable(), mainFile, []byte(tt.existing), DefaultFileMode))
 				}
 
 				data := templates.CommandData{
@@ -412,10 +412,10 @@ func TestMainFile_AFileItCannotReadDeclaresNothing(t *testing.T) {
 			g, cmdDir := emissionFixture(t, "", "")
 			locked := filepath.Join(cmdDir, name)
 			if locked != cmdDir {
-				require.NoError(t, afero.WriteFile(g.props.FS, locked, []byte("package lexicon\n"), DefaultFileMode))
+				require.NoError(t, afero.WriteFile(g.writable(), locked, []byte("package lexicon\n"), DefaultFileMode))
 			}
 
-			g.props.FS = openRefusedFs{Fs: g.props.FS, path: locked}
+			g.props.FS = openRefusedFs{Fs: g.writable(), path: locked}
 
 			data := templates.CommandData{Package: "lexicon", Name: "lexicon", PascalName: "Lexicon", PreRun: true}
 			require.NoError(t, g.GenerateCommandFile(context.Background(), cmdDir, &data))
@@ -464,14 +464,14 @@ func TestMainFile_LeavesInitToAFileItCannotRead(t *testing.T) {
 			g.config.Force = tt.force
 
 			other := filepath.Join(cmdDir, "other.go")
-			require.NoError(t, afero.WriteFile(g.props.FS, other, []byte(tt.beside), DefaultFileMode))
+			require.NoError(t, afero.WriteFile(g.writable(), other, []byte(tt.beside), DefaultFileMode))
 
 			if tt.readable != "" {
-				require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(cmdDir, "readable.go"), []byte(tt.readable), DefaultFileMode))
+				require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(cmdDir, "readable.go"), []byte(tt.readable), DefaultFileMode))
 			}
 
 			if tt.locked {
-				g.props.FS = openRefusedFs{Fs: g.props.FS, path: other}
+				g.props.FS = openRefusedFs{Fs: g.writable(), path: other}
 			}
 
 			data := templates.CommandData{Package: "lexicon", Name: "lexicon", PascalName: "Lexicon", PreRun: true, WithInitializer: true}
@@ -516,7 +516,7 @@ func TestMainFile_HoldsInitOnceTheFileIsReadable(t *testing.T) {
 			other, mainFile := filepath.Join(cmdDir, "other.go"), filepath.Join(cmdDir, "main.go")
 
 			for _, src := range []string{"func (", tt.fixed} {
-				require.NoError(t, afero.WriteFile(g.props.FS, other, []byte(src), DefaultFileMode))
+				require.NoError(t, afero.WriteFile(g.writable(), other, []byte(src), DefaultFileMode))
 
 				data := templates.CommandData{
 					Package: "lexicon", Name: "lexicon", PascalName: "Lexicon", HasSubcommands: true, WithInitializer: true,
@@ -537,7 +537,7 @@ func TestMainFile_HoldsWhatAReplacedInitFileDeclared(t *testing.T) {
 
 	g, cmdDir := emissionFixture(t, "", "")
 	g.config.Overwrite = "allow"
-	require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(cmdDir, "init.go"), []byte("package lexicon\n\nfunc InitLexicon() {}\n"), DefaultFileMode))
+	require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(cmdDir, "init.go"), []byte("package lexicon\n\nfunc InitLexicon() {}\n"), DefaultFileMode))
 
 	data := templates.CommandData{Package: "lexicon", Name: "lexicon", PascalName: "Lexicon", WithInitializer: true}
 	require.NoError(t, g.GenerateCommandFile(context.Background(), cmdDir, &data))

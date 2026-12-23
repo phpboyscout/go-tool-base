@@ -11,8 +11,6 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/scaffold"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/forge"
 
-	"github.com/spf13/afero"
-
 	"gitlab.com/phpboyscout/go/errors"
 
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
@@ -110,11 +108,8 @@ func (g *Generator) regenerateProject(ctx context.Context) error {
 // hands the overlay back for the caller to commit. The restore is deferred
 // so a panic in body cannot leave the process reading through the overlay.
 func (g *Generator) withStagedFS(ctx context.Context, body func(context.Context) error) (*stagedFS, error) {
-	base := g.props.FS
-	staged := newStagedFS(base)
-	g.props.FS = staged
-
-	defer func() { g.props.FS = base }()
+	staged := newStagedFS(g.writable())
+	defer g.swapFS(staged)()
 
 	return staged, body(ctx)
 }
@@ -263,7 +258,7 @@ func (g *Generator) collectSkeletonHashes() (map[string]string, error) {
 // here keeps regenerate's go.mod byte-identical to generate's, and because the
 // hash refresh runs afterwards the manifest records the tidied go.mod's hash.
 func (g *Generator) runPostRegenerationProcessing(ctx context.Context, writtenHashes map[string]string) []string {
-	if _, ok := g.props.FS.(*afero.OsFs); !ok {
+	if !g.onDisk() {
 		return nil
 	}
 

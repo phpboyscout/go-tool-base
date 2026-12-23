@@ -84,10 +84,10 @@ func TestDocsConflict_DocPostProcessing_PreservesHandEditedIndexPages(t *testing
 	howtoContent := "# How-to guides\n\n- [My Added Guide](my-guide.md)\n"
 	conceptsContent := "# Concepts\n\n- [My Added Concept](my-concept.md)\n"
 
-	require.NoError(t, g.props.FS.MkdirAll(filepath.Dir(howto), 0o755))
-	require.NoError(t, g.props.FS.MkdirAll(filepath.Dir(concepts), 0o755))
-	require.NoError(t, afero.WriteFile(g.props.FS, howto, []byte(howtoContent), 0o644))
-	require.NoError(t, afero.WriteFile(g.props.FS, concepts, []byte(conceptsContent), 0o644))
+	require.NoError(t, g.writable().MkdirAll(filepath.Dir(howto), 0o755))
+	require.NoError(t, g.writable().MkdirAll(filepath.Dir(concepts), 0o755))
+	require.NoError(t, afero.WriteFile(g.writable(), howto, []byte(howtoContent), 0o644))
+	require.NoError(t, afero.WriteFile(g.writable(), concepts, []byte(conceptsContent), 0o644))
 
 	// This is the docs step that a `generate command` / `add-flag` run performs.
 	require.NoError(t, g.generateCommandsIndex())
@@ -119,8 +119,8 @@ func TestDocsConflict_CommandsIndex_ClobbersHandEditedIndex(t *testing.T) {
 	cliIndex := filepath.Join(root, "docs/reference/cli/index.md")
 	handEdited := "# Commands\n\n> Hand-maintained intro paragraph a downstream added.\n\n| Command | Description |\n| :--- | :--- |\n"
 
-	require.NoError(t, g.props.FS.MkdirAll(filepath.Dir(cliIndex), 0o755))
-	require.NoError(t, afero.WriteFile(g.props.FS, cliIndex, []byte(handEdited), 0o644))
+	require.NoError(t, g.writable().MkdirAll(filepath.Dir(cliIndex), 0o755))
+	require.NoError(t, afero.WriteFile(g.writable(), cliIndex, []byte(handEdited), 0o644))
 
 	require.NoError(t, g.generateCommandsIndex())
 
@@ -155,7 +155,7 @@ func TestDocsConflict_ConflictPrompt_NonInteractiveEmitsTTYNoise(t *testing.T) {
 
 	rel := ".pre-commit-config.yaml"
 	full := filepath.Join(root, rel)
-	require.NoError(t, afero.WriteFile(g.props.FS, full, []byte("on-disk hand-edited content\n"), 0o644))
+	require.NoError(t, afero.WriteFile(g.writable(), full, []byte("on-disk hand-edited content\n"), 0o644))
 
 	// Stored hash differs from on-disk content -> conflict.
 	storedHashes := map[string]string{rel: calculateHash([]byte("original template content\n"))}

@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/afero"
-
 	"gitlab.com/phpboyscout/go/errors"
 
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
@@ -112,7 +110,7 @@ func indexOfExternalModule(ecs []ManifestExternalCommand, module string) int {
 // to run. A go-get failure is a warning: the attachment is already recorded and
 // rendered; the operator can resolve the module manually.
 func (g *Generator) pinExternalRequire(ctx context.Context, module, version string) {
-	if _, ok := g.props.FS.(*afero.OsFs); !ok {
+	if !g.onDisk() {
 		return
 	}
 
@@ -158,7 +156,7 @@ func (g *Generator) AttachExternalAdapter(ctx context.Context) error {
 
 	g.reportConflicts()
 
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
+	if g.onDisk() {
 		g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 	}
 
@@ -209,7 +207,7 @@ func (g *Generator) DetachExternalCommand(ctx context.Context, module string) er
 
 	g.reportConflicts()
 
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
+	if g.onDisk() {
 		// go mod tidy prunes the require now that the import is gone.
 		g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 	}

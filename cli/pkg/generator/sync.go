@@ -91,9 +91,9 @@ func (g *Generator) priorFrameworkFiles() (map[string][]byte, error) {
 		return nil, err
 	}
 
-	staged := newStagedFS(g.props.FS)
+	staged := newStagedFS(g.writable())
 	quiet := *g.props
-	quiet.Logger, quiet.FS = logger.NewNoop(), staged
+	quiet.Logger, quiet.FS = logger.NewNoop(), readOnly(staged, &refusedWrites)
 
 	held, log := g.props, g.conflicts
 	g.props, g.conflicts = &quiet, conflictLog{}

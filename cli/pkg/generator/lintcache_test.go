@@ -112,7 +112,7 @@ func TestRunLintPass_SkippedWhenEnvSaysSo(t *testing.T) {
 	buf := logger.NewBuffer()
 	g := &Generator{props: &props.Props{Logger: buf, FS: afero.NewOsFs()}}
 
-	require.NoError(t, g.runLintPass(t.Context(), t.TempDir(), lintFix), "a skipped pass fails nothing")
+	require.NoError(t, g.runLinter(t.Context(), t.TempDir(), lintFix), "a skipped pass fails nothing")
 
 	assert.True(t, buf.Contains("Skipping golangci-lint pass"),
 		"the skip must say so, so a slow suite can be traced to it")
@@ -136,7 +136,7 @@ func TestRunLintPass_OnlyTheLiteralTrueSkips(t *testing.T) {
 
 			// A directory with no Go module: golangci-lint exits non-zero, the
 			// pass logs a Warn and reports it. What is asserted is that it TRIED.
-			_ = g.runLintPass(t.Context(), t.TempDir(), lintFix)
+			_ = g.runLinter(t.Context(), t.TempDir(), lintFix)
 
 			assert.True(t, buf.Contains("Running golangci-lint"),
 				"%q is not the literal \"true\" and must not skip the pass", value)
@@ -178,8 +178,8 @@ func TestRunLintPass_RegenerateVerifiesWithoutFix(t *testing.T) {
 	rec := &recordingRunner{}
 	g := &Generator{props: &props.Props{Logger: logger.NewBuffer(), FS: afero.NewOsFs()}, runCommand: rec.run}
 
-	require.NoError(t, g.runLintPass(t.Context(), t.TempDir(), lintVerify))
-	require.NoError(t, g.runLintPass(t.Context(), t.TempDir(), lintFix))
+	require.NoError(t, g.runLinter(t.Context(), t.TempDir(), lintVerify))
+	require.NoError(t, g.runLinter(t.Context(), t.TempDir(), lintFix))
 
 	require.Len(t, rec.calls, 2)
 	assert.Equal(t, []string{"golangci-lint", "run"}, rec.calls[0], "regenerate verifies only")
@@ -210,7 +210,7 @@ func TestRunLintPass_RetriesOnceWhenAnotherLintHoldsTheLock(t *testing.T) {
 	buf := logger.NewBuffer()
 	g := &Generator{props: &props.Props{Logger: buf, FS: afero.NewOsFs()}, runCommand: rec.run, lintRetryDelay: new(time.Duration)}
 
-	require.NoError(t, g.runLintPass(t.Context(), t.TempDir(), lintVerify), "the retry succeeds")
+	require.NoError(t, g.runLinter(t.Context(), t.TempDir(), lintVerify), "the retry succeeds")
 	assert.Len(t, rec.calls, 2)
 	assert.True(t, buf.Contains("another golangci-lint is running"), "the wait is announced")
 
@@ -227,7 +227,7 @@ func TestRunLintPass_RetriesOnceWhenAnotherLintHoldsTheLock(t *testing.T) {
 	)
 	g = &Generator{props: &props.Props{Logger: logger.NewBuffer(), FS: afero.NewOsFs()}, runCommand: rec.run, lintRetryDelay: new(time.Duration)}
 
-	err := g.runLintPass(t.Context(), t.TempDir(), lintVerify)
+	err := g.runLinter(t.Context(), t.TempDir(), lintVerify)
 	require.ErrorIs(t, err, ErrLintLocked, "a second collision is named, not a verification failure")
 	assert.Len(t, rec.calls, 2, "one retry, not a loop")
 }

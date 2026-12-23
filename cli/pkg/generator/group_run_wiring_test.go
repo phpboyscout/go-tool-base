@@ -113,7 +113,7 @@ import (
 
 type GammaOptions struct{}
 `
-	require.NoError(t, afero.WriteFile(g.props.FS, mainFile, []byte(handWritten), DefaultFileMode))
+	require.NoError(t, afero.WriteFile(g.writable(), mainFile, []byte(handWritten), DefaultFileMode))
 
 	require.NoError(t, g.ensureHookStubs(context.Background(), mainFile, groupData()))
 
@@ -135,7 +135,7 @@ func TestEnsureHookStubs_InjectsTheLeafStubForALeaf(t *testing.T) {
 	g, cmdDir := groupWiringFixture(t)
 	mainFile := filepath.Join(cmdDir, "main.go")
 
-	require.NoError(t, afero.WriteFile(g.props.FS, mainFile,
+	require.NoError(t, afero.WriteFile(g.writable(), mainFile,
 		[]byte("package gamma\n\ntype GammaOptions struct{}\n"), DefaultFileMode))
 
 	data := groupData()
@@ -172,7 +172,7 @@ func RunGamma(ctx context.Context, props *props.Props, opts *GammaOptions, args 
 	return nil
 }
 `
-	require.NoError(t, afero.WriteFile(g.props.FS, mainFile, []byte(custom), DefaultFileMode))
+	require.NoError(t, afero.WriteFile(g.writable(), mainFile, []byte(custom), DefaultFileMode))
 
 	require.NoError(t, g.ensureHookStubs(context.Background(), mainFile, groupData()))
 
@@ -209,7 +209,7 @@ func RunGamma(ctx context.Context, props *props.Props, opts *GammaOptions, args 
 	return errorhandling.ErrNotImplemented
 }
 `
-	require.NoError(t, afero.WriteFile(g.props.FS, mainFile, []byte(touched), DefaultFileMode))
+	require.NoError(t, afero.WriteFile(g.writable(), mainFile, []byte(touched), DefaultFileMode))
 
 	require.NoError(t, g.ensureHookStubs(context.Background(), mainFile, groupData()))
 
@@ -240,7 +240,7 @@ func RunGamma(ctx context.Context, props *props.Props, opts *GammaOptions, args 
 	return errorhandling.ErrNotImplemented
 }
 `
-	require.NoError(t, afero.WriteFile(g.props.FS, mainFile, []byte(leafStub), DefaultFileMode))
+	require.NoError(t, afero.WriteFile(g.writable(), mainFile, []byte(leafStub), DefaultFileMode))
 
 	data := groupData()
 	data.HasSubcommands = false
@@ -277,7 +277,7 @@ func PreRunGamma(ctx context.Context, props *props.Props, opts *GammaOptions, ar
 	return nil
 }
 `
-	require.NoError(t, afero.WriteFile(g.props.FS, mainFile, []byte(existing), DefaultFileMode))
+	require.NoError(t, afero.WriteFile(g.writable(), mainFile, []byte(existing), DefaultFileMode))
 
 	data := groupData()
 	data.PureGroup = true

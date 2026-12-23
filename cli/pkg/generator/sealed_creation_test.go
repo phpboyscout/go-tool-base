@@ -98,7 +98,7 @@ func TestHandleExecutionFile_PlainIgnoreRuleStillCreates(t *testing.T) {
 	// refusal breaks the build. cmd.go references RunLexicon, so a missing
 	// main.go does not compile — this file has to be written.
 	g, cmdDir := sealedCreationFixture(t, "pkg/cmd/lexicon/main.go\n")
-	require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(cmdDir, "cmd.go"),
+	require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(cmdDir, "cmd.go"),
 		[]byte("package lexicon\n\nfunc run() { RunLexicon() }\n"), DefaultFileMode))
 
 	require.NoError(t, g.handleExecutionFile(context.Background(), cmdDir, executionData()))

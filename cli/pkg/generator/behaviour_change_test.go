@@ -155,8 +155,8 @@ func TestAdoptableGroups_AreNamedAlongsideATransition(t *testing.T) {
 
 	// A working group elsewhere in the same tree.
 	other := filepath.Join("/work", "pkg", "cmd", "voice")
-	require.NoError(t, g.props.FS.MkdirAll(other, DefaultDirMode))
-	require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(other, "main.go"),
+	require.NoError(t, g.writable().MkdirAll(other, DefaultDirMode))
+	require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(other, "main.go"),
 		[]byte(handWrittenVerbPrinter), DefaultFileMode))
 
 	regenerateGroup(t, g, cmdDir)

@@ -147,7 +147,7 @@ func (g *Generator) previewManifest(manifestPath string, m Manifest) error {
 func (g *Generator) writeManifestFile(manifestPath string, m Manifest) error {
 	// Ensure the .gtb directory exists before writing.
 	gtbDir := filepath.Dir(manifestPath)
-	if err := g.props.FS.MkdirAll(gtbDir, os.FileMode(DefaultDirMode)); err != nil {
+	if err := g.writable().MkdirAll(gtbDir, os.FileMode(DefaultDirMode)); err != nil {
 		return errors.Newf("failed to create .gtb directory: %w", err)
 	}
 

@@ -415,3 +415,13 @@ func TestValidateHostAnswer(t *testing.T) {
 
 	require.NoError(t, (&SkeletonOptions{ForgeBackend: "github"}).validateHostAnswer(""), "github has a default")
 }
+
+func TestValidateCoreFields_GoVersion(t *testing.T) {
+	t.Parallel()
+
+	o := &SkeletonOptions{Name: "mytool", Description: "a tool", Repo: "myorg/mytool", ForgeBackend: "github", GoVersion: "1.27"}
+	require.NoError(t, o.validateCoreFields())
+
+	o.GoVersion = "go1.27"
+	require.ErrorIs(t, o.validateCoreFields(), generator.ErrInvalidInput)
+}

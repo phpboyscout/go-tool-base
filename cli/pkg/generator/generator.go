@@ -198,10 +198,10 @@ func (g *Generator) withTemplateClone(fn templateCloneFunc) {
 
 func New(p *props.Props, cfg *Config) *Generator {
 	return &Generator{
-		props:    p,
+		props:    readOnlyProps(p),
 		config:   cfg,
 		versions: gomod.BuildInfoSource(),
-		cacheFS:  p.FS,
+		cacheFS:  withoutGuard(p.FS),
 	}
 }
 

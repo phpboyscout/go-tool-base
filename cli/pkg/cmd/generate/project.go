@@ -637,6 +637,10 @@ func (o *SkeletonOptions) validateCoreFields() error {
 		return err
 	}
 
+	if err := generator.ValidateGoVersion(o.GoVersion); err != nil {
+		return err
+	}
+
 	return generator.ValidateCIComponentSource(o.CIComponentSource)
 }
 
