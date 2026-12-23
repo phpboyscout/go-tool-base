@@ -234,6 +234,9 @@ func (g *Generator) placeCacheEntry(staging, dir string) error {
 	if err := g.cache().Rename(staging, dir); err != nil {
 		// Rename across devices / MemMapFs quirks: fall back to a copy.
 		if copyErr := copyTree(g.cache(), staging, dir); copyErr != nil {
+			// A partial entry would pass for a complete one next time.
+			_ = g.cache().RemoveAll(dir)
+
 			return errors.Wrap(copyErr, "failed to populate template cache")
 		}
 	}
@@ -343,6 +346,10 @@ func copyTree(fs afero.Fs, src, dst string) error {
 
 		if info.IsDir() {
 			return fs.MkdirAll(target, DefaultDirMode)
+		}
+
+		if err := requireRegularFile(filepath.ToSlash(rel), info); err != nil {
+			return err
 		}
 
 		content, readErr := afero.ReadFile(fs, p)

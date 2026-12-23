@@ -198,8 +198,31 @@ func isVCSPath(relPath string) bool {
 	})
 }
 
+// lstat describes a link itself where the filesystem can hold one.
+func lstat(fsys afero.Fs, name string) (fs.FileInfo, error) {
+	if l, ok := fsys.(afero.Lstater); ok {
+		info, _, err := l.LstatIfPossible(name)
+
+		return info, err
+	}
+
+	return fsys.Stat(name)
+}
+
+// requireRegularFile refuses a link, device or pipe in a template source. info
+// has to come from an lstat, or a link reads as what it points at.
+func requireRegularFile(relPath string, info fs.FileInfo) error {
+	if info.Mode().IsRegular() {
+		return nil
+	}
+
+	return errors.WithHintf(
+		errors.Newf("template source entry %q is not a regular file", relPath),
+		"A template source holds regular files and directories only. Replace %s with a copy of the file it stands for.", relPath)
+}
+
 // walkSourceFiles calls visit for each file of a template source, skipping
-// version control metadata.
+// version control metadata and refusing anything but a regular file.
 func walkSourceFiles(srcFS afero.Fs, root string, visit func(p, relSlash string, info fs.FileInfo) error) error {
 	return afero.Walk(srcFS, root, func(p string, info fs.FileInfo, err error) error {
 		if err != nil {
@@ -216,9 +239,13 @@ func walkSourceFiles(srcFS afero.Fs, root string, visit func(p, relSlash string,
 			return filepath.SkipDir
 		case isVCSPath(rel) || info.IsDir():
 			return nil
-		default:
-			return visit(p, filepath.ToSlash(rel), info)
 		}
+
+		if err := requireRegularFile(filepath.ToSlash(rel), info); err != nil {
+			return err
+		}
+
+		return visit(p, filepath.ToSlash(rel), info)
 	})
 }
 
@@ -310,6 +337,15 @@ func parseTemplateDescriptor(srcFS afero.Fs, root string) (TemplateDescriptor, e
 	exists, _ := afero.Exists(srcFS, descPath)
 	if !exists {
 		return TemplateDescriptor{}, nil
+	}
+
+	info, err := lstat(srcFS, descPath)
+	if err != nil {
+		return TemplateDescriptor{}, errors.Wrapf(err, "failed to read %s", templateDescriptorName)
+	}
+
+	if err := requireRegularFile(templateDescriptorName, info); err != nil {
+		return TemplateDescriptor{}, err
 	}
 
 	raw, err := afero.ReadFile(srcFS, descPath)

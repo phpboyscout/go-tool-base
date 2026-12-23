@@ -19,6 +19,8 @@ Two reserved root meta files are **never rendered**: `README.md` (a human explai
 
 A source's version control directories (`.git`, `.hg`, `.svn`, `.bzr`, `.jj`) are skipped too, at any depth, so you can point at a git checkout. A new commit in it does not count as drift unless a file changed.
 
+A source holds regular files and directories only. A symbolic link, or anything else that isn't a regular file, is refused, so commit a copy of the file instead.
+
 ## Apply a source at generate time
 
 ```bash
