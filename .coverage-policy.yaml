@@ -20,6 +20,7 @@ not_counted:
   - internal/exectest
   - internal/binversion/binversiontest
   - internal/sshagenttest
+  - internal/testutil
   - pkg/config/sources/internal/awssource/awssourcetest
   - pkg/config/sources/internal/gcpsource/gcpsourcetest
   - cli/pkg/version
