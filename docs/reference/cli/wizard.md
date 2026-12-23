@@ -19,8 +19,8 @@ unticking one clears that page's answers. What the wizard writes is validated
 the way the `generate project` flags are validated, and the generated files
 (root command, adapter files, signing files, derived fields, and every skeleton
 file the changed answers move) are brought into line in the same run, as
-[`gtb set`](set.md#what-happens-on-set) does. A skeleton file you have edited is
-left as it is, with a warning naming it.
+[`gtb set`](set.md#what-happens-on-set) does. The wizard asks before it
+replaces a file you have edited, a command's `cmd.go` included.
 
 ## What a revisit asks differently
 
@@ -37,6 +37,7 @@ left as it is, with a warning naming it.
 | Flag | Default | Description |
 |---|---|---|
 | `--path, -p` | `.` | Project root. |
+| `--overwrite` | `ask` | What to do with a file you have edited: `allow`, `deny` or `ask`. |
 | `--dry-run` | `false` | Print the settings that would change as `path: old -> new` and write nothing. |
 
 `gtb wizard` needs an interactive terminal. In a script, `gtb set` is the

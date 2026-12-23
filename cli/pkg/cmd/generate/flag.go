@@ -89,7 +89,7 @@ Examples:
 	cmd.Flags().StringVarP(&opts.Shorthand, "shorthand", "s", "", "Single-letter shorthand for the flag (e.g. v for -v)")
 	cmd.Flags().StringVarP(&opts.Path, "path", "p", ".", "Filesystem project root directory (not a command path)")
 
-	cmd.Flags().StringVar(&overwrite, "overwrite", "ask", icmd.OverwriteUsage)
+	icmd.AddOverwriteFlag(cmd, &overwrite)
 
 	return cmd
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io/fs"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -155,6 +156,7 @@ func TestSetSetting_KeepsAHandEditedFile(t *testing.T) {
 	t.Parallel()
 
 	g, fsys, buf := newSettingsSkeletonProject(t)
+	g.config.Overwrite = OverwriteAsk
 	path := settingsSkeletonRoot + "/.goreleaser.yaml"
 
 	edited := readGenerated(t, fsys, path) + "# mine\n"
@@ -163,13 +165,37 @@ func TestSetSetting_KeepsAHandEditedFile(t *testing.T) {
 	require.NoError(t, g.SetSetting(context.Background(), "release_source.host", []string{"gitlab.example.org"}))
 
 	assert.Equal(t, edited, readGenerated(t, fsys, path))
-	assert.True(t, buf.ContainsLevel(logger.WarnLevel, ".goreleaser.yaml was edited by hand, so it was left as it is"), "%v", buf.Messages())
+	assert.Equal(t, ".goreleaser.yaml", keptPaths(g))
+	assert.True(t, buf.ContainsLevel(logger.WarnLevel, "kept file is out of step with the manifest"), "%v", buf.Messages())
 	assert.Contains(t, readGenerated(t, fsys, settingsSkeletonRoot+"/zensical.toml"), "gitlab.example.org",
 		"the other files the setting feeds are still written")
 
 	m, err := g.loadManifest()
 	require.NoError(t, err)
 	assert.Equal(t, "gitlab.example.org", m.ReleaseSource.Host)
+}
+
+// An answer of yes to the question set now asks is what --overwrite allow gives.
+func TestSetSetting_ReplacesAHandEditedFileWhenAllowed(t *testing.T) {
+	t.Parallel()
+
+	g, fsys, _ := newSettingsSkeletonProject(t)
+	path := settingsSkeletonRoot + "/.goreleaser.yaml"
+	require.NoError(t, afero.WriteFile(fsys, path, []byte(readGenerated(t, fsys, path)+"# mine\n"), 0o644))
+
+	require.NoError(t, g.SetSetting(context.Background(), "release_source.host", []string{"gitlab.example.org"}))
+
+	assert.NotContains(t, readGenerated(t, fsys, path), "# mine")
+	assert.Contains(t, readGenerated(t, fsys, path), "gitlab.example.org")
+}
+
+func keptPaths(g *Generator) string {
+	paths := make([]string, 0, len(g.conflicts.kept))
+	for _, k := range g.conflicts.kept {
+		paths = append(paths, k.RelPath)
+	}
+
+	return strings.Join(paths, " ")
 }
 
 func TestSetSetting_KeepsAHandEditedFileItWouldRemove(t *testing.T) {
@@ -184,7 +210,7 @@ func TestSetSetting_KeepsAHandEditedFileItWouldRemove(t *testing.T) {
 	require.NoError(t, g.SetSetting(context.Background(), "release_source.type", []string{"gitlab"}))
 
 	assert.Equal(t, "#!/bin/sh\n# mine\n", readGenerated(t, fsys, script))
-	assert.True(t, buf.ContainsLevel(logger.WarnLevel, "scripts/move-pointer.sh was edited by hand"), "%v", buf.Messages())
+	assert.True(t, buf.ContainsLevel(logger.WarnLevel, "no longer needed, but not gtb's to delete"), "%v", buf.Messages())
 }
 
 // moveToTheStaticChannel sets the base URL and then the type, the order a

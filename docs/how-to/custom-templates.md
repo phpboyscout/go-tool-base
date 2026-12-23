@@ -13,7 +13,7 @@ The generator renders a fixed embedded skeleton. **Custom template overlays** le
 A template **source** is a directory tree (a local folder or a git repo). The generator **walks every file** and **renders each one** through the same `text/template` engine to the **identical relative path** in your project:
 
 - A path that does **not** exist in the skeleton **adds** a file.
-- A path that **also** exists in the skeleton **overwrites** it: your deviation wins.
+- A path that **also** exists in the skeleton **overwrites** it: your deviation wins, unless you have edited the project's copy. gtb asks about that one, and keeps it when there is nobody to ask.
 
 Two reserved root meta files are **never rendered**: `README.md` (a human explainer of the set) and `gtb-template.yaml` (the descriptor).
 

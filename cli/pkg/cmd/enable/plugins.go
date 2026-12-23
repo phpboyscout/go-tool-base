@@ -30,6 +30,7 @@ var (
 
 type pluginsOptions struct {
 	Path            string
+	Overwrite       string
 	PublicKeys      []string
 	Partners        []string
 	Endorsements    []string
@@ -92,6 +93,7 @@ withdraw either.`,
 
 	f := cmd.Flags()
 	f.StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &opts.Overwrite)
 	f.StringArrayVar(&opts.PublicKeys, "public-key", nil, "A plugin key to embed: an armored OpenPGP public key file; repeatable")
 	f.StringArrayVar(&opts.Partners, "partner", nil, "A partner key to embed, named after its file; repeatable, each with --endorsement")
 	f.StringArrayVar(&opts.Endorsements, "endorsement", nil, "The plugin key's endorsement of the --partner in the same position")
@@ -109,7 +111,11 @@ withdraw either.`,
 
 func runEnablePlugins(cmd *cobra.Command, p *props.Props, opts *pluginsOptions) error {
 	opts.Path = icmd.ResolveProjectPath(p, opts.Path)
-	gen := generator.New(p, &generator.Config{Path: opts.Path, Overwrite: "allow"})
+
+	gen, err := icmd.NewGenerator(p, opts.Path, opts.Overwrite)
+	if err != nil {
+		return err
+	}
 
 	setOptions, err := pluginOptionFlags(cmd, opts)
 	if err != nil {

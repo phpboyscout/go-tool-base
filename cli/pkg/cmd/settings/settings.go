@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	icmd "gitlab.com/phpboyscout/go-tool-base/cli/pkg/cmd"
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
@@ -17,7 +18,7 @@ import (
 
 // NewCmdSet returns `gtb set <path> <value>...`.
 func NewCmdSet(p *props.Props) *setup.Command {
-	var path string
+	var path, overwrite string
 
 	cmd := &cobra.Command{
 		Use:   "set <setting> <value>...",
@@ -38,18 +39,24 @@ the generator records (hashes, commands) are too.`,
   gtb set version.go 1.27`,
 		Args: cobra.MinimumNArgs(2), //nolint:mnd // a path and at least one value
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return newGenerator(p, path).SetSetting(cmd.Context(), args[0], args[1:])
+			gen, err := icmd.NewGenerator(p, path, overwrite)
+			if err != nil {
+				return err
+			}
+
+			return gen.SetSetting(cmd.Context(), args[0], args[1:])
 		},
 	}
 
 	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &overwrite)
 
 	return setup.Wrap("", cmd)
 }
 
 // NewCmdUnset returns `gtb unset <path>`.
 func NewCmdUnset(p *props.Props) *setup.Command {
-	var path string
+	var path, overwrite string
 
 	cmd := &cobra.Command{
 		Use:   "unset <setting>",
@@ -59,11 +66,17 @@ into line. The path vocabulary is 'gtb set''s.`,
 		Example: `  gtb unset chat.default.model`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return newGenerator(p, path).UnsetSetting(cmd.Context(), args[0])
+			gen, err := icmd.NewGenerator(p, path, overwrite)
+			if err != nil {
+				return err
+			}
+
+			return gen.UnsetSetting(cmd.Context(), args[0])
 		},
 	}
 
 	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &overwrite)
 
 	return setup.Wrap("", cmd)
 }
@@ -79,7 +92,7 @@ func NewCmdGet(p *props.Props) *setup.Command {
 		Example: `  gtb get chat.providers`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			values, err := newGenerator(p, path).GetSetting(args[0])
+			values, err := generator.New(p, &generator.Config{Path: path}).GetSetting(args[0])
 			if err != nil {
 				return err
 			}
@@ -95,8 +108,4 @@ func NewCmdGet(p *props.Props) *setup.Command {
 	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
 
 	return setup.Wrap("", cmd)
-}
-
-func newGenerator(p *props.Props, path string) *generator.Generator {
-	return generator.New(p, &generator.Config{Path: path, Overwrite: "allow"})
 }

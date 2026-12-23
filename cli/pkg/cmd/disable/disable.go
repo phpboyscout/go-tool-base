@@ -30,7 +30,7 @@ import (
 // matching a scoped subcommand (signing) routes there instead; no argument
 // opens the feature picker.
 func NewCmdDisable(p *props.Props) *setup.Command {
-	var path string
+	var opts icmd.FeatureToggleOptions
 
 	cmd := &cobra.Command{
 		Use:   "disable [feature...]",
@@ -64,11 +64,12 @@ Capabilities with their own configuration are scoped subcommands:
   gtb disable mcp sign config/trust   # withhold an attached and a built-in command`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return icmd.RunFeatureToggle(cmd, p, path, args, false)
+			return icmd.RunFeatureToggle(cmd, p, opts, args, false)
 		},
 	}
 
-	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
+	cmd.Flags().StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &opts.Overwrite)
 
 	disableCmd := setup.Wrap("", cmd)
 	disableCmd.Register(
@@ -80,7 +81,8 @@ Capabilities with their own configuration are scoped subcommands:
 }
 
 type disableSigningOptions struct {
-	Path string
+	Path      string
+	Overwrite string
 }
 
 // newCmdDisableSigning returns the `gtb disable signing` subcommand.
@@ -101,7 +103,11 @@ to turn verification back on with the same keys.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts.Path = icmd.ResolveProjectPath(p, opts.Path)
 
-			gen := generator.New(p, &generator.Config{Path: opts.Path, Overwrite: "allow"})
+			gen, err := icmd.NewGenerator(p, opts.Path, opts.Overwrite)
+			if err != nil {
+				return err
+			}
+
 			if err := gen.DisableSigning(cmd.Context()); err != nil {
 				return err
 			}
@@ -114,6 +120,7 @@ to turn verification back on with the same keys.`,
 	}
 
 	cmd.Flags().StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &opts.Overwrite)
 
 	return setup.Wrap("", cmd)
 }

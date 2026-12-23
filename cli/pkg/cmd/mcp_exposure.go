@@ -12,19 +12,11 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
-// ErrOverwriteWithoutPaths is --overwrite on a feature toggle, which edits no
-// command.
-var ErrOverwriteWithoutPaths = errors.NewSentinel("gtb.cmd.overwrite_without_paths",
-	"--overwrite needs a command path")
-
-// OverwriteUsage is the --overwrite usage of the commands that edit one cmd.go.
-const OverwriteUsage = "What to do with a cmd.go that was edited by hand: allow, deny, or ask"
-
 // MCPCommandOptions are the flags `gtb enable mcp` and `gtb disable mcp` share.
 type MCPCommandOptions struct {
 	// Path is the project root.
 	Path string
-	// Overwrite says what to do with a generated cmd.go edited by hand.
+	// Overwrite says what to do with a generated file edited by hand.
 	Overwrite string
 	// Subtree applies the change to every command beneath each path too.
 	Subtree bool
@@ -41,27 +33,21 @@ var ErrSubtreeWithoutPaths = errors.NewSentinel("gtb.cmd.subtree_without_paths",
 //   - With one or more slash-separated command paths it puts those commands on
 //     the MCP surface, or takes them off (spec 0232 D5).
 //
-// enable selects on (true) or off (false) for both behaviours. --overwrite and
-// --subtree only mean something for paths, so the feature toggle refuses them.
+// enable selects on (true) or off (false) for both behaviours. --subtree only
+// means something for paths, so the feature toggle refuses it.
 func RunMCPCommand(cmd *cobra.Command, p *props.Props, opts MCPCommandOptions, commandPaths []string, enable bool) error {
-	mode, err := generator.ParseOverwriteMode(opts.Overwrite)
-	if err != nil {
-		return err
-	}
-
 	if len(commandPaths) == 0 {
-		switch {
-		case cmd.Flags().Changed("overwrite"):
-			return ErrOverwriteWithoutPaths
-		case opts.Subtree:
+		if opts.Subtree {
 			return ErrSubtreeWithoutPaths
 		}
 
-		return RunFeatureToggle(cmd, p, opts.Path, []string{"mcp"}, enable)
+		return RunFeatureToggle(cmd, p, FeatureToggleOptions{Path: opts.Path, Overwrite: opts.Overwrite}, []string{"mcp"}, enable)
 	}
 
-	resolved := ResolveProjectPath(p, opts.Path)
-	gen := generator.New(p, &generator.Config{Path: resolved, Overwrite: mode})
+	gen, err := NewGenerator(p, ResolveProjectPath(p, opts.Path), opts.Overwrite)
+	if err != nil {
+		return err
+	}
 
 	report, err := gen.SetMCPExposure(cmd.Context(), commandPaths, enable, generator.MCPExposureOptions{Subtree: opts.Subtree})
 	if err != nil && !errors.Is(err, generator.ErrCommandFileKept) {

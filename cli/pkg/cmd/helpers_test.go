@@ -104,16 +104,16 @@ func TestRunFeatureToggle_ByName(t *testing.T) {
 	p, log := newSkeletonProps(t)
 	require.True(t, featureOn(t, p, "update"))
 
-	require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, projectRoot, []string{"update"}, false))
+	require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: projectRoot}, []string{"update"}, false))
 
 	assert.False(t, featureOn(t, p, "update"))
 	assert.True(t, log.Contains(`Feature "update" disabled.`))
 	assert.True(t, log.Contains("ForcedUpdate"), "disabling update must warn about the self-update check")
 
-	require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, projectRoot, []string{"update"}, false))
+	require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: projectRoot}, []string{"update"}, false))
 	assert.True(t, log.Contains("Already disabled; nothing changed."))
 
-	require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, projectRoot, []string{"update"}, true))
+	require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: projectRoot}, []string{"update"}, true))
 	assert.True(t, featureOn(t, p, "update"))
 	assert.True(t, log.Contains(`Feature "update" enabled.`))
 }
@@ -125,7 +125,7 @@ func TestRunFeatureToggle_Errors(t *testing.T) {
 		t.Parallel()
 
 		p, _ := newSkeletonProps(t)
-		err := RunFeatureToggle(newToggleCmd(context.Background(), false), p, projectRoot, []string{"no-such-feature"}, true)
+		err := RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: projectRoot}, []string{"no-such-feature"}, true)
 		require.Error(t, err)
 	})
 
@@ -133,7 +133,7 @@ func TestRunFeatureToggle_Errors(t *testing.T) {
 		t.Parallel()
 
 		p := &props.Props{FS: afero.NewMemMapFs(), Logger: logger.NewNoop()}
-		err := RunFeatureToggle(newToggleCmd(context.Background(), false), p, "/empty", []string{"update"}, false)
+		err := RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: "/empty"}, []string{"update"}, false)
 		require.Error(t, err)
 	})
 
@@ -141,7 +141,7 @@ func TestRunFeatureToggle_Errors(t *testing.T) {
 		t.Parallel()
 
 		p, _ := newSkeletonProps(t)
-		err := RunFeatureToggle(newToggleCmd(context.Background(), false), p, projectRoot, nil, true)
+		err := RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: projectRoot}, nil, true)
 		require.ErrorIs(t, err, ErrFeatureNameRequired)
 	})
 
@@ -150,7 +150,7 @@ func TestRunFeatureToggle_Errors(t *testing.T) {
 
 		p, _ := newSkeletonProps(t)
 		p.IO = formtest.AccessibleTTY(formtest.Answers("1", "0"))
-		err := RunFeatureToggle(newToggleCmd(context.Background(), true), p, projectRoot, nil, true)
+		err := RunFeatureToggle(newToggleCmd(context.Background(), true), p, FeatureToggleOptions{Path: projectRoot}, nil, true)
 		require.ErrorIs(t, err, ErrFeatureNameRequired)
 	})
 
@@ -160,7 +160,7 @@ func TestRunFeatureToggle_Errors(t *testing.T) {
 		p, _ := newSkeletonProps(t)
 		p.IO = formtest.AccessibleTTY(formtest.Answers("1", "0"))
 		p.Config = testutil.StoreFromYAML(t, "ci: true\n")
-		err := RunFeatureToggle(&cobra.Command{Use: "noflag"}, p, projectRoot, nil, true)
+		err := RunFeatureToggle(&cobra.Command{Use: "noflag"}, p, FeatureToggleOptions{Path: projectRoot}, nil, true)
 		require.ErrorIs(t, err, ErrFeatureNameRequired)
 	})
 
@@ -168,7 +168,7 @@ func TestRunFeatureToggle_Errors(t *testing.T) {
 		t.Parallel()
 
 		p := &props.Props{FS: afero.NewMemMapFs(), Logger: logger.NewNoop(), IO: formtest.AccessibleTTY(formtest.Answers("0"))}
-		err := RunFeatureToggle(newToggleCmd(context.Background(), false), p, "/empty", nil, true)
+		err := RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: "/empty"}, nil, true)
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, ErrFeatureNameRequired)
 	})
@@ -188,7 +188,7 @@ func TestRunFeatureToggle_Picker(t *testing.T) {
 		require.NotEmpty(t, candidates)
 
 		p.IO = formtest.AccessibleTTY(formtest.Answers("1", "0"))
-		require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, projectRoot, nil, false))
+		require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: projectRoot}, nil, false))
 
 		assert.False(t, featureOn(t, p, candidates[0]))
 		assert.True(t, log.Contains(candidates[0]))
@@ -199,7 +199,7 @@ func TestRunFeatureToggle_Picker(t *testing.T) {
 
 		p, log := newSkeletonProps(t)
 		p.IO = formtest.AccessibleTTY(formtest.Answers("0"))
-		require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, projectRoot, nil, false))
+		require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: projectRoot}, nil, false))
 
 		assert.True(t, log.Contains("No features selected; nothing changed."))
 		assert.True(t, featureOn(t, p, "update"))
@@ -209,12 +209,12 @@ func TestRunFeatureToggle_Picker(t *testing.T) {
 		t.Parallel()
 
 		p, log := newSkeletonProps(t)
-		require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, projectRoot, generator.ToggleableFeatures, true))
+		require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: projectRoot}, generator.ToggleableFeatures, true))
 
 		// Stdin holds no answers: reaching the prompt would select nothing,
 		// but the empty candidate list must return before it opens.
 		p.IO = formtest.AccessibleTTY(formtest.Answers())
-		require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, projectRoot, nil, true))
+		require.NoError(t, RunFeatureToggle(newToggleCmd(context.Background(), false), p, FeatureToggleOptions{Path: projectRoot}, nil, true))
 		assert.True(t, log.Contains("No features selected; nothing changed."))
 	})
 
@@ -227,7 +227,7 @@ func TestRunFeatureToggle_Picker(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 
-		err := RunFeatureToggle(newToggleCmd(ctx, false), p, projectRoot, nil, false)
+		err := RunFeatureToggle(newToggleCmd(ctx, false), p, FeatureToggleOptions{Path: projectRoot}, nil, false)
 		require.Error(t, err)
 	})
 }
@@ -480,7 +480,7 @@ func TestRunMCPCommand(t *testing.T) {
 		assert.Empty(t, log.Entries())
 	})
 
-	t.Run("overwrite is checked, and needs a command path", func(t *testing.T) {
+	t.Run("overwrite is checked, with a command path and without", func(t *testing.T) {
 		t.Parallel()
 
 		p, _ := newSkeletonProps(t)
@@ -488,12 +488,11 @@ func TestRunMCPCommand(t *testing.T) {
 
 		require.ErrorIs(t, RunMCPCommand(cmd, p, MCPCommandOptions{Path: projectRoot, Overwrite: "sometimes"}, []string{"post"}, false), generator.ErrInvalidOverwriteMode)
 
-		var overwrite string
-
-		cmd.Flags().StringVar(&overwrite, "overwrite", "ask", "")
-		require.NoError(t, cmd.Flags().Set("overwrite", "allow"))
-		require.ErrorIs(t, RunMCPCommand(cmd, p, MCPCommandOptions{Path: projectRoot, Overwrite: overwrite}, nil, false), ErrOverwriteWithoutPaths)
+		require.ErrorIs(t, RunMCPCommand(cmd, p, MCPCommandOptions{Path: projectRoot, Overwrite: "sometimes"}, nil, false), generator.ErrInvalidOverwriteMode)
 		assert.True(t, featureOn(t, p, "mcp"), "nothing was toggled")
+
+		require.NoError(t, RunMCPCommand(cmd, p, MCPCommandOptions{Path: projectRoot, Overwrite: "allow"}, nil, false))
+		assert.False(t, featureOn(t, p, "mcp"))
 	})
 }
 

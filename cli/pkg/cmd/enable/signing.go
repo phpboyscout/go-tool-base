@@ -37,6 +37,7 @@ var validKeySources = map[string]bool{"embedded": true, "external": true, "both"
 
 type signingOptions struct {
 	Path                      string
+	Overwrite                 string
 	Email                     string
 	KeySource                 string
 	RequireSignature          bool
@@ -92,6 +93,7 @@ either one verify it. --promote-overlap closes it on the new key, and
 	}
 
 	cmd.Flags().StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &opts.Overwrite)
 	cmd.Flags().StringVar(&opts.Email, "email", "", "Release WKD email (external_key_email); enables the external trust-anchor leg")
 	cmd.Flags().StringVar(&opts.KeySource, "key-source", "both", "Trust-anchor source: embedded, external, or both")
 	cmd.Flags().BoolVar(&opts.RequireSignature, "require-signature", false, "Fail updates closed when no valid signature is present (only flip once a signed release has shipped)")
@@ -283,7 +285,10 @@ func runEnableSigning(cmd *cobra.Command, p *props.Props, opts *signingOptions) 
 		overlapKMSRegion:  cmd.Flags().Changed("overlap-kms-region"),
 	}
 
-	gen := generator.New(p, &generator.Config{Path: opts.Path, Overwrite: "allow"})
+	gen, err := icmd.NewGenerator(p, opts.Path, opts.Overwrite)
+	if err != nil {
+		return err
+	}
 
 	// Load the existing signing block first, so flag overrides merge onto it
 	// (changing one field on a re-run never drops the others) and the email

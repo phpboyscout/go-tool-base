@@ -1,6 +1,7 @@
 package template
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -16,8 +17,8 @@ import (
 // first (suppressible under --ci / non-interactive).
 func newCmdTemplateAdd(p *props.Props) *setup.Command {
 	var (
-		path string
-		name string
+		path, overwrite string
+		name            string
 	)
 
 	cmd := &cobra.Command{
@@ -45,7 +46,12 @@ cloning; that confirmation is skipped under --ci or a non-interactive session.`,
 				return err
 			}
 
-			gen := generator.New(p, &generator.Config{Path: path, Overwrite: "allow"}).EnableRealTemplateClone()
+			gen, err := icmd.NewGenerator(p, path, overwrite)
+			if err != nil {
+				return err
+			}
+
+			gen.EnableRealTemplateClone()
 
 			if err := gen.AddTemplateSource(cmd.Context(), ts); err != nil {
 				return err
@@ -58,6 +64,7 @@ cloning; that confirmation is skipped under --ci or a non-interactive session.`,
 	}
 
 	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &overwrite)
 	cmd.Flags().StringVar(&name, "name", "", "Source handle for update/remove (defaults to the repo/dir name)")
 
 	return setup.Wrap("", cmd)
@@ -66,9 +73,7 @@ cloning; that confirmation is skipped under --ci or a non-interactive session.`,
 // newCmdTemplateUpdate re-resolves a named git source's ref to a new commit and
 // regenerates (the only pin-advancing path).
 func newCmdTemplateUpdate(p *props.Props) *setup.Command {
-	var path string
-
-	cmd := &cobra.Command{
+	return newCmdForSource(p, &cobra.Command{
 		Use:   "update <name>",
 		Short: "Re-resolve a git source's ref to a new commit and regenerate",
 		Long: `Re-resolve the named git source's ref to its current commit, advance the pin in
@@ -77,58 +82,48 @@ func newCmdTemplateUpdate(p *props.Props) *setup.Command {
 This is the only path that advances a source's pin; a plain 'gtb regenerate'
 keeps the existing pin. Only git sources can be updated — a local-folder source
 has no ref to re-resolve.`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			path = icmd.ResolveProjectPath(p, path)
-
-			gen := generator.New(p, &generator.Config{Path: path, Overwrite: "allow"}).EnableRealTemplateClone()
-
-			if err := gen.UpdateTemplateSource(cmd.Context(), args[0]); err != nil {
-				return err
-			}
-
-			p.Logger.Info("updated template source", "source", args[0])
-
-			return nil
-		},
-	}
-
-	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
-
-	return setup.Wrap("", cmd)
+	}, "updated template source", (*generator.Generator).UpdateTemplateSource)
 }
 
 // newCmdTemplateRemove drops a named source and regenerates, restoring any
 // embedded scaffold a `replaces:` had suppressed.
 func newCmdTemplateRemove(p *props.Props) *setup.Command {
-	var path string
-
-	cmd := &cobra.Command{
+	return newCmdForSource(p, &cobra.Command{
 		Use:   "remove <name>",
 		Short: "Remove a source and restore any scaffold it replaced",
 		Long: `Drop the named template source from .gtb/manifest.yaml and regenerate, restoring
 any embedded scaffold that the source's gtb-template.yaml 'replaces:' directive
 had suppressed.
 
-Use this to back out a source added with 'gtb template add'. Author-added files
-that the overlay merely overwrote are re-rendered from the skeleton.`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			path = icmd.ResolveProjectPath(p, path)
+Use this to back out a source added with 'gtb template add'. Files the overlay
+supplied over the skeleton's are re-rendered from the skeleton, unless you have
+edited them.`,
+	}, "removed template source", (*generator.Generator).RemoveTemplateSource)
+}
 
-			gen := generator.New(p, &generator.Config{Path: path, Overwrite: "allow"}).EnableRealTemplateClone()
+// newCmdForSource completes a subcommand that changes one recorded source and
+// regenerates.
+func newCmdForSource(p *props.Props, cmd *cobra.Command, done string, change func(*generator.Generator, context.Context, string) error) *setup.Command {
+	var path, overwrite string
 
-			if err := gen.RemoveTemplateSource(cmd.Context(), args[0]); err != nil {
-				return err
-			}
+	cmd.Args = cobra.ExactArgs(1)
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		gen, err := icmd.NewGenerator(p, icmd.ResolveProjectPath(p, path), overwrite)
+		if err != nil {
+			return err
+		}
 
-			p.Logger.Info("removed template source", "source", args[0])
+		if err := change(gen.EnableRealTemplateClone(), cmd.Context(), args[0]); err != nil {
+			return err
+		}
 
-			return nil
-		},
+		p.Logger.Info(done, "source", args[0])
+
+		return nil
 	}
 
 	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &overwrite)
 
 	return setup.Wrap("", cmd)
 }

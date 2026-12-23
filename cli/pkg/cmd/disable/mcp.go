@@ -56,7 +56,7 @@ someone enables it.`,
 	}
 
 	cmd.Flags().StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
-	cmd.Flags().StringVar(&opts.Overwrite, "overwrite", "ask", icmd.OverwriteUsage)
+	icmd.AddOverwriteFlag(cmd, &opts.Overwrite)
 	cmd.Flags().BoolVar(&opts.Subtree, "subtree", false, "Apply the change to every command beneath each path too")
 
 	return setup.Wrap("", cmd)

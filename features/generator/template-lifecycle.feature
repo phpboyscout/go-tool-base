@@ -63,3 +63,18 @@ Feature: Custom template-overlay source lifecycle
     And the project output contains "failed to fetch git template source"
     And the project manifest does not contain "name: missing"
     And no template clone is left in the temporary directory
+
+  Scenario: Adding a template beside an edited linter config keeps the edit
+    Given a freshly generated gtb project
+    And a local template overlay directory "_overlay" providing a ".golangci.yaml" file
+    And I hand-edit the generated ".golangci.yaml" file
+    When I run gtb in the project with "template add ./_overlay --name house"
+    Then the project exit code is 0
+    And the generated ".golangci.yaml" file contains "hand-edited, do not clobber"
+    And the project output contains "template source house supplies this file"
+    When I run gtb in the project with "template update house --overwrite allow"
+    Then the generated ".golangci.yaml" file contains "overlay for feattool"
+    And the generated ".golangci.yaml" file does not contain "hand-edited, do not clobber"
+    When I run gtb in the project with "regenerate project"
+    Then the project exit code is 0
+    And the generated ".golangci.yaml" file contains "overlay for feattool"

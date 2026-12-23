@@ -57,8 +57,10 @@ func TestApplyOverlays_MultiSourceLastWriterWins(t *testing.T) {
 	require.NoError(t, err)
 
 	collected := map[string]string{}
-	updated, err := g.applyOverlays("/project", sampleContractData(), map[string]string{}, collected, &IgnoreRules{}, sources, resolved)
+	overlays, err := g.renderOverlays("/project", sampleContractData(), &IgnoreRules{}, sources, resolved)
 	require.NoError(t, err)
+
+	updated := g.applyOverlays("/project", map[string]string{}, collected, sources, resolved, overlays)
 
 	shared, err := afero.ReadFile(fs, "/project/SHARED.md")
 	require.NoError(t, err)
@@ -68,6 +70,7 @@ func TestApplyOverlays_MultiSourceLastWriterWins(t *testing.T) {
 	assert.Contains(t, updated[0].Hashes, "ONLY1.md")
 	assert.Contains(t, updated[1].Hashes, "ONLY2.md")
 	assert.Contains(t, updated[1].Hashes, "SHARED.md")
+	assert.NotContains(t, updated[0].Hashes, "SHARED.md", "the source that lost the path wrote nothing there")
 }
 
 // --- D3: replaces suppresses embedded gitlab CI, source supplies its own ---
@@ -242,8 +245,10 @@ func TestOverlay_IgnoreSuppressesOutput(t *testing.T) {
 	resolved, err := g.resolveAllSources(sources)
 	require.NoError(t, err)
 
-	_, err = g.applyOverlays("/project", sampleContractData(), map[string]string{}, map[string]string{}, rules, sources, resolved)
+	overlays, err := g.renderOverlays("/project", sampleContractData(), rules, sources, resolved)
 	require.NoError(t, err)
+
+	g.applyOverlays("/project", map[string]string{}, map[string]string{}, sources, resolved, overlays)
 
 	keepExists, _ := afero.Exists(fs, "/project/keep.md")
 	assert.True(t, keepExists)
