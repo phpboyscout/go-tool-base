@@ -212,21 +212,21 @@ func refreshMCPOptions(o *SkeletonOptions) {
 	o.mcpOptions()
 }
 
-// pacedInput hands each read to huh after gap, then blocks, so the form ends on
-// its last Enter rather than on EOF.
+// pacedInput hands each read to huh after gap, then repeats the last one. The
+// page refuses an Enter until its options refresh, and a loaded machine can take
+// longer than one gap to do that.
 type pacedInput struct {
 	reads []string
 	gap   time.Duration
 }
 
 func (p *pacedInput) Read(b []byte) (int, error) {
-	if len(p.reads) == 0 {
-		select {}
-	}
-
 	time.Sleep(p.gap)
 	n := copy(b, p.reads[0])
-	p.reads = p.reads[1:]
+
+	if len(p.reads) > 1 {
+		p.reads = p.reads[1:]
+	}
 
 	return n, nil
 }
