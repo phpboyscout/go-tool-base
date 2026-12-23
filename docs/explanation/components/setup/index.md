@@ -439,7 +439,7 @@ See [How to add a custom release source](../../../how-to/custom-release-source.m
 
 ### Credential Storage Modes
 
-The `gtb init ai` and `gtb init github` wizards now present a credential storage mode selector backed by [`go/credentials`](../credentials.md). Users choose how their secret is persisted, with sensible defaults:
+The `init ai` and `init github` wizards of a tool built on GTB present a credential storage mode selector backed by [`go/credentials`](../credentials.md). Users choose how their secret is persisted, with sensible defaults:
 
 | Mode | Config output | When offered |
 |------|---------------|--------------|

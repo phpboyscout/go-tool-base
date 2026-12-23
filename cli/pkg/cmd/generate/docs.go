@@ -36,7 +36,7 @@ func NewCmdDocs(p *props.Props, shared *SharedFlags) *cobra.Command {
 With --ai, the command source is analysed and a model writes rich docs
 following the docs-site conventions. Without it, GTB writes deterministic
 boilerplate with no API call, unless the project's manifest sets generator.ai
-or you said yes to AI generation in gtb init. ai.provider in config only picks
+or your own gtb config does. ai.provider in config only picks
 the model; it never asks for one.
 
 Examples:

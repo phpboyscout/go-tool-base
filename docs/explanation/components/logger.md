@@ -230,7 +230,7 @@ carries less information as text than as JSON:
 
 ```
 text    err="no config file found"
-json    {"err":{"msg":"no config file found","kind":"...","hint":["Run 'gtb init' ..."]}}
+json    {"err":{"msg":"no config file found","kind":"...","hint":["Run 'mytool init' ..."]}}
 ```
 
 This became load-bearing when `errorhandling` v0.2.0 stopped taking errors apart

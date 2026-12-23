@@ -110,7 +110,7 @@ which is where the host looks the key up over WKD.
 Every "recorded as" field in the [generate reference](generate.md) is settable,
 and so is `generator.ai`, which has no generate flag because `--ai` is the
 run's own ask: `true` lets gtb call a model when generating the project, `false`
-refuses, and `gtb unset generator.ai` defers to your `gtb init` choice
+refuses, and `gtb unset generator.ai` defers to `generator.ai` in your own gtb config
 ([spec 0211](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0211-ai-generation-is-an-explicit-choice)).
 The list `gtb set` prints on an unknown path is generated from the
 table and is the authority. Spec

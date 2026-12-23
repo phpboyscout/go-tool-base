@@ -9,7 +9,7 @@ import (
 )
 
 // ConfigKeyGeneratorAI is the person's own default for AI generation in
-// projects whose manifest does not say. gtb init writes it (spec 0211 D7).
+// projects whose manifest does not say. Nothing in gtb writes it (spec 0211 D7).
 const ConfigKeyGeneratorAI = "generator.ai"
 
 // ErrAIFlagsConflict is returned when a run both asks for a model and refuses one.

@@ -326,7 +326,7 @@ of corrupting `.gtb/manifest.yaml`.
 
 Generates documentation for a command. **A model writes the page only when
 something asked for one:** the run's `--ai`, the project's `generator.ai` in its
-manifest, or the person's `generator.ai` from `gtb init`
+manifest, or `generator.ai` in the person's own gtb config
 ([when gtb calls a model](../generator.md#when-gtb-calls-a-model)). Otherwise,
 and this is the default, GTB writes deterministic **boilerplate** documentation
 from the manifest with **no API call**. `ai.provider` only picks the model. A
@@ -343,7 +343,7 @@ Generate Markdown documentation for a Go command.
 With --ai, the command source is analysed and a model writes rich docs
 following the docs-site conventions. Without it, GTB writes deterministic
 boilerplate with no API call, unless the project's manifest sets generator.ai
-or you said yes to AI generation in gtb init. ai.provider in config only picks
+or your own gtb config does. ai.provider in config only picks
 the model; it never asks for one.
 
 Examples:

@@ -25,7 +25,7 @@ const hintsKey = "hints"
 // **Hints get their own attribute.** Resolution alone leaves them nested inside
 // the error group:
 //
-//	err="[msg=no config file found kind=… hint=[Run 'gtb init' …]]"
+//	err="[msg=no config file found kind=… hint=[Run 'mytool init' …]]"
 //
 // A hint is the one part of an error written FOR the person reading it, and
 // burying it in a rendered group is a poor way to show it.
