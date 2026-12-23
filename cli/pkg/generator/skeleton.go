@@ -1369,12 +1369,11 @@ func (g *Generator) writeRenderedSkeletonFile(fullPath, relPath string, newConte
 	// modified file — so regenerate never destroys developer content (keryx
 	// defect C). The stored hash is kept in sync with what is actually on disk.
 	//
-	// A commands index holding its markers is likewise left alone: it is
-	// managed only between them, by generateCommandsIndex. Comparing the whole
-	// page conflicted on the prose around them every run, or overwrote it once
-	// a rehash adopted it (#161).
+	// An index page is likewise left alone: gtb manages only its table, through
+	// updateSectionIndex. Comparing the whole page conflicted on the prose around
+	// the table every run, or overwrote it once a rehash adopted it (#161).
 	if exists {
-		if hash, kept, err := g.preservedPageHash(fullPath, relPath); err != nil || kept {
+		if hash, kept, err := g.preservedPageHash(fullPath, relPath, storedHashes[relPath]); err != nil || kept {
 			return hash, err
 		}
 	}
@@ -1396,12 +1395,14 @@ func (g *Generator) writeRenderedSkeletonFile(fullPath, relPath string, newConte
 }
 
 // preservedPageHash reports whether an existing file is one regenerate leaves
-// as it stands (an operator-owned seed file, or a commands index holding its
-// markers), and if so the hash of the page on disk. Ignored paths never get
+// as it stands (an operator-owned seed file, or an index page gtb keeps only a
+// table of), and if so the hash to record for it. Ignored paths never get
 // here: the skeleton walk skips them first.
-func (g *Generator) preservedPageHash(fullPath, relPath string) (string, bool, error) {
+func (g *Generator) preservedPageHash(fullPath, relPath, storedHash string) (string, bool, error) {
 	seed := isUserOwnedSeedFile(relPath)
-	if !seed && !isCommandsIndexPath(relPath) {
+
+	index, isIndex := sectionIndexAt(relPath)
+	if !seed && !isIndex {
 		return "", false, nil
 	}
 
@@ -1410,19 +1411,17 @@ func (g *Generator) preservedPageHash(fullPath, relPath string) (string, bool, e
 		return "", false, errors.Newf("failed to read existing file %s: %w", fullPath, err)
 	}
 
-	if seed {
-		g.props.Logger.Debug("preserving operator-owned file (not overwritten on regenerate)", "path", relPath)
+	hash := calculateHash(existing)
 
-		return calculateHash(existing), true, nil
+	if seed || index.marked(string(existing)) || index.generated(string(existing)) {
+		g.props.Logger.Debug("leaving the page as it stands", "path", relPath)
+
+		return hash, true, nil
 	}
 
-	if !hasCommandsIndexMarkers(string(existing)) {
-		return "", false, nil
-	}
-
-	g.props.Logger.Debug("commands index has its markers; leaving the page to the index update", "path", relPath)
-
-	return calculateHash(existing), true, nil
+	// The recorded hash stays, because adopting a page someone wrote would let
+	// the next run take it for gtb's own.
+	return storedHash, hash != storedHash, nil
 }
 
 // recordSkeletonHash records the hash a write returned. An empty hash is a

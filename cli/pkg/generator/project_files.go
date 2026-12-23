@@ -41,6 +41,9 @@ const (
 	// sharedLines is a file gtb edits its own lines of. The caller has kept the
 	// rest, so there is nothing to ask, and any rule stops the edit.
 	sharedLines
+	// askedForPage is a docs page the caller found missing or was asked to
+	// rewrite. Any rule stops it.
+	askedForPage
 )
 
 // handedOver lists the files that are the author's from the moment they exist
@@ -123,7 +126,7 @@ func (p projectFiles) decideRender(path string, owner fileOwner, content []byte)
 		return p.g.resolveCommandFileConflict(path, content), nil
 	case frameworkFile:
 		return p.decideFramework(path, content)
-	case sharedLines:
+	case sharedLines, askedForPage:
 		return p.unlessRuled(path), nil
 	case commandMain, commandConfig, starterFile:
 	}
@@ -358,6 +361,76 @@ func (p projectFiles) cleanUpFramework(relPath string) error {
 	return p.dropEmptyFolders(filepath.Dir(relPath))
 }
 
+// fileMove is one move. replace says the caller knows any file at the new path
+// is gtb's own.
+type fileMove struct {
+	from, to string
+	replace  bool
+}
+
+// move puts a file at a new path with its content unchanged. A rule on either
+// path, or a file already at the new one, leaves it where it is (spec 0234 D4).
+func (p projectFiles) move(m fileMove) error {
+	from, to := m.from, m.to
+
+	free, err := p.movable(m)
+	if err != nil || !free {
+		return err
+	}
+
+	if err := p.g.props.FS.MkdirAll(filepath.Dir(to), DefaultDirMode); err != nil {
+		return errors.Wrapf(err, "creating the folder of %s", to)
+	}
+
+	if err := p.g.props.FS.Rename(from, to); err != nil {
+		return errors.Wrapf(err, "moving %s", from)
+	}
+
+	return p.dropEmptyFolders(filepath.Dir(p.g.relProjectPath(from)))
+}
+
+// movable reports whether move would move the file, naming what stops it.
+func (p projectFiles) movable(m fileMove) (bool, error) {
+	relFrom, err := p.contain(m.from)
+	if err != nil {
+		return false, err
+	}
+
+	relTo, err := p.contain(m.to)
+	if err != nil {
+		return false, err
+	}
+
+	if exists, err := p.exists(m.from); err != nil || !exists {
+		return false, err
+	}
+
+	if !p.managed(relFrom) || !p.managed(relTo) {
+		return false, nil
+	}
+
+	return p.vacant(m)
+}
+
+// vacant reports whether nothing of the author's is at the new path.
+func (p projectFiles) vacant(m fileMove) (bool, error) {
+	if m.replace || p.gone(m.to) {
+		return true, nil
+	}
+
+	taken, err := p.exists(m.to)
+	if err != nil {
+		return false, err
+	}
+
+	if taken {
+		p.g.props.Logger.Warn("not moved: there is already a file at the new path",
+			"from", p.g.relProjectPath(m.from), "to", p.g.relProjectPath(m.to))
+	}
+
+	return !taken, nil
+}
+
 // removeCommand deletes a command's folder and the docs pages of its tree,
 // because the person named the command. planRemoval has already checked every
 // file in them.
@@ -389,9 +462,10 @@ func (p projectFiles) removeCommand(relDir string, pages []string) error {
 	return nil
 }
 
-// dropEmptyFolders deletes relDir and its parents while they hold nothing.
+// dropEmptyFolders deletes relDir and its parents while they hold nothing and
+// no rule names them.
 func (p projectFiles) dropEmptyFolders(relDir string) error {
-	for dir := filepath.Clean(relDir); dir != "."; dir = filepath.Dir(dir) {
+	for dir := filepath.Clean(relDir); dir != "." && !p.g.ignoreRules().IsIgnored(dir); dir = filepath.Dir(dir) {
 		full := filepath.Join(p.g.config.Path, dir)
 
 		entries, err := afero.ReadDir(p.g.props.FS, full)

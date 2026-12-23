@@ -74,10 +74,12 @@ If the project still uses the legacy flat docs layout (`docs/commands/`, `docs/p
 
 - **Moves** existing command pages into `docs/reference/cli/` and package pages into `docs/explanation/components/`, preserving your hand-written content (pages are moved, not regenerated).
 - **Stamps** `docs_layout: diataxis` on `.gtb/manifest.yaml` so future generation targets the new tree.
-- **Removes** the old `docs/commands/` and `docs/packages/` trees.
+- **Leaves** every other file where it is, such as an image or an extra page beside a command's `index.md`, and lists them in a warning. An old folder is removed only once it is empty.
+
+It moves every page or none. If a `.gtb/ignore` rule covers a page or its new path, or a page someone wrote is already there, nothing moves, the project stays on the flat layout, and a warning names the pages in the way.
 
 !!! tip "Commit first"
-    The migration deletes the old trees once content has moved. Commit (or stash) your work before running it so the move is easy to review and revert.
+    Commit (or stash) your work before running it so the move is easy to review and revert.
 
 ### Dry-Run Mode
 

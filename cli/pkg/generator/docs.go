@@ -263,19 +263,8 @@ func (g *Generator) writeAIDocs(ctx context.Context, client gochat.ChatClient, c
 		return errors.Newf("generated documentation is not frontmatter-first")
 	}
 
-	if g.docPathIgnored(outputPath) {
-		return nil
-	}
-
-	docsDir := filepath.Dir(outputPath)
-	if err := g.props.FS.MkdirAll(docsDir, os.ModePerm); err != nil {
-		return errors.Wrap(err, "failed to create docs directory")
-	}
-
-	g.props.Logger.Info("writing documentation", "path", outputPath)
-
-	if err := afero.WriteFile(g.props.FS, outputPath, []byte(docsContent), DefaultFileMode); err != nil {
-		return errors.Wrap(err, "failed to write documentation file")
+	if err := g.writeDocFile(outputPath, []byte(docsContent)); err != nil {
+		return err
 	}
 
 	if isPackage {
@@ -516,47 +505,16 @@ func appendSubcommandsTable(sb *strings.Builder, fullCmdName string, cmd *Manife
 	sb.WriteString("\n")
 }
 
-// docPathIgnored reports whether a documentation output path is covered by a
-// .gtb/ignore rule. The commands index has consulted the rules since issue #6,
-// but the per-command pages never did — a project ignoring `docs/**` still had
-// a full docs tree written into it on every run. It was rarely observed because
-// a drifted project aborted before reaching the docs step (issue #13).
-func (g *Generator) docPathIgnored(outputPath string) bool {
-	relPath := g.relProjectPath(outputPath)
-
-	if !g.ignoreRules().IsIgnored(relPath) {
-		return false
-	}
-
-	g.props.Logger.Debug("documentation ignored by .gtb/ignore; leaving as-is", "path", relPath)
-
-	return true
-}
-
-// rehashCommandsIndex refreshes the manifest hash for the commands index after
-// it has been rewritten. Failures are logged, not returned: the docs step is
-// advisory and must not fail a generation.
-func (g *Generator) rehashCommandsIndex(relPath string) {
-	if err := g.refreshProjectFileHashes(g.config.Path, map[string]string{relPath: ""}); err != nil {
-		g.props.Logger.Debug("could not refresh the commands index hash", "path", relPath, "error", err)
-	}
-}
-
+// writeDocFile writes a command's or package's page. The page is the author's
+// once it exists, so callers have already settled that it is missing or that
+// the person asked for a new one (spec 0234 D3).
 func (g *Generator) writeDocFile(outputPath string, content []byte) error {
-	if g.docPathIgnored(outputPath) {
-		return nil
+	decision, err := g.files().render(outputPath, askedForPage, content)
+	if err == nil && decision.Write() {
+		g.props.Logger.Info("wrote documentation", "path", g.relProjectPath(outputPath))
 	}
 
-	docsDir := filepath.Dir(outputPath)
-	if err := g.props.FS.MkdirAll(docsDir, os.ModePerm); err != nil {
-		return errors.Wrap(err, "failed to create docs directory")
-	}
-
-	if err := afero.WriteFile(g.props.FS, outputPath, content, DefaultFileMode); err != nil {
-		return errors.Wrap(err, "failed to write documentation file")
-	}
-
-	return nil
+	return err
 }
 
 func (g *Generator) getModuleNameSafe() string {
@@ -879,50 +837,8 @@ func (g *Generator) moveCommandDocForShape(m *Manifest, cmdParts []string, hasCh
 	from := filepath.Join(cliBase, commandDocRelPath(rel, !hasChildren, true))
 	to := filepath.Join(cliBase, commandDocRelPath(rel, hasChildren, true))
 
-	if g.docPathIgnored(from) || g.docPathIgnored(to) {
-		return
-	}
-
-	if exists, _ := afero.Exists(g.props.FS, from); !exists {
-		return
-	}
-
-	if exists, _ := afero.Exists(g.props.FS, to); exists {
-		g.props.Logger.Warn("a command has pages at both its leaf and parent paths; leaving both",
-			"from", g.relProjectPath(from), "to", g.relProjectPath(to))
-
-		return
-	}
-
-	if err := g.relocateDocPage(from, to); err != nil {
+	if err := g.files().move(fileMove{from: from, to: to}); err != nil {
 		g.props.Logger.Warn("could not move a command's page", "path", g.relProjectPath(from), "error", err)
-
-		return
-	}
-
-	if !hasChildren {
-		g.removeDirIfEmpty(filepath.Dir(from))
-	}
-}
-
-func (g *Generator) relocateDocPage(from, to string) error {
-	if err := g.props.FS.MkdirAll(filepath.Dir(to), DefaultDirMode); err != nil {
-		return err
-	}
-
-	return g.props.FS.Rename(from, to)
-}
-
-// removeDirIfEmpty checks emptiness itself because under regenerate the
-// staged FS records a Remove as a recursive delete, whatever the directory
-// holds.
-func (g *Generator) removeDirIfEmpty(dir string) {
-	if g.docPathIgnored(dir) {
-		return
-	}
-
-	if empty, err := afero.IsEmpty(g.props.FS, dir); err == nil && empty {
-		_ = g.props.FS.Remove(dir)
 	}
 }
 
@@ -1206,27 +1122,12 @@ func (g *Generator) generatePackagesIndex() error {
 
 	packageRows := g.collectPackageIndexRows(packagesDir, indexFile, diataxis)
 
-	content := fmt.Sprintf(`---
-title: Package Reference
-description: Index of project packages.
----
-
-# Package Reference
-
-| Package | Description |
-| :--- | :--- |
-%s
-`, strings.Join(packageRows, "\n"))
-
-	if err := g.props.FS.MkdirAll(packagesDir, DefaultDirMode); err != nil {
-		return errors.Wrap(err, "failed to create packages index dir")
+	table := "| Package | Description |\n| :--- | :--- |\n"
+	if len(packageRows) > 0 {
+		table += strings.Join(packageRows, "\n") + "\n"
 	}
 
-	if err := afero.WriteFile(g.props.FS, indexFile, []byte(content), DefaultFileMode); err != nil {
-		return errors.Wrap(err, "failed to write packages index")
-	}
-
-	return nil
+	return g.updateSectionIndex(packagesIndex, indexFile, table)
 }
 
 // collectPackageIndexRows walks packagesDir and returns a Markdown table row for
@@ -1335,15 +1236,6 @@ func getFrontmatter(fs afero.Fs, docPath string) map[string]any {
 	return nil
 }
 
-// Delimiters for the generated command table inside a commands index. Prose
-// outside these markers survives regeneration; the table between them is
-// rewritten in place. See docs/how-to/configure-generator-ignore.md and issue #6.
-const (
-	commandsIndexHeader      = "# Commands"
-	commandsIndexMarkerStart = "<!-- gtb:commands:start -->"
-	commandsIndexMarkerEnd   = "<!-- gtb:commands:end -->"
-)
-
 func (g *Generator) generateCommandsIndex() error {
 	m, err := g.decodeManifestFile(ManifestPathFor(g.config.Path))
 	if err != nil {
@@ -1359,182 +1251,7 @@ func (g *Generator) generateCommandsIndex() error {
 		indexPath = filepath.Join(g.config.Path, "docs", "reference", "cli", "index.md")
 	}
 
-	relPath := g.relProjectPath(indexPath)
-
-	// A downstream can protect a hand-maintained index with .gtb/ignore, exactly
-	// like a skeleton file — honour it and leave the file entirely untouched
-	// (issue #6: the index writer must consult the same ignore rules).
-	if g.ignoreRules().IsIgnored(relPath) {
-		g.props.Logger.Debug("commands index ignored by .gtb/ignore; leaving as-is", "path", relPath)
-
-		return nil
-	}
-
-	next, write := g.mergeCommandsIndex(indexPath, relPath, g.buildCommandsIndexTable(m.Commands, diataxis))
-	if !write {
-		return nil
-	}
-
-	g.props.Logger.Info("updating commands index", "path", indexPath)
-
-	if err := g.props.FS.MkdirAll(filepath.Dir(indexPath), DefaultDirMode); err != nil {
-		return errors.Wrap(err, "failed to create commands index dir")
-	}
-
-	// Record the rewritten index's hash. Without this the index is left
-	// diverged from the manifest by every `generate command`, so the next
-	// `regenerate project` reports a conflict on purely generated content and
-	// advises `gtb ignore add` on a file the generator owns — manufacturing the
-	// drift that spec 0187 exists to let projects recover from.
-	defer g.rehashCommandsIndex(relPath)
-
-	if err := afero.WriteFile(g.props.FS, indexPath, []byte(next), DefaultFileMode); err != nil {
-		return errors.Wrap(err, "failed to write commands index")
-	}
-
-	return nil
-}
-
-// mergeCommandsIndex computes the content to write for the commands index. It
-// splices the freshly generated command table into the region delimited by the
-// gtb:commands markers so any surrounding hand-added prose survives. It returns
-// (content, true) when a write should happen, or ("", false) when the on-disk
-// file has diverged from its generated form and must be preserved untouched —
-// so `generate command` never silently discards manual content (issue #6).
-func (g *Generator) mergeCommandsIndex(indexPath, relPath, table string) (string, bool) {
-	existing, err := afero.ReadFile(g.props.FS, indexPath)
-	if err != nil {
-		// No existing file — write a fresh, marker-delimited index.
-		return freshCommandsIndex(table), true
-	}
-
-	content := string(existing)
-
-	if start, end, marked := commandsIndexRegion(content); marked {
-		block := commandsIndexMarkerStart + "\n" + table + commandsIndexMarkerEnd
-
-		return content[:start] + block + content[end+len(commandsIndexMarkerEnd):], true
-	}
-
-	// No markers. Migrate an untouched, purely-generated legacy index to the
-	// marker-delimited form so it keeps updating; preserve a hand-authored one.
-	if isGeneratedCommandsIndex(content) {
-		return freshCommandsIndex(table), true
-	}
-
-	g.props.Logger.Warn(
-		"commands index has diverged from its generated form; preserving it "+
-			"(to manage it, put each gtb:commands marker around the command table on a line of its own, "+
-			"outside a code fence, or list the page in .gtb/ignore)",
-		"path", relPath)
-
-	return "", false
-}
-
-// commandsIndexRegion finds the gtb:commands markers in content, returning
-// where the start marker begins and the end marker begins. A marker counts only
-// on a line of its own outside a code fence, so a page that quotes the markers
-// in an example keeps the example.
-func commandsIndexRegion(content string) (start, end int, ok bool) {
-	start = -1
-
-	var fence string
-
-	for at := 0; at < len(content); {
-		line, next := content[at:], len(content)
-		if nl := strings.IndexByte(line, '\n'); nl >= 0 {
-			line, next = line[:nl], at+nl+1
-		}
-
-		trimmed := strings.TrimSpace(line)
-
-		switch {
-		case fence != "":
-			if closesFence(trimmed, fence) {
-				fence = ""
-			}
-		case openingFence(trimmed) != "":
-			fence = openingFence(trimmed)
-		case trimmed == commandsIndexMarkerStart && start == -1:
-			start = at + strings.Index(line, commandsIndexMarkerStart)
-		case trimmed == commandsIndexMarkerEnd && start != -1:
-			return start, at + strings.Index(line, commandsIndexMarkerEnd), true
-		}
-
-		at = next
-	}
-
-	return start, -1, false
-}
-
-// openingFence returns the run of three or more backticks or tildes that opens
-// a CommonMark code fence on line, or "" when line opens none. A backtick
-// fence's info string may not hold a backtick, so ```x``` is inline code.
-func openingFence(line string) string {
-	if line == "" || (line[0] != '`' && line[0] != '~') {
-		return ""
-	}
-
-	run := line[:len(line)-len(strings.TrimLeft(line, line[:1]))]
-	if len(run) < 3 || (run[0] == '`' && strings.Contains(line[len(run):], "`")) {
-		return ""
-	}
-
-	return run
-}
-
-// closesFence reports whether line closes the fence opened by open: the same
-// character, at least as many of it, and nothing after.
-func closesFence(line, open string) bool {
-	return strings.TrimLeft(line, open[:1]) == "" && len(line) >= len(open)
-}
-
-// hasCommandsIndexMarkers is the loose test regenerate uses to leave a page
-// to the index update: the first start marker anywhere before the first end.
-// It is looser than commandsIndexRegion on purpose, so a page an older gtb
-// treated as marked is never overwritten for falling outside the splice.
-func hasCommandsIndexMarkers(content string) bool {
-	start := strings.Index(content, commandsIndexMarkerStart)
-
-	return start != -1 && strings.Index(content, commandsIndexMarkerEnd) > start
-}
-
-// skeletonCommandsIndex is the commands index the skeleton ships.
-const skeletonCommandsIndex = "docs/reference/cli/index.md"
-
-// isCommandsIndexPath reports whether relPath is a commands index in either
-// docs layout. A custom template overlay may ship the flat one.
-func isCommandsIndexPath(relPath string) bool {
-	switch filepath.ToSlash(relPath) {
-	case "docs/commands/index.md", skeletonCommandsIndex:
-		return true
-	}
-
-	return false
-}
-
-// isGeneratedCommandsIndex reports whether content looks like an untouched,
-// gtb-generated commands index — only the "# Commands" heading and Markdown
-// table lines, with no hand-added prose. Used to safely migrate a pre-markers
-// generated index to the marker-delimited form without clobbering user content.
-func isGeneratedCommandsIndex(content string) bool {
-	for _, line := range strings.Split(content, "\n") {
-		switch trimmed := strings.TrimSpace(line); {
-		case trimmed == "",
-			trimmed == commandsIndexHeader,
-			strings.HasPrefix(trimmed, "|"):
-		default:
-			return false
-		}
-	}
-
-	return true
-}
-
-// freshCommandsIndex renders a complete commands index from scratch: the heading
-// followed by the marker-delimited command table.
-func freshCommandsIndex(table string) string {
-	return commandsIndexHeader + "\n\n" + commandsIndexMarkerStart + "\n" + table + commandsIndexMarkerEnd + "\n"
+	return g.updateSectionIndex(commandsIndex, indexPath, g.buildCommandsIndexTable(m.Commands, diataxis))
 }
 
 func (g *Generator) buildCommandsIndexTable(commands []ManifestCommand, diataxis bool) string {
@@ -1670,7 +1387,9 @@ func (g *Generator) saveMkdocsNode(path string, node *yaml.Node) error {
 		return errors.Newf("failed to marshal mkdocs.yml: %w", err)
 	}
 
-	return afero.WriteFile(g.props.FS, path, updated, DefaultFileMode)
+	_, err = g.files().render(path, sharedLines, updated)
+
+	return err
 }
 
 func (g *Generator) updateMkdocsNavNode(rootNode *yaml.Node, m *Manifest) error {

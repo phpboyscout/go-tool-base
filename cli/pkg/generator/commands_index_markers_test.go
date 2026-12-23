@@ -1,23 +1,18 @@
 package generator
 
 import (
-	"path/filepath"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
-	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 func TestCommandsIndexRegion(t *testing.T) {
 	t.Parallel()
 
-	const (
-		s = commandsIndexMarkerStart
-		e = commandsIndexMarkerEnd
+	var (
+		s = commandsIndex.start
+		e = commandsIndex.end
 	)
 
 	fenced := "```md\n" + s + "\n" + e + "\n```\n"
@@ -47,7 +42,7 @@ func TestCommandsIndexRegion(t *testing.T) {
 		"two tildes open no fence":       {"~~\n~~~\n" + s + "\n" + e + "\n~~~\n", -1, -1, false},
 		"an inline end is prose":         {s + "\nsee " + e + " here\n" + e + "\n", 0, len(s + "\nsee " + e + " here\n"), true},
 	} {
-		start, end, ok := commandsIndexRegion(tc.content)
+		start, end, ok := commandsIndex.region(tc.content)
 		assert.Equal(t, tc.ok, ok, name)
 
 		if tc.ok {
@@ -61,87 +56,67 @@ func TestCommandsIndexRegion(t *testing.T) {
 func TestHasCommandsIndexMarkers(t *testing.T) {
 	t.Parallel()
 
-	const (
-		s = commandsIndexMarkerStart
-		e = commandsIndexMarkerEnd
+	var (
+		s = commandsIndex.start
+		e = commandsIndex.end
 	)
 
-	assert.True(t, hasCommandsIndexMarkers("Table: "+s+" "+e))
-	assert.True(t, hasCommandsIndexMarkers("```\n"+s+"\n"+e+"\n"))
-	assert.False(t, hasCommandsIndexMarkers(e+"\n"+s+"\n"+e+"\n"), "the first end precedes the start")
-	assert.False(t, hasCommandsIndexMarkers(s+"\n"))
-	assert.False(t, hasCommandsIndexMarkers(e+"\n"))
+	assert.True(t, commandsIndex.marked("Table: "+s+" "+e))
+	assert.True(t, commandsIndex.marked("```\n"+s+"\n"+e+"\n"))
+	assert.False(t, commandsIndex.marked(e+"\n"+s+"\n"+e+"\n"), "the first end precedes the start")
+	assert.False(t, commandsIndex.marked(s+"\n"))
+	assert.False(t, commandsIndex.marked(e+"\n"))
 }
 
 // A page that quotes the markers in a code fence keeps the example: the table
 // goes between the real markers below it.
-func TestMergeCommandsIndex_KeepsQuotedMarkers(t *testing.T) {
+func TestSectionIndexMerge_KeepsQuotedMarkers(t *testing.T) {
 	t.Parallel()
 
-	fs := afero.NewMemMapFs()
-	g := &Generator{props: &props.Props{FS: fs, Logger: logger.NewNoop()}, config: &Config{Path: "/work"}}
-	path := filepath.Join("/work", skeletonCommandsIndex)
+	example := "Wrap the table like this:\n\n```md\n" + commandsIndex.start + "\n" + commandsIndex.end + "\n```\n\n"
+	page := "# Commands\n\n" + example + commandsIndex.start + "\n| old |\n" + commandsIndex.end + "\n"
 
-	example := "Wrap the table like this:\n\n```md\n" + commandsIndexMarkerStart + "\n" + commandsIndexMarkerEnd + "\n```\n\n"
-	page := "# Commands\n\n" + example + commandsIndexMarkerStart + "\n| old |\n" + commandsIndexMarkerEnd + "\n"
-	require.NoError(t, afero.WriteFile(fs, path, []byte(page), 0o644))
-
-	got, write := g.mergeCommandsIndex(path, skeletonCommandsIndex, "| new |\n")
+	got, write := commandsIndex.merge(page, "| new |\n")
 
 	require.True(t, write)
-	assert.Equal(t, "# Commands\n\n"+example+commandsIndexMarkerStart+"\n| new |\n"+commandsIndexMarkerEnd+"\n", got)
+	assert.Equal(t, "# Commands\n\n"+example+commandsIndex.start+"\n| new |\n"+commandsIndex.end+"\n", got)
 }
 
 // Reordered markers are not a region: the page is preserved, not duplicated.
-func TestMergeCommandsIndex_ReorderedMarkersArePreserved(t *testing.T) {
+func TestSectionIndexMerge_ReorderedMarkersArePreserved(t *testing.T) {
 	t.Parallel()
 
-	fs := afero.NewMemMapFs()
-	g := &Generator{props: &props.Props{FS: fs, Logger: logger.NewNoop()}, config: &Config{Path: "/work"}}
-	path := filepath.Join("/work", skeletonCommandsIndex)
+	page := "# Commands\n\nprose\n" + commandsIndex.end + "\n| old |\n" + commandsIndex.start + "\n"
 
-	page := "# Commands\n\nprose\n" + commandsIndexMarkerEnd + "\n| old |\n" + commandsIndexMarkerStart + "\n"
-	require.NoError(t, afero.WriteFile(fs, path, []byte(page), 0o644))
-
-	_, write := g.mergeCommandsIndex(path, skeletonCommandsIndex, "| new |\n")
+	_, write := commandsIndex.merge(page, "| new |\n")
 
 	assert.False(t, write)
 }
 
 // Prose quoting the start marker inline is not the region's start, so the
 // prose between it and the real markers survives the splice.
-func TestMergeCommandsIndex_InlineQuotedStartIsProse(t *testing.T) {
+func TestSectionIndexMerge_InlineQuotedStartIsProse(t *testing.T) {
 	t.Parallel()
 
-	fs := afero.NewMemMapFs()
-	g := &Generator{props: &props.Props{FS: fs, Logger: logger.NewNoop()}, config: &Config{Path: "/work"}}
-	path := filepath.Join("/work", skeletonCommandsIndex)
+	prose := "# Commands\n\nThe table sits after " + commandsIndex.start + " below.\n\nKeep this.\n\n"
+	page := prose + commandsIndex.start + "\n| old |\n" + commandsIndex.end + "\ntail\n"
 
-	prose := "# Commands\n\nThe table sits after " + commandsIndexMarkerStart + " below.\n\nKeep this.\n\n"
-	page := prose + commandsIndexMarkerStart + "\n| old |\n" + commandsIndexMarkerEnd + "\ntail\n"
-	require.NoError(t, afero.WriteFile(fs, path, []byte(page), 0o644))
-
-	got, write := g.mergeCommandsIndex(path, skeletonCommandsIndex, "| new |\n")
+	got, write := commandsIndex.merge(page, "| new |\n")
 
 	require.True(t, write)
-	assert.Equal(t, prose+commandsIndexMarkerStart+"\n| new |\n"+commandsIndexMarkerEnd+"\ntail\n", got)
+	assert.Equal(t, prose+commandsIndex.start+"\n| new |\n"+commandsIndex.end+"\ntail\n", got)
 }
 
 // A quoted example inside a longer fence keeps its markers, whatever a
 // shorter fence inside it does.
-func TestMergeCommandsIndex_KeepsMarkersInANestedFence(t *testing.T) {
+func TestSectionIndexMerge_KeepsMarkersInANestedFence(t *testing.T) {
 	t.Parallel()
 
-	fs := afero.NewMemMapFs()
-	g := &Generator{props: &props.Props{FS: fs, Logger: logger.NewNoop()}, config: &Config{Path: "/work"}}
-	path := filepath.Join("/work", skeletonCommandsIndex)
+	example := "# C\n````md\n```\n" + commandsIndex.start + "\nEXAMPLE\n" + commandsIndex.end + "\n```\n````\n"
+	page := example + commandsIndex.start + "\n| old |\n" + commandsIndex.end + "\ntail\n"
 
-	example := "# C\n````md\n```\n" + commandsIndexMarkerStart + "\nEXAMPLE\n" + commandsIndexMarkerEnd + "\n```\n````\n"
-	page := example + commandsIndexMarkerStart + "\n| old |\n" + commandsIndexMarkerEnd + "\ntail\n"
-	require.NoError(t, afero.WriteFile(fs, path, []byte(page), 0o644))
-
-	got, write := g.mergeCommandsIndex(path, skeletonCommandsIndex, "| new |\n")
+	got, write := commandsIndex.merge(page, "| new |\n")
 
 	require.True(t, write)
-	assert.Equal(t, example+commandsIndexMarkerStart+"\n| new |\n"+commandsIndexMarkerEnd+"\ntail\n", got)
+	assert.Equal(t, example+commandsIndex.start+"\n| new |\n"+commandsIndex.end+"\ntail\n", got)
 }
