@@ -231,7 +231,18 @@ func resolveGoVersion(configured string) string {
 		return configured
 	}
 
-	return strings.TrimPrefix(runtime.Version(), "go")
+	return goVersionNumber(runtime.Version())
+}
+
+// goVersionNumber drops what a toolchain built with experiments adds after a
+// space or a hyphen, which go.mod refuses.
+func goVersionNumber(toolchain string) string {
+	version := strings.TrimPrefix(toolchain, "go")
+	if i := strings.IndexAny(version, " -"); i >= 0 {
+		return version[:i]
+	}
+
+	return version
 }
 
 // resolveCIComponentSource returns the configured phpboyscout/cicd include
@@ -299,14 +310,14 @@ const lintLockMessage = "parallel golangci-lint is running"
 // another lint holds the lock.
 const defaultLintRetryDelay = 3 * time.Second
 
-// runLintPass runs golangci-lint over a generated project in the given mode
+// runLinter runs golangci-lint over a generated project in the given mode
 // unless [SkipLintEnv] says otherwise. Another lint holding the lock earns one
 // retry after a short wait; a second collision is reported as ErrLintLocked
 // rather than as a verification failure.
 //
 // Shared by generation and regeneration, which each carried their own copy of
 // this block and would each have needed the same gate.
-func (g *Generator) runLintPass(ctx context.Context, path string, mode lintMode) error {
+func (g *Generator) runLinter(ctx context.Context, path string, mode lintMode) error {
 	if os.Getenv(SkipLintEnv) == "true" {
 		g.props.Logger.Debug("Skipping golangci-lint pass", "reason", SkipLintEnv+"=true")
 
@@ -451,7 +462,7 @@ func (g *Generator) verifyTree(ctx context.Context, path string, mode lintMode) 
 		return append(failed, "not verified: golangci-lint not on PATH")
 	}
 
-	if err := g.runLintPass(ctx, path, mode); err != nil {
+	if err := g.runLinter(ctx, path, mode); err != nil {
 		failed = append(failed, "golangci-lint "+strings.Join(mode.args(), " ")+" failed: "+err.Error())
 	}
 
@@ -661,7 +672,7 @@ func (g *Generator) generateSkeleton(ctx context.Context, config SkeletonConfig)
 
 	var failed []string
 
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
+	if g.onDisk() {
 		failed = g.runSkeletonPostProcessing(ctx, config.Path, mode)
 
 		// Post-processing tools (go mod tidy, golangci-lint) may have modified
@@ -813,7 +824,7 @@ func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
 	// Scaffold a commented, inert .gtb/ignore so the opt-out mechanism is
 	// discoverable in a fresh project. It is a no-op when the file already
 	// exists, so it never clobbers a user's rules on regenerate.
-	if err := ScaffoldIgnoreFile(g.props.FS, config.Path); err != nil {
+	if err := ScaffoldIgnoreFile(g.writable(), config.Path); err != nil {
 		return err
 	}
 
@@ -1595,7 +1606,7 @@ func (g *Generator) writeSkeletonManifest(config SkeletonConfig, fileHashes map[
 	g.warnAboutManifest(&manifest)
 
 	manifestDir := filepath.Join(config.Path, ".gtb")
-	if err := g.props.FS.MkdirAll(manifestDir, os.ModePerm); err != nil {
+	if err := g.writable().MkdirAll(manifestDir, os.ModePerm); err != nil {
 		return errors.Newf("failed to create manifest directory: %w", err)
 	}
 

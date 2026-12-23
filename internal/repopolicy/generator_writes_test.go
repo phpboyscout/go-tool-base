@@ -24,10 +24,28 @@ var generatorWriters = map[string]int{
 	"cli/pkg/generator/provenance.go":           3,  // part of the manifest
 	"cli/pkg/generator/ignore.go":               4,  // .gtb/ignore
 	"cli/pkg/generator/templatesource_fetch.go": 9,  // the template cache
+	"cli/pkg/generator/read_only_fs.go":         1,  // opens to read, and refuses to write
 	"cli/pkg/generator/stubs.go":                1,  // a read, through go/build's OpenFile hook
 	"cli/pkg/generator/dryrun.go":               5,  // a temporary copy of the project
 	"cli/pkg/generator/tty_unix.go":             1,  // opens the terminal
 	"cli/pkg/generator/tty_windows.go":          1,  // opens the terminal
+}
+
+// writableHolders are the files that may ask for the filesystem under the
+// generator's read-only one, and what each does with it (spec 0234 D11).
+var writableHolders = map[string]string{
+	"cli/pkg/generator/read_only_fs.go":         "defines it, and asks whether it is the disk",
+	"cli/pkg/generator/project_files.go":        "the gate",
+	"cli/pkg/generator/regenerate.go":           "stages the gate's writes, committed together",
+	"cli/pkg/generator/sync.go":                 "stages the gate's writes, committed together",
+	"cli/pkg/generator/manifest.go":             "the manifest",
+	"cli/pkg/generator/manifest_scan.go":        "the .gtb folder",
+	"cli/pkg/generator/skeleton.go":             "the .gtb folder of a new project, and its ignore file",
+	"cli/pkg/generator/provenance.go":           "part of the manifest",
+	"cli/pkg/generator/protection.go":           ".gtb/ignore",
+	"cli/pkg/generator/removal.go":              ".gtb/ignore",
+	"cli/pkg/generator/templatesource_fetch.go": "the template cache",
+	"cli/pkg/generator/dryrun.go":               "the overlay's base, which the overlay only reads",
 }
 
 // writingCalls are the names that write, delete, rename or create a folder on
@@ -67,6 +85,40 @@ func TestTheGeneratorWritesThroughOneGate(t *testing.T) {
 	assert.Equal(t, generatorWriters, found,
 		"write or delete a project's files through projectFiles (cli/pkg/generator/project_files.go); "+
 			"when you move a writer there, lower its count here")
+}
+
+// TestOnlyTheListedFilesHoldAWritableFilesystem fails when another generator
+// file calls writable.
+func TestOnlyTheListedFilesHoldAWritableFilesystem(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	found := map[string]bool{}
+
+	for _, f := range listGoFiles(t, root) {
+		if strings.HasSuffix(f, "_test.go") || !strings.HasPrefix(f, "cli/pkg/generator/") {
+			continue
+		}
+
+		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, f), nil, parser.SkipObjectResolution)
+		require.NoError(t, err)
+
+		ast.Inspect(file, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && id.Name == "writable" {
+				found[f] = true
+			}
+
+			return true
+		})
+	}
+
+	for f := range found {
+		assert.NotEmpty(t, writableHolders[f], "%s calls writable: change project files through projectFiles instead", f)
+	}
+
+	for f := range writableHolders {
+		assert.True(t, found[f], "%s is in writableHolders and no longer calls writable", f)
+	}
 }
 
 func countWrites(file *ast.File) int {

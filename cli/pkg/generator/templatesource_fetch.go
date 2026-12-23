@@ -268,7 +268,7 @@ func (g *Generator) cache() afero.Fs {
 		return g.cacheFS
 	}
 
-	return g.props.FS
+	return g.writable()
 }
 
 // templateDefaultHost returns the host a bare git location (org/repo) resolves

@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/spf13/afero"
 	"gitlab.com/phpboyscout/go/errors"
 )
 
@@ -168,7 +167,7 @@ func (g *Generator) commitSetting(ctx context.Context, m *Manifest) error {
 
 	g.reportConflicts()
 
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
+	if g.onDisk() {
 		g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 	}
 

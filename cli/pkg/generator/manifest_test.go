@@ -51,7 +51,7 @@ func TestVerifyProjectVersion(t *testing.T) {
 	})
 
 	t.Run("CLI is dev version", func(t *testing.T) {
-		p.Version = version.NewInfo("dev", "", "")
+		g.props.Version = version.NewInfo("dev", "", "")
 		manifestContent := "version:\n  gtb: v2.0.0\n"
 		require.NoError(t, afero.WriteFile(fs, manifestPath, []byte(manifestContent), 0644))
 

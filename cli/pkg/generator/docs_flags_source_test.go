@@ -40,8 +40,8 @@ func NewCmdPlan(props *props.Props) *setup.Command {
 	return cmd
 }
 `
-	require.NoError(t, g.props.FS.MkdirAll("/work/pkg/cmd/plan", 0o755))
-	require.NoError(t, afero.WriteFile(g.props.FS, "/work/pkg/cmd/plan/cmd.go", []byte(src), 0o644))
+	require.NoError(t, g.writable().MkdirAll("/work/pkg/cmd/plan", 0o755))
+	require.NoError(t, afero.WriteFile(g.writable(), "/work/pkg/cmd/plan/cmd.go", []byte(src), 0o644))
 
 	out := filepath.Join("/work", "docs", "reference", "cli", "plan.md")
 	require.NoError(t, g.writeBasicCommandDocs("plan", "mytool plan", "", out))

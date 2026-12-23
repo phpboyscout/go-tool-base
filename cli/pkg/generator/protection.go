@@ -116,12 +116,12 @@ func (g *Generator) addProtection(projectPath, command string) (string, error) {
 
 	// A later rule can hand the files back to gtb, so the line goes last.
 	if !rules.IsIgnored(commandFileOf(command)) {
-		if _, err := RemoveIgnorePattern(g.props.FS, projectPath, rule); err != nil {
+		if _, err := RemoveIgnorePattern(g.writable(), projectPath, rule); err != nil {
 			return "", err
 		}
 	}
 
-	if _, err := AppendIgnorePattern(g.props.FS, projectPath, rule); err != nil {
+	if _, err := AppendIgnorePattern(g.writable(), projectPath, rule); err != nil {
 		return "", err
 	}
 
@@ -203,7 +203,7 @@ func (g *Generator) removeProtection(commandPath string) error {
 		}
 	}
 
-	_, err = RemoveIgnorePattern(g.props.FS, g.config.Path, protectionRule(commandPath))
+	_, err = RemoveIgnorePattern(g.writable(), g.config.Path, protectionRule(commandPath))
 	g.rules = nil
 
 	return err

@@ -177,7 +177,7 @@ func (g *Generator) marshalManifestFile(manifestPath string, m *Manifest) error 
 		return err
 	}
 
-	if err := EncodeManifestFile(g.props.FS, manifestPath, m); err != nil {
+	if err := EncodeManifestFile(g.writable(), manifestPath, m); err != nil {
 		return err
 	}
 

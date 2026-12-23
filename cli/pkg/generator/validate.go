@@ -41,6 +41,7 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup/forge"
 
+	"golang.org/x/mod/modfile"
 	"golang.org/x/net/idna"
 	"golang.org/x/text/unicode/norm"
 )
@@ -479,6 +480,15 @@ func ValidateLongDescription(desc string) error {
 	}
 
 	return rejectControlChars(d, "LongDescription", []rune{'\t', '\n'})
+}
+
+// ValidateGoVersion accepts an empty string or a version go.mod's go line takes.
+func ValidateGoVersion(version string) error {
+	if version == "" || modfile.GoVersionRE.MatchString(version) {
+		return nil
+	}
+
+	return rejectf("GoVersion", "Go version must be one go.mod accepts, such as 1.27 or 1.27.1", version)
 }
 
 // ValidateArgs accepts an empty string or one of cobra's own argument validators.
@@ -1441,7 +1451,7 @@ func ValidateManifest(m *Manifest) error {
 		return err
 	}
 
-	if err := ValidateModulePath(m.Properties.ModulePath); err != nil {
+	if err := validateManifestGoModule(m); err != nil {
 		return err
 	}
 
@@ -1458,6 +1468,14 @@ func ValidateManifest(m *Manifest) error {
 	}
 
 	return validateManifestRelease(m)
+}
+
+func validateManifestGoModule(m *Manifest) error {
+	if err := ValidateModulePath(m.Properties.ModulePath); err != nil {
+		return err
+	}
+
+	return ValidateGoVersion(m.Version.Go)
 }
 
 // validateManifestRelease checks the release source and the Homebrew tap that
@@ -1517,6 +1535,12 @@ func validateManifestCommand(c *ManifestCommand) error {
 
 	if err := ValidateArgs(c.Args); err != nil {
 		return err
+	}
+
+	if c.MCPHints != nil {
+		if err := ValidateMCPTitle(c.MCPHints.Title); err != nil {
+			return err
+		}
 	}
 
 	for i := range c.Flags {

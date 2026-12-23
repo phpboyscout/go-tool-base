@@ -111,11 +111,10 @@ type dryRunPostProcess struct {
 // generate files, then materialises the result to a temp directory, runs
 // post-processing commands, and diffs the result against the original project.
 func (g *Generator) withDryRunOverlay(ctx context.Context, projectPath string, fn func() error, pp *dryRunPostProcess) (*DryRunResult, error) {
-	baseFS := g.props.FS
-	overlayFS := createOverlayFS(baseFS)
-	g.props.FS = overlayFS
+	base, onDisk := g.writable(), g.onDisk()
+	overlayFS := createOverlayFS(base)
 
-	defer func() { g.props.FS = baseFS }()
+	defer g.swapFS(overlayFS)()
 
 	if err := fn(); err != nil {
 		return nil, err
@@ -123,12 +122,12 @@ func (g *Generator) withDryRunOverlay(ctx context.Context, projectPath string, f
 
 	// If running against a real OS filesystem and post-processing is requested,
 	// materialise to a temp directory for accurate diffs.
-	if _, ok := baseFS.(*afero.OsFs); ok && pp != nil && len(pp.commands) > 0 {
+	if onDisk && pp != nil && len(pp.commands) > 0 {
 		return g.materialiseAndDiff(ctx, overlayFS, projectPath, pp)
 	}
 
 	// For in-memory filesystems (tests), skip materialisation.
-	return produceDryRunResult(baseFS, overlayFS, projectPath)
+	return produceDryRunResult(base, overlayFS, projectPath)
 }
 
 // Preview runs edit on an overlay of the project and prints what it would

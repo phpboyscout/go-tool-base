@@ -120,7 +120,7 @@ func TestMoveCommandDocForShape(t *testing.T) {
 			}
 
 			g, root := newDocsPathGenerator(t, manifest)
-			fs := g.props.FS
+			fs := g.writable()
 
 			if tc.ignore != "" {
 				require.NoError(t, afero.WriteFile(fs, filepath.Join(root, ".gtb", "ignore"), []byte(tc.ignore), 0o644))
@@ -161,7 +161,7 @@ func TestHandleDocumentationGeneration_RepairsAPageLeftAtTheLeafPath(t *testing.
 	t.Parallel()
 
 	g, root := newDocsPathGenerator(t, diataxisPathManifest)
-	fs := g.props.FS
+	fs := g.writable()
 	require.NoError(t, afero.WriteFile(fs, filepath.Join(root, "docs/reference/cli/deploy.md"), []byte("hand-edited"), 0o644))
 
 	g.handleDocumentationGeneration(t.Context(), templates.CommandData{Name: "deploy"}, filepath.Join(root, "pkg/cmd/deploy"), false)

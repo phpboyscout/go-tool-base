@@ -65,7 +65,7 @@ func (g *Generator) answering(answers string) *Generator {
 func repairedContent(t *testing.T, g *Generator, name string) string {
 	t.Helper()
 
-	return contentOf(t, g.props.FS, filepath.Join(repairProject, name))
+	return contentOf(t, g.writable(), filepath.Join(repairProject, name))
 }
 
 func TestRepairGate_WithNobodyToAsk(t *testing.T) {
@@ -162,10 +162,10 @@ func TestRepairGate_KeepsAFilesMode(t *testing.T) {
 	t.Parallel()
 
 	g := repairFixture(t, &Config{NonInteractive: true, Force: true})
-	require.NoError(t, g.props.FS.Chmod(filepath.Join(repairProject, "recorded.go"), 0o755))
+	require.NoError(t, g.writable().Chmod(filepath.Join(repairProject, "recorded.go"), 0o755))
 	require.NoError(t, g.newRepairGate().Repair("recorded.go", []byte("after\n")))
 
-	info, err := g.props.FS.Stat(filepath.Join(repairProject, "recorded.go"))
+	info, err := g.writable().Stat(filepath.Join(repairProject, "recorded.go"))
 	require.NoError(t, err)
 	assert.Equal(t, "-rwxr-xr-x", info.Mode().String())
 }

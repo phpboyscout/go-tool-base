@@ -17,8 +17,8 @@ func TestRunSkeletonPostProcessing_DeclinesWithoutATool(t *testing.T) {
 	t.Parallel()
 
 	g, _ := newPureGenerator(t, &Config{Path: "/proj"})
-	require.NoError(t, g.props.FS.MkdirAll("/proj/.gtb", 0o755))
-	require.NoError(t, afero.WriteFile(g.props.FS, "/proj/.gtb/manifest.yaml", []byte("properties:\n  name: p\n"), 0o644))
+	require.NoError(t, g.writable().MkdirAll("/proj/.gtb", 0o755))
+	require.NoError(t, afero.WriteFile(g.writable(), "/proj/.gtb/manifest.yaml", []byte("properties:\n  name: p\n"), 0o644))
 
 	var ran []string
 
@@ -45,8 +45,8 @@ func TestRunSkeletonPostProcessing_DeclinesLintWithoutTheBinary(t *testing.T) {
 	t.Parallel()
 
 	g, _ := newPureGenerator(t, &Config{Path: "/proj"})
-	require.NoError(t, g.props.FS.MkdirAll("/proj/.gtb", 0o755))
-	require.NoError(t, afero.WriteFile(g.props.FS, "/proj/.gtb/manifest.yaml", []byte("properties:\n  name: p\n"), 0o644))
+	require.NoError(t, g.writable().MkdirAll("/proj/.gtb", 0o755))
+	require.NoError(t, afero.WriteFile(g.writable(), "/proj/.gtb/manifest.yaml", []byte("properties:\n  name: p\n"), 0o644))
 
 	g.runCommand = func(context.Context, string, string, ...string) ([]byte, error) { return nil, nil }
 	g.lookPath = func(name string) (string, error) {

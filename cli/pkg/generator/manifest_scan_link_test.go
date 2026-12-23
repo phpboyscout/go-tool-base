@@ -287,7 +287,7 @@ import (
 func NewCmdRoot(p *props.Props) *setup.Command {
 	return gtbRoot.NewCmdRoot(p, hook.NewCmdHook(p), kid.NewCmdKid(p))
 }`
-	require.NoError(t, afero.WriteFile(g.props.FS, "/work/pkg/cmd/root/cmd.go", []byte(root), 0o644))
+	require.NoError(t, afero.WriteFile(g.writable(), "/work/pkg/cmd/root/cmd.go", []byte(root), 0o644))
 
 	err := g.RegenerateManifest(context.Background())
 	require.ErrorIs(t, err, ErrCommandOutsideParent)
@@ -313,7 +313,7 @@ import (
 func NewCmdRoot(p *props.Props) *setup.Command {
 	return gtbRoot.NewCmdRoot(p, hook.NewCmdHook(p), one.NewCmdOne(p))
 }`
-	require.NoError(t, afero.WriteFile(g.props.FS, "/work/pkg/cmd/root/cmd.go", []byte(root), 0o644))
+	require.NoError(t, afero.WriteFile(g.writable(), "/work/pkg/cmd/root/cmd.go", []byte(root), 0o644))
 
 	err := g.RegenerateManifest(context.Background())
 	require.ErrorIs(t, err, ErrCommandOutsideParent)

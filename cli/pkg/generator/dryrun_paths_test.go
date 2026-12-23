@@ -77,15 +77,15 @@ func TestWithDryRunOverlay_MaterialisesAnOSProject(t *testing.T) {
 	g := New(&props.Props{FS: afero.NewOsFs(), Logger: logger.NewNoop()}, &Config{Path: project})
 
 	result, err := g.withDryRunOverlay(context.Background(), project, func() error {
-		if err := afero.WriteFile(g.props.FS, filepath.Join(project, "changed.txt"), []byte("new\n"), DefaultFileMode); err != nil {
+		if err := afero.WriteFile(g.writable(), filepath.Join(project, "changed.txt"), []byte("new\n"), DefaultFileMode); err != nil {
 			return err
 		}
 
-		if err := g.props.FS.MkdirAll(filepath.Join(project, "sub"), DefaultDirMode); err != nil {
+		if err := g.writable().MkdirAll(filepath.Join(project, "sub"), DefaultDirMode); err != nil {
 			return err
 		}
 
-		return afero.WriteFile(g.props.FS, filepath.Join(project, "sub", "added.txt"), []byte("added\n"), DefaultFileMode)
+		return afero.WriteFile(g.writable(), filepath.Join(project, "sub", "added.txt"), []byte("added\n"), DefaultFileMode)
 	}, &dryRunPostProcess{commands: [][]string{{}}})
 	require.NoError(t, err)
 
@@ -109,7 +109,7 @@ func TestWithDryRunOverlay_PropagatesTheGenerationError(t *testing.T) {
 
 	_, err := g.withDryRunOverlay(context.Background(), "/work", func() error { return assert.AnError }, nil)
 	require.ErrorIs(t, err, assert.AnError)
-	assert.Same(t, base, g.props.FS, "the base filesystem is restored")
+	assert.Same(t, base, g.writable(), "the base filesystem is restored")
 }
 
 func TestMaterialiseOverlay_MissingRootFails(t *testing.T) {

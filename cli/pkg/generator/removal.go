@@ -96,7 +96,7 @@ func (g *Generator) performRemoval(plan removalPlan) error {
 // would refuse a new command of the same name.
 func (g *Generator) dropRules(rules []string) error {
 	for _, rule := range rules {
-		if _, err := RemoveIgnorePattern(g.props.FS, g.config.Path, rule); err != nil {
+		if _, err := RemoveIgnorePattern(g.writable(), g.config.Path, rule); err != nil {
 			return err
 		}
 	}

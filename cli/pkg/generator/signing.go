@@ -321,7 +321,7 @@ func (g *Generator) applySigningPosture(ctx context.Context, signing ManifestSig
 	g.reportConflicts()
 
 	// Skipped on an in-memory filesystem (unit tests).
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
+	if g.onDisk() {
 		g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 	}
 

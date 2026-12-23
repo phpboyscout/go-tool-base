@@ -111,7 +111,7 @@ func TestRunPostRegenerationProcessing_RecordsTheHashOfWhatLandedOnDisk(t *testi
 	// render-time hash has already been recorded.
 	g.runCommand = func(_ context.Context, _, name string, _ ...string) ([]byte, error) {
 		if name == "golangci-lint" {
-			require.NoError(t, afero.WriteFile(g.props.FS, cmdGo, []byte(reformatted), DefaultFileMode))
+			require.NoError(t, afero.WriteFile(g.writable(), cmdGo, []byte(reformatted), DefaultFileMode))
 		}
 
 		return nil, nil
@@ -137,7 +137,7 @@ func TestRunPostRegenerationProcessing_LeavesAKeptCommandFileAlone(t *testing.T)
 	// the stored hash must NOT adopt it — re-hashing here would forget the
 	// divergence and overwrite it unprompted on the next run (0187 D3).
 	stored := recordedCommandHash(t, g)
-	require.NoError(t, afero.WriteFile(g.props.FS, cmdGo, []byte("package pin // hand-edited\n"), DefaultFileMode))
+	require.NoError(t, afero.WriteFile(g.writable(), cmdGo, []byte("package pin // hand-edited\n"), DefaultFileMode))
 	g.conflicts.recordKeep(g.relProjectPath(cmdGo), keepReasonDeclined)
 
 	g.runCommand = func(_ context.Context, _, _ string, _ ...string) ([]byte, error) { return nil, nil }
@@ -155,11 +155,11 @@ func TestRunSkeletonPostProcessing_LeavesAHandEditAlone(t *testing.T) {
 	cmdGo := filepath.Join(cmdDir, "cmd.go")
 	stored := recordedCommandHash(t, g)
 
-	require.NoError(t, afero.WriteFile(g.props.FS, cmdGo, []byte("package pin // hand-edited\n"), DefaultFileMode))
+	require.NoError(t, afero.WriteFile(g.writable(), cmdGo, []byte("package pin // hand-edited\n"), DefaultFileMode))
 
 	g.runCommand = func(_ context.Context, _, name string, _ ...string) ([]byte, error) {
 		if name == "golangci-lint" {
-			require.NoError(t, afero.WriteFile(g.props.FS, cmdGo, []byte("package pin // hand-edited, linted\n"), DefaultFileMode))
+			require.NoError(t, afero.WriteFile(g.writable(), cmdGo, []byte("package pin // hand-edited, linted\n"), DefaultFileMode))
 		}
 
 		return nil, nil
@@ -178,7 +178,7 @@ func TestRunSkeletonPostProcessing_RecordsWhatTheLintWrote(t *testing.T) {
 
 	g.runCommand = func(_ context.Context, _, name string, _ ...string) ([]byte, error) {
 		if name == "golangci-lint" {
-			require.NoError(t, afero.WriteFile(g.props.FS, cmdGo, []byte(reformatted), DefaultFileMode))
+			require.NoError(t, afero.WriteFile(g.writable(), cmdGo, []byte(reformatted), DefaultFileMode))
 		}
 
 		return nil, nil

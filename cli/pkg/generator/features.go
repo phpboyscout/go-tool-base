@@ -8,8 +8,6 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	keychainfeature "gitlab.com/phpboyscout/go-tool-base/pkg/setup/keychain/feature"
 
-	"github.com/spf13/afero"
-
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
 )
 
@@ -206,7 +204,7 @@ func (g *Generator) ApplyFeatures(ctx context.Context, desired map[string]bool) 
 	g.warnProvidersOutliveAi(m, changed)
 
 	// On a real filesystem, tidy and lint the tree and report what they find. Skipped on in-memory fs (unit tests).
-	if _, ok := g.props.FS.(*afero.OsFs); ok {
+	if g.onDisk() {
 		g.runSkeletonPostProcessing(ctx, g.config.Path, lintVerify)
 	}
 

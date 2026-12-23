@@ -147,7 +147,7 @@ func TestRemove_RefusesWhileAnotherFileImportsTheCommand(t *testing.T) {
 
 			stopPath := stopImport.FindStringSubmatch(edited)[1]
 			helper := "package wiring\n\nimport stop " + strings.TrimSuffix(stopPath, `"`) + importer.suffix + `"` + "\n\nvar _ = stop.NewCmdStop\n"
-			require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(g.config.Path, importer.file), []byte(helper), 0o644))
+			require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(g.config.Path, importer.file), []byte(helper), 0o644))
 
 			remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
 			remover.lastCommit = allCommitted
@@ -174,12 +174,12 @@ func TestRemove_RefusesAParentThatImportsAPackageBelowTheCommand(t *testing.T) {
 	stopPath := strings.Trim(stopImport.FindStringSubmatch(edited)[1], `"`)
 	sub := "package sub\n\nimport (\n\tstop \"" + stopPath + "\"\n\tsetup \"gitlab.com/phpboyscout/go-tool-base/pkg/setup\"\n\tprops \"gitlab.com/phpboyscout/go-tool-base/pkg/props\"\n)\n\n" +
 		"func Attach(cmd *setup.Command, p *props.Props) { cmd.Register(stop.NewCmdStop(p)) }\n"
-	require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(g.config.Path, "pkg", "cmd", "start", "stop", "sub", "sub.go"), []byte(sub), 0o644))
+	require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(g.config.Path, "pkg", "cmd", "start", "stop", "sub", "sub.go"), []byte(sub), 0o644))
 
 	through := stopImport.ReplaceAllString(edited, "\tsub \""+stopPath+"/sub\"")
 	through = strings.Replace(through, "\tk := stop.NewCmdStop(props)\n\tcmd.Register(k)\n", "\tsub.Attach(cmd, props)\n", 1)
 	require.Contains(t, through, "sub.Attach")
-	require.NoError(t, afero.WriteFile(g.props.FS, startPath, []byte(through), 0o644))
+	require.NoError(t, afero.WriteFile(g.writable(), startPath, []byte(through), 0o644))
 
 	remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
 	remover.lastCommit = allCommitted
@@ -232,7 +232,7 @@ func TestRemove_StopsWhenItCannotDeregister(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, startPath, _ := registeredStop(t, "a short variable")
-			break_(t, g.props.FS, startPath)
+			break_(t, g.writable(), startPath)
 
 			remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
 			remover.lastCommit = allCommitted
@@ -253,10 +253,10 @@ func TestRemove_StopsWhenAFileCannotBeRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, startPath, edited := registeredStop(t, "a short variable")
-			require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(g.config.Path, "internal", "wiring", "wiring.go"), []byte("package wiring\n"), 0o644))
+			require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(g.config.Path, "internal", "wiring", "wiring.go"), []byte("package wiring\n"), 0o644))
 
 			p := *g.props
-			p.FS = unreadableFile{Fs: g.props.FS, path: filepath.Join(g.config.Path, unreadable)}
+			p.FS = unreadableFile{Fs: g.writable(), path: filepath.Join(g.config.Path, unreadable)}
 
 			remover := New(&p, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
 			remover.lastCommit = allCommitted
@@ -278,7 +278,7 @@ const haltNamedLikeStop = "\tstopCmd := setup.Wrap(\"halt\", &cobra.Command{Use:
 
 func TestRemove_LeavesAnotherCommandInAVariableNamedLikeIt(t *testing.T) {
 	g, startPath, edited := registeredStop(t, "a short variable")
-	require.NoError(t, afero.WriteFile(g.props.FS, startPath, []byte(strings.Replace(edited, "\n\treturn cmd\n", "\n"+haltNamedLikeStop+"\n\treturn cmd\n", 1)), 0o644))
+	require.NoError(t, afero.WriteFile(g.writable(), startPath, []byte(strings.Replace(edited, "\n\treturn cmd\n", "\n"+haltNamedLikeStop+"\n\treturn cmd\n", 1)), 0o644))
 
 	remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
 	remover.lastCommit = allCommitted
@@ -318,7 +318,7 @@ func TestRemove_RefusesACommandImportedTwice(t *testing.T) {
 	twice := stopImport.ReplaceAllString(edited, "\tstop $1\n\ts2 $1")
 	twice = strings.Replace(twice, "\tcmd.Register(k)\n", "\tcmd.Register(k)\n\tcmd.Register(s2.NewCmdStop(props))\n", 1)
 	require.Contains(t, twice, "s2.NewCmdStop")
-	require.NoError(t, afero.WriteFile(g.props.FS, startPath, []byte(twice), 0o644))
+	require.NoError(t, afero.WriteFile(g.writable(), startPath, []byte(twice), 0o644))
 
 	remover := New(g.props, &Config{Path: g.config.Path, Name: "stop", Parent: "start"})
 	remover.lastCommit = allCommitted

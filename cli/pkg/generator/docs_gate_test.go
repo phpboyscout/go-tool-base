@@ -18,7 +18,7 @@ func docsProject(t *testing.T, manifest string, files map[string]string) *Genera
 	g, root := newDocsPathGenerator(t, manifest)
 
 	for rel, content := range files {
-		require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(root, rel), []byte(content), 0o644))
+		require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(root, rel), []byte(content), 0o644))
 	}
 
 	return g
@@ -27,7 +27,7 @@ func docsProject(t *testing.T, manifest string, files map[string]string) *Genera
 func pageOf(t *testing.T, g *Generator, rel string) string {
 	t.Helper()
 
-	return readOrAbsent(t, g.props.FS, filepath.Join(g.config.Path, rel))
+	return readOrAbsent(t, g.writable(), filepath.Join(g.config.Path, rel))
 }
 
 // The migration moves everything or nothing (spec 0234 D4).
@@ -118,7 +118,7 @@ func TestMigrateFlatDocs_LeavesFilesItDoesNotRecognise(t *testing.T) {
 	})
 
 	// regenerate runs the migration on a staged filesystem.
-	base := g.props.FS
+	base := g.writable()
 	staged := newStagedFS(base)
 	g.props.FS = staged
 

@@ -71,8 +71,8 @@ func TestGeneratePackagesIndex_Diataxis(t *testing.T) {
 	root := g.config.Path
 
 	write := func(rel, content string) {
-		require.NoError(t, g.props.FS.MkdirAll(filepath.Join(root, filepath.Dir(rel)), 0o755))
-		require.NoError(t, afero.WriteFile(g.props.FS, filepath.Join(root, rel), []byte(content), 0o644))
+		require.NoError(t, g.writable().MkdirAll(filepath.Join(root, filepath.Dir(rel)), 0o755))
+		require.NoError(t, afero.WriteFile(g.writable(), filepath.Join(root, rel), []byte(content), 0o644))
 	}
 	write("docs/explanation/components/config.md", "---\ndescription: Config pkg\n---\n# config\n")
 	write("docs/explanation/components/vcs/release.md", "---\ndescription: Release pkg\n---\n# release\n")

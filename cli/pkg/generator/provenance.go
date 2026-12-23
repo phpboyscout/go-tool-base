@@ -116,7 +116,7 @@ func (g *Generator) writeProvenanceFile(projectPath string, m *Manifest) error {
 	if !ok {
 		// Nothing to record: drop any stale provenance file.
 		if exists, _ := afero.Exists(g.props.FS, path); exists {
-			return g.props.FS.Remove(path)
+			return g.writable().Remove(path)
 		}
 
 		return nil
@@ -124,11 +124,11 @@ func (g *Generator) writeProvenanceFile(projectPath string, m *Manifest) error {
 
 	// The provenance file lives beside the root command; ensure the directory
 	// exists (a manifest may be written before the skeleton dir on some paths).
-	if err := g.props.FS.MkdirAll(filepath.Dir(path), os.FileMode(DefaultDirMode)); err != nil {
+	if err := g.writable().MkdirAll(filepath.Dir(path), os.FileMode(DefaultDirMode)); err != nil {
 		return err
 	}
 
-	return afero.WriteFile(g.props.FS, path, []byte(content), os.FileMode(DefaultFileMode))
+	return afero.WriteFile(g.writable(), path, []byte(content), os.FileMode(DefaultFileMode))
 }
 
 // signingFields serialises the recoverable signing posture. Hashes and other

@@ -246,7 +246,7 @@ func (p projectFiles) wire(path, what string, content []byte) error {
 // replace writes through a temporary file renamed into place, so a failed
 // write leaves what was there.
 func (p projectFiles) replace(path string, content []byte, mode os.FileMode) error {
-	fs := p.g.props.FS
+	fs := p.g.writable()
 	temporary := path + ".tmp"
 
 	if err := afero.WriteFile(fs, temporary, content, mode); err != nil {
@@ -287,7 +287,7 @@ func (p projectFiles) supply(path string, content []byte) error {
 		return err
 	}
 
-	if err := p.g.props.FS.MkdirAll(filepath.Dir(path), DefaultDirMode); err != nil {
+	if err := p.g.writable().MkdirAll(filepath.Dir(path), DefaultDirMode); err != nil {
 		return errors.Wrapf(err, "creating the folder of %s", path)
 	}
 
@@ -296,7 +296,7 @@ func (p projectFiles) supply(path string, content []byte) error {
 
 // withdraw deletes a file supply has just created, to undo half a change.
 func (p projectFiles) withdraw(path string) error {
-	return errors.Wrapf(p.g.props.FS.Remove(path), "removing %s", path)
+	return errors.Wrapf(p.g.writable().Remove(path), "removing %s", path)
 }
 
 // cleanUp deletes a file gtb no longer needs, and reports whether it went. Only
@@ -334,7 +334,7 @@ func (p projectFiles) cleanUp(path, storedHash string) (bool, error) {
 		return false, nil
 	}
 
-	if err := p.g.props.FS.Remove(path); err != nil {
+	if err := p.g.writable().Remove(path); err != nil {
 		return false, errors.Wrapf(err, "deleting %s", relPath)
 	}
 
@@ -354,7 +354,7 @@ func (p projectFiles) cleanUpFramework(relPath string) error {
 		return err
 	}
 
-	if err := p.g.props.FS.Remove(path); err != nil {
+	if err := p.g.writable().Remove(path); err != nil {
 		return errors.Newf("failed to remove %s: %w", relPath, err)
 	}
 
@@ -378,11 +378,11 @@ func (p projectFiles) move(m fileMove) error {
 		return err
 	}
 
-	if err := p.g.props.FS.MkdirAll(filepath.Dir(to), DefaultDirMode); err != nil {
+	if err := p.g.writable().MkdirAll(filepath.Dir(to), DefaultDirMode); err != nil {
 		return errors.Wrapf(err, "creating the folder of %s", to)
 	}
 
-	if err := p.g.props.FS.Rename(from, to); err != nil {
+	if err := p.g.writable().Rename(from, to); err != nil {
 		return errors.Wrapf(err, "moving %s", from)
 	}
 
@@ -440,7 +440,7 @@ func (p projectFiles) removeCommand(relDir string, pages []string) error {
 		return err
 	}
 
-	if err := p.g.props.FS.RemoveAll(dir); err != nil {
+	if err := p.g.writable().RemoveAll(dir); err != nil {
 		return errors.Newf("failed to remove command directory: %w", err)
 	}
 
@@ -450,7 +450,7 @@ func (p projectFiles) removeCommand(relDir string, pages []string) error {
 			return err
 		}
 
-		if err := p.g.props.FS.Remove(path); err != nil {
+		if err := p.g.writable().Remove(path); err != nil {
 			return errors.Newf("failed to remove %s: %w", page, err)
 		}
 
@@ -481,7 +481,7 @@ func (p projectFiles) dropEmptyFolders(relDir string) error {
 			return nil
 		}
 
-		if err := p.g.props.FS.Remove(full); err != nil {
+		if err := p.g.writable().Remove(full); err != nil {
 			return errors.Newf("failed to remove %s: %w", dir, err)
 		}
 	}
@@ -491,7 +491,7 @@ func (p projectFiles) dropEmptyFolders(relDir string) error {
 
 // gone reports a path a staged run has deleted, which its reads still show.
 func (p projectFiles) gone(path string) bool {
-	staged, ok := p.g.props.FS.(*stagedFS)
+	staged, ok := p.g.writable().(*stagedFS)
 
 	return ok && staged.deleted[filepath.Clean(path)]
 }
@@ -504,11 +504,11 @@ func (p projectFiles) exists(path string) (bool, error) {
 
 // write creates or replaces a whole file, and notes that this run did.
 func (p projectFiles) write(path string, content []byte, mode os.FileMode) error {
-	if err := p.g.props.FS.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
+	if err := p.g.writable().MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
 		return errors.Wrapf(err, "creating the folder of %s", path)
 	}
 
-	if err := afero.WriteFile(p.g.props.FS, path, content, mode); err != nil {
+	if err := afero.WriteFile(p.g.writable(), path, content, mode); err != nil {
 		return errors.Wrapf(err, "writing %s", path)
 	}
 
@@ -524,7 +524,7 @@ func (p projectFiles) write(path string, content []byte, mode os.FileMode) error
 // format runs go fmt on a file the gate has just written. A failure is left for
 // the project's own build to report.
 func (p projectFiles) format(ctx context.Context, path string) {
-	if _, ok := p.g.props.FS.(*afero.OsFs); ok {
+	if p.g.onDisk() {
 		_ = exec.CommandContext(ctx, "go", "fmt", path).Run()
 	}
 }
