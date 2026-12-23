@@ -183,7 +183,8 @@ func cobraTree(c *pluginv1.Command, inherited map[string]string, newValue func(*
 		Example:   c.GetExample(),
 		Hidden:    c.GetHidden(),
 		ValidArgs: c.GetArgs().GetValid(),
-		Args:      argsRule(c.GetArgs()),
+		// go/plugin's CheckInvocation checks them.
+		Args: cobra.ArbitraryArgs,
 	}
 
 	if c.GetRunnable() {
@@ -193,7 +194,7 @@ func cobraTree(c *pluginv1.Command, inherited map[string]string, newValue func(*
 	scope := newFlagScope(inherited)
 
 	for _, f := range c.GetFlags() {
-		if scope.problem(f) != "" {
+		if !scope.fits(f) {
 			continue
 		}
 

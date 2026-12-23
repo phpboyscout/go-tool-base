@@ -26,7 +26,7 @@ func treeWith(rootFlags, childFlags []*pluginv1.Flag) *pluginv1.Command {
 	}
 }
 
-func TestCheckFlagTree_RefusesWhatCobraCannotBuild(t *testing.T) {
+func TestCheckDefinition_RefusesWhatCobraCannotBuild(t *testing.T) {
 	t.Parallel()
 
 	for name, root := range map[string]*pluginv1.Command{
@@ -43,7 +43,7 @@ func TestCheckFlagTree_RefusesWhatCobraCannotBuild(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			require.ErrorIs(t, checkFlagTree("noddy", root), ErrPluginRefused)
+			require.ErrorIs(t, checkAtTrust(&pluginv1.DescribeResponse{Root: root}), ErrPluginDefinition)
 
 			assert.NotPanics(t, func() { exerciseDisplay(displayTree("tool", "noddy", root)) },
 				"help and completion skip what a hand-edited trust record breaks")
@@ -51,15 +51,15 @@ func TestCheckFlagTree_RefusesWhatCobraCannotBuild(t *testing.T) {
 	}
 }
 
-func TestCheckFlagTree_AllowsWhatCobraBuilds(t *testing.T) {
+func TestCheckDefinition_AllowsWhatCobraBuilds(t *testing.T) {
 	t.Parallel()
 
 	root := treeWith(
 		[]*pluginv1.Flag{flagNamed("verbose", "v", true), flagNamed("quiet", "q", false)},
-		[]*pluginv1.Flag{flagNamed("quiet", "q", false), flagNamed("verbose", "v", false), flagNamed("x", "", false)},
+		[]*pluginv1.Flag{flagNamed("quiet", "q", false), flagNamed("x", "", false)},
 	)
 
-	require.NoError(t, checkFlagTree("noddy", root), "a child may reuse a shorthand its parent keeps to itself, or redeclare an inherited flag")
+	require.NoError(t, checkAtTrust(&pluginv1.DescribeResponse{Root: root}), "a child may reuse a shorthand its parent keeps to itself")
 
 	tools, _, err := displayTree("tool", "noddy", root).Find([]string{"tools"})
 	require.NoError(t, err)

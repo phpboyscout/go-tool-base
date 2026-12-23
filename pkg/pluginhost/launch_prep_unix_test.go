@@ -72,7 +72,7 @@ func TestPluginEnv_IsBuiltNotInherited(t *testing.T) {
 	assert.ElementsMatch(t, []string{
 		"PATH=/usr/bin", "LANG=en_GB.UTF-8",
 		"HOME=/run/dir", "TMPDIR=/run/dir",
-		plugin.EnvTransport + "=unix", plugin.EnvAddress + "=/run/dir/s",
+		plugin.EnvProtocols + "=1", plugin.EnvTransport + "=unix", plugin.EnvAddress + "=/run/dir/s",
 	}, env, "nothing else of the host's reaches the plugin (spec 0223 D64, D66)")
 
 	stdio := pluginEnv(func(string) string { return "" }, "/run/dir", "stdio", "")

@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	hinterrors "gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/plugin"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 
@@ -40,6 +41,10 @@ const (
 	crashingHostVersion = "0.0.1-crash"
 )
 
+// futurePlugin is the plugin name that makes the test plugin refuse the host's
+// protocol, as one of a later major does.
+const futurePlugin = "future"
+
 // TestMain makes the test binary a plugin when a host launches it: the host
 // sets the transport and passes no arguments, which no test run does.
 func TestMain(m *testing.M) {
@@ -53,6 +58,16 @@ func TestMain(m *testing.M) {
 	}
 
 	if os.Getenv(plugin.EnvTransport) != "" {
+		if os.Args[0] == futurePlugin {
+			_, _ = fmt.Fprintln(os.Stderr, "speaks 2, accepted "+os.Getenv(plugin.EnvProtocols))
+
+			// The host sees the output close before the exit code is known.
+			_ = os.Stdout.Close()
+
+			time.Sleep(100 * time.Millisecond)
+			os.Exit(plugin.ExitProtocol)
+		}
+
 		plugin.Main(testPlugin())
 	}
 
@@ -179,7 +194,7 @@ func testPlugin() *plugin.Plugin {
 				return errors.New("this plugin needs a newer host")
 			case crashingHostVersion:
 				_, _ = fmt.Fprintln(os.Stderr, "noddy fell over")
-				os.Exit(3)
+				os.Exit(5)
 			}
 
 			return nil
@@ -443,6 +458,70 @@ func TestLaunch_ShowsTheStderrOfAPluginThatCrashes(t *testing.T) {
 	assert.Contains(t, err.Error(), "noddy fell over")
 	assert.Contains(t, err.Error(), "unix", "every transport tried is reported")
 	assert.Contains(t, err.Error(), "stdio")
+}
+
+func TestLaunch_AnotherProtocolMajorEndsTheLaunch(t *testing.T) {
+	t.Parallel()
+
+	for _, pin := range []Transport{TransportAuto, TransportStdio} {
+		t.Run(string(pin), func(t *testing.T) {
+			t.Parallel()
+
+			var log syncWriter
+
+			h, p := testLaunchHost(t, "1.2.3")
+			h.Logger = slog.New(slog.NewTextHandler(&log, nil))
+			p.Plugin.Name = futurePlugin
+			p.Selection.Record.Transport = pin
+
+			_, err := h.launch(t.Context(), p, inRunDir)
+			require.ErrorIs(t, err, ErrProtocolMajor, "spec 0223 D79")
+			require.NotErrorIs(t, err, ErrPluginStart)
+			assert.Equal(t, 1, strings.Count(err.Error(), "speaks 2, accepted 1"), "the plugin's own reason")
+			assert.Contains(t, hinterrors.FlattenHints(err), "the plugin or tool")
+			assert.NotContains(t, log.String(), "trying the next", "another transport reaches the same plugin")
+
+			entries, err := os.ReadDir(h.RunRoot)
+			require.NoError(t, err)
+			assert.Empty(t, entries)
+		})
+	}
+}
+
+func TestFailed_AMajorTheHostNoticedOnTheConnection(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, "1.2.3")
+
+	dir, err := newRunDir(h.runRoot(), h.Tool.Name, h.euid(), nil)
+	require.NoError(t, err)
+
+	r, _, err := h.spawn(t.Context(), p, dir, TransportStdio, inRunDir)
+	require.NoError(t, err)
+
+	err = h.failed(t.Context(), r, fmt.Errorf("%w: the plugin does not serve major 1", plugin.ErrProtocol))
+	require.ErrorIs(t, err, ErrProtocolMajor)
+	assert.Contains(t, err.Error(), "does not serve major 1")
+}
+
+func TestCheckListening_SaysWhichSideOfAnotherMajorToUpdate(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		major uint32
+		hint  string
+	}{
+		"a newer plugin": {pluginv1.Major + 1, "Update this tool."},
+		"an older one":   {pluginv1.Major - 1, "Update the plugin."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			err := checkListening(plugin.Listening{Major: tt.major, Transport: plugin.TransportTCP, Address: "127.0.0.1:4000"}, TransportTCP, runDir{})
+			require.ErrorIs(t, err, ErrProtocolMajor)
+			assert.Equal(t, tt.hint, hinterrors.FlattenHints(err))
+		})
+	}
 }
 
 func TestLaunch_APinnedTransportDoesNotFallBack(t *testing.T) {

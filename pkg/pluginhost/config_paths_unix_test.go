@@ -11,6 +11,7 @@ import (
 
 	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
+	"gitlab.com/phpboyscout/go/plugin"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -117,17 +118,20 @@ func readTyped(t *testing.T, h *Host, key, field string) (string, error) {
 
 	desc := typedReadDescribe(t, key, field)
 
-	approved, err := configKeyPaths("noddy", describedMessage(desc), desc.GetConfigKeys())
+	approved, _, err := plugin.ConfigPaths("noddy", desc)
 	require.NoError(t, err, "trust approves it")
 
-	raw, err := h.payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: approved})
+	raw, err := h.checkedPayload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: approved})
 	if err != nil {
 		assert.Empty(t, raw)
 
 		return "", err
 	}
 
-	msg := dynamicpb.NewMessage(describedMessage(desc))
+	md, err := plugin.ConfigMessage(desc)
+	require.NoError(t, err)
+
+	msg := dynamicpb.NewMessage(md)
 	require.NoError(t, proto.Unmarshal(raw, msg))
 
 	out, err := protojson.Marshal(msg)
@@ -142,7 +146,7 @@ func exactPayloadHost(t *testing.T, settings string) *Host {
 	return payloadHost(t, settings, config.WithCaseSensitiveKeys())
 }
 
-func TestConfigKeyPaths_NameEveryPathAKeyReads(t *testing.T) {
+func TestConfigPaths_NameEveryPathAKeyReads(t *testing.T) {
 	t.Parallel()
 
 	for field, want := range map[string][]string{
@@ -158,36 +162,39 @@ func TestConfigKeyPaths_NameEveryPathAKeyReads(t *testing.T) {
 
 			desc := typedReadDescribe(t, "forge.x", field)
 
-			got, err := configKeyPaths("noddy", describedMessage(desc), desc.GetConfigKeys())
+			got, _, err := plugin.ConfigPaths("noddy", desc)
 			require.NoError(t, err)
 			assert.Equal(t, want, got)
 		})
 	}
 }
 
-func TestConfigKeyPaths_RefuseWhatCannotBeApproved(t *testing.T) {
+func TestConfigPaths_RefuseWhatCannotBeApproved(t *testing.T) {
 	t.Parallel()
 
-	for name, tc := range map[string]struct{ key, field, want string }{
-		"a credential in a list entry": {"forge.x", "secretives", "forge.x[].auth.value"},
-		"a list called auth":           {"forge.auth", "list", "host credential"},
-		"a message that holds itself":  {"forge.x", "loops", "read whole"},
-		"a dotted JSON name":           {"forge.x", "dotted", "a.b"},
-		"a JSON name like a path":      {"forge.x", "marked", "a[]"},
-		"a key like a list":            {"forge.x[]", "one", "forge.x[]"},
-		"a key like a map":             {"forge.*", "one", "forge.*"},
+	for name, tc := range map[string]struct {
+		key, field, want string
+		is               error
+	}{
+		"a credential in a list entry": {"forge.x", "secretives", "forge.x[].auth.value", ErrConfigRefused},
+		"a list called auth":           {"forge.auth", "list", "host credential", ErrConfigRefused},
+		"a message that holds itself":  {"forge.x", "loops", "read whole", ErrPluginDefinition},
+		"a dotted JSON name":           {"forge.x", "dotted", "a.b", ErrPluginDefinition},
+		"a JSON name like a path":      {"forge.x", "marked", "a[]", ErrPluginDefinition},
+		"a key like a list":            {"forge.x[]", "one", "forge.x[]", ErrPluginDefinition},
+		"a key like a map":             {"forge.*", "one", "forge.*", ErrPluginDefinition},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			desc := typedReadDescribe(t, tc.key, tc.field)
 
-			_, err := configKeyPaths("noddy", describedMessage(desc), desc.GetConfigKeys())
-			require.ErrorIs(t, err, ErrConfigRefused, "trust refuses it")
+			err := checkAtTrust(desc)
+			require.ErrorIs(t, err, tc.is, "trust refuses it")
 			require.ErrorContains(t, err, tc.want)
 
-			_, err = payloadHost(t, "").payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{tc.key}})
-			require.ErrorIs(t, err, ErrConfigRefused, "and so does a run")
+			_, err = payloadHost(t, "").checkedPayload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{tc.key}})
+			require.ErrorIs(t, err, tc.is, "and so does a run")
 		})
 	}
 }
@@ -309,11 +316,11 @@ func TestPayload_RefusesAPathTheRecordDoesNotHold(t *testing.T) {
 	h := payloadHost(t, "forge:\n  x:\n    eu: {url: https://eu.test}\n")
 
 	for _, approved := range [][]string{nil, {"forge.x"}, {"forge.x[].url"}, {"forge.x.url"}, {"forge.x.*.name"}} {
-		_, err := h.payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: approved})
+		_, err := h.checkedPayload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: approved})
 		require.ErrorIs(t, err, ErrConfigRefused)
 		require.ErrorContains(t, err, "forge.x.*.url is not approved for noddy")
 	}
 
-	_, err := payloadHost(t, "other: 1\n").payload(t.Context(), io.Discard, "noddy", desc, Record{})
+	_, err := payloadHost(t, "other: 1\n").checkedPayload(t.Context(), io.Discard, "noddy", desc, Record{})
 	require.NoError(t, err, "a key that is not set is not checked")
 }

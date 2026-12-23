@@ -81,6 +81,8 @@ A system trust shows what the plugin asks for and writes the system trust file
 only once you agree. With no terminal attached, --yes agrees.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			h.toolFlags = cmd.Root().PersistentFlags()
+
 			return runTrust(cmd, h, flags, args)
 		},
 	}

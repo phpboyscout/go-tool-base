@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 
+	"gitlab.com/phpboyscout/go/plugin"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 )
 
@@ -42,7 +43,7 @@ func schemaUsingDuration(wellKnown *descriptorpb.FileDescriptorProto) *pluginv1.
 func impostorDuration(path string) *descriptorpb.FileDescriptorProto {
 	return &descriptorpb.FileDescriptorProto{
 		Name:    proto.String(path),
-		Package: proto.String(wellKnownPackage),
+		Package: proto.String("google.protobuf"),
 		Syntax:  proto.String("proto3"),
 		MessageType: []*descriptorpb.DescriptorProto{{
 			Name: proto.String("Duration"),
@@ -57,10 +58,10 @@ func impostorDuration(path string) *descriptorpb.FileDescriptorProto {
 	}
 }
 
-func TestPayloadDescriptor_ReadsWellKnownTypesAsTheHostDefinesThem(t *testing.T) {
+func TestConfigMessage_ReadsWellKnownTypesAsTheHostDefinesThem(t *testing.T) {
 	t.Parallel()
 
-	md, err := payloadDescriptor(schemaUsingDuration(impostorDuration("google/protobuf/duration.proto")))
+	md, err := plugin.ConfigMessage(&pluginv1.DescribeResponse{Config: schemaUsingDuration(impostorDuration("google/protobuf/duration.proto"))})
 	require.NoError(t, err)
 
 	duration := md.Fields().ByName("timeout").Message()
@@ -68,9 +69,9 @@ func TestPayloadDescriptor_ReadsWellKnownTypesAsTheHostDefinesThem(t *testing.T)
 	assert.Nil(t, duration.Fields().ByName("evil"))
 }
 
-func TestPayloadDescriptor_RefusesAWellKnownFileTheHostDoesNotKnow(t *testing.T) {
+func TestConfigMessage_RefusesAWellKnownFileTheHostDoesNotKnow(t *testing.T) {
 	t.Parallel()
 
-	_, err := payloadDescriptor(schemaUsingDuration(impostorDuration("google/protobuf/mine.proto")))
-	require.ErrorIs(t, err, ErrConfigRefused)
+	err := checkAtTrust(&pluginv1.DescribeResponse{Config: schemaUsingDuration(impostorDuration("google/protobuf/mine.proto"))})
+	require.ErrorIs(t, err, ErrPluginDefinition)
 }

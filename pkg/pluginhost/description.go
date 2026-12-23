@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"gitlab.com/phpboyscout/go/errors"
+	"gitlab.com/phpboyscout/go/plugin"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -19,22 +20,13 @@ func (h *Host) describeInto(ctx context.Context, record *Record, p Prepared) err
 		return err
 	}
 
-	if err := refuseForeignSecrets(p.Plugin.Name, desc.GetSecrets()); err != nil {
+	if err := h.checkDefinition(p.Plugin.Name, desc, nil); err != nil {
 		return err
 	}
 
-	md := describedMessage(desc)
-	if err := refuseConfigKeys(p.Plugin.Name, md, desc.GetConfigKeys(), desc.GetSecrets()); err != nil {
-		return err
-	}
-
-	paths, err := configKeyPaths(p.Plugin.Name, md, desc.GetConfigKeys())
+	paths, _, err := plugin.ConfigPaths(p.Plugin.Name, desc)
 	if err != nil {
-		return err
-	}
-
-	if err := checkFlagTree(p.Plugin.Name, desc.GetRoot()); err != nil {
-		return err
+		return errors.Wrapf(ErrPluginDefinition, "%s: %v", p.Plugin.Name, err)
 	}
 
 	tree, err := treeOf(desc.GetRoot())

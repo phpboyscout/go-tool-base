@@ -87,13 +87,14 @@ func (h *Host) launchRequest() *pluginv1.LaunchRequest {
 
 	req := &pluginv1.LaunchRequest{
 		HostVersion: h.Version,
-		HostSigner:  h.releaseSigner(),
 		HttpsProxy:  h.envEither("HTTPS_PROXY"),
 		HttpProxy:   h.envEither("HTTP_PROXY"),
 		NoProxy:     h.envEither("NO_PROXY"),
 		SslCertFile: h.getenv("SSL_CERT_FILE"),
 		SslCertDir:  h.getenv("SSL_CERT_DIR"),
 	}
+
+	req.SetSigners(h.releaseSigners())
 
 	if proxy := settingString(view, settingProxy); proxy != "" {
 		req.HttpsProxy, req.HttpProxy = proxy, proxy
@@ -122,18 +123,18 @@ func (h *Host) proxyHasPassword() bool {
 	return false
 }
 
-// releaseSigner is the fingerprints of the release keys the host was built
-// with, comma-separated: a binary cannot tell which of them signed it.
-func (h *Host) releaseSigner() string {
+// releaseSigners is the fingerprints of the release keys the host was built
+// with: a binary cannot tell which of them signed it.
+func (h *Host) releaseSigners() []string {
 	keys := h.Tool.Signing.EmbeddedKeys
 	if len(keys) == 0 {
-		return ""
+		return nil
 	}
 
 	set, err := verify.LoadTrustSet(keys...)
 	if err != nil {
-		return ""
+		return nil
 	}
 
-	return strings.Join(set.Fingerprints(), ",")
+	return set.Fingerprints()
 }

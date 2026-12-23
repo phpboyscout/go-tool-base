@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
@@ -21,156 +20,12 @@ const (
 	mapMark  = ".*"
 )
 
-// configKeyPaths is every config path keys read, which is what trusting the
-// plugin approves. A path that cannot be approved is refused (spec 0233
-// D3-D5). A key in the plugin's own section, or one whose field is unknown, is
-// its own path.
-func configKeyPaths(name string, md protoreflect.MessageDescriptor, keys []*pluginv1.ConfigKey) ([]string, error) {
-	paths := make([]string, 0, len(keys))
-
-	for _, k := range keys {
-		if hasPathMark(k.GetKey()) {
-			return nil, errors.Wrapf(ErrConfigRefused, "%s's config key %s holds a character approved paths use", name, k.GetKey())
-		}
-
-		read, err := keyPaths(name, md, k)
-		if err != nil {
-			return nil, err
-		}
-
-		for _, path := range read {
-			if !slices.Contains(paths, path) {
-				paths = append(paths, path)
-			}
-		}
-	}
-
-	return paths, nil
-}
-
-func keyPaths(name string, md protoreflect.MessageDescriptor, k *pluginv1.ConfigKey) ([]string, error) {
-	if ownKey(name, k.GetKey()) {
-		return []string{k.GetKey()}, nil
-	}
-
-	if isHostCredential(k.GetKey()) {
-		return nil, askAsSecret(errors.Wrapf(ErrConfigRefused, "%s's config key %s is a host credential", name, k.GetKey()))
-	}
-
-	f := fieldAt(md, k.GetField())
-	if f == nil {
-		return []string{k.GetKey()}, nil
-	}
-
-	paths, err := fieldPaths(f, k.GetKey(), map[protoreflect.FullName]bool{})
-	if err != nil {
-		return nil, askAsSecret(errors.Wrapf(ErrConfigRefused, "%s's config key %s %v", name, k.GetKey(), err))
-	}
-
-	return paths, nil
-}
-
 func askAsSecret(err error) error {
 	return errors.WithHint(err, "a credential reaches a plugin only as a secret it asks for, under its own plugins section")
 }
 
 func ownKey(name, key string) bool {
 	return covers(strings.ToLower(pluginPrefix(name)), strings.ToLower(key))
-}
-
-func hasPathMark(name string) bool { return strings.ContainsAny(name, "*[]") }
-
-// fieldPaths is every path f reads at at. A message already being followed
-// holds itself, so it has no end to its paths.
-func fieldPaths(f protoreflect.FieldDescriptor, at string, seen map[protoreflect.FullName]bool) ([]string, error) {
-	md := entryMessage(f)
-
-	switch {
-	case f.Message() == nil:
-		if isHostCredential(strings.ReplaceAll(at, listMark, "")) {
-			return nil, errors.Newf("would read the host credential %s", at)
-		}
-
-		return []string{at}, nil
-	case md == nil || isWellKnown(md) || seen[md.FullName()]:
-		return nil, errors.Newf("fills a field read whole at %s, which could carry a host credential", at)
-	case f.IsMap():
-		at += mapMark
-	case f.IsList():
-		at += listMark
-	}
-
-	return messagePaths(md, at, seen)
-}
-
-func messagePaths(md protoreflect.MessageDescriptor, at string, seen map[protoreflect.FullName]bool) ([]string, error) {
-	seen[md.FullName()] = true
-	defer delete(seen, md.FullName())
-
-	var paths []string
-
-	fields := md.Fields()
-	for i := range fields.Len() {
-		f := fields.Get(i)
-
-		for _, n := range pathNames(f) {
-			if strings.Contains(n.name, ".") || hasPathMark(n.name) {
-				return nil, errors.Newf("fills %s, whose field %s has a name that could be read as a path", md.FullName(), n.name)
-			}
-
-			read, err := fieldPaths(f, joinKey(at, n.name), seen)
-			if err != nil {
-				return nil, err
-			}
-
-			if n.listed {
-				paths = append(paths, read...)
-			}
-		}
-	}
-
-	return paths, nil
-}
-
-type pathName struct {
-	name   string
-	listed bool
-}
-
-// pathNames is the names f is read by. Its JSON name is listed only when the
-// plugin chose one that protobuf would not derive.
-func pathNames(f protoreflect.FieldDescriptor) []pathName {
-	names := []pathName{{name: string(f.Name()), listed: true}}
-	if f.JSONName() != names[0].name {
-		names = append(names, pathName{name: f.JSONName(), listed: f.JSONName() != derivedJSONName(names[0].name)})
-	}
-
-	return names
-}
-
-// derivedJSONName is protobuf's own JSON name for a field that sets none.
-func derivedJSONName(name string) string {
-	var b strings.Builder
-
-	upper := false
-
-	for _, c := range []byte(name) {
-		if c == '_' {
-			upper = true
-
-			continue
-		}
-
-		if upper && c >= 'a' && c <= 'z' {
-			c -= 'a' - 'A'
-		}
-
-		b.WriteByte(c)
-
-		upper = false
-	}
-
-	return b.String()
 }
 
 // entryMessage is the message f holds, or each entry of its list or map does,
@@ -243,8 +98,9 @@ func (r configReader) declaredMap(md protoreflect.MessageDescriptor, value any, 
 	for _, name := range slices.Sorted(maps.Keys(entries)) {
 		below := at.below(name)
 
-		if _, err := messagePaths(md, below.key, map[protoreflect.FullName]bool{}); err != nil {
-			return nil, errors.WithHintf(errors.Newf("the entry %s %v", below.shown, err), "Rename the entry %s.", below.shown)
+		if path := credentialBelow(md, below.key); path != "" {
+			return nil, errors.WithHintf(errors.Newf("the entry %s would read the host credential %s", below.shown, path),
+				"Rename the entry %s.", below.shown)
 		}
 
 		read, err := r.entry(md, entries[name], below)

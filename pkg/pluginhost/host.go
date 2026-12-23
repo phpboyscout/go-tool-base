@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/spf13/afero"
+	"github.com/spf13/pflag"
 
 	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
@@ -81,6 +82,10 @@ type Host struct {
 	// IO is where a system trust asks the administrator to agree. Nil means
 	// the process's own streams.
 	IO props.IO
+
+	// toolFlags are the flags the tool adds to every command, once a command
+	// is running. Nil means none are known.
+	toolFlags *pflag.FlagSet
 
 	// signals replaces the process's own signals in tests.
 	signals <-chan os.Signal

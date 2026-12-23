@@ -111,11 +111,16 @@ mytool plugin trust heavy --forget               stop trusting it
 it offers. It records the digest, the fingerprint of the key that signed it, the
 plugin's commands, and the config paths and secrets it asks for, in
 `plugins.yaml` in the tool's config directory, and prints what it approved
-(D35, D45). It refuses a plugin whose commands declare flags no command could
-hold: a flag with no name or declared twice, a shorthand longer than one ASCII
-character, or a shorthand already taken by the command's own flags or one it
-inherits. Trusting a new build marks each config path or secret it asks for
-that the last build did not with `(new)`, and lists what it no longer asks for,
+(D35, D45). It refuses a plugin whose definition breaks the plugin library's
+rules, which are the same ones a plugin author's tests check. Examples are a flag
+declared twice, a flag a parent command already passes down, a shorthand already
+taken, a config key that fills no field, and a config field that would carry a
+secret. It also refuses a plugin with a flag the tool takes for itself, by name or
+shorthand, and names the flag. Every run checks the same rules again (D80). So a
+plugin you trusted with a tool built from source before v0.59.0 can be refused
+now, until its author fixes it. Trusting a new build marks each config path or
+secret it asks for that the last build did not with `(new)`, and lists what it no
+longer asks for,
 so a new build cannot widen its reach unnoticed. When the proxy the plugin is
 sent carries a password, it says so: the plugin, and any process it starts,
 hold that password (D66).
@@ -241,8 +246,9 @@ its help and completion still show the trusted build's commands until it is
 trusted again.
 
 The tool's own global flags, such as `--config` and `--debug`, stay with the
-tool wherever they appear on the line, for completion as for a run, so a plugin flag cannot share one of
-their names. Everything after `--` goes to the plugin untouched.
+tool wherever they appear on the line, for completion as for a run. So a plugin
+flag that shares one of their names or shorthands is refused, when the plugin is
+trusted and at each run (D80). Everything after `--` goes to the plugin untouched.
 
 **What the plugin starts from.** The host runs a private copy of the bytes it
 verified, so a file swapped after the check is never run: a sealed memory file

@@ -9,19 +9,17 @@ import (
 
 	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
+	"gitlab.com/phpboyscout/go/plugin"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/reflect/protoregistry"
-	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // ErrConfigRefused is config the plugin's payload cannot take: a value that
 // does not fit, a key that is no field, a key its trust record does not
-// approve, or a schema or config key for one of its secrets (spec 0223 D35,
+// approve, or a key that would read a host credential (spec 0223 D35,
 // D49, D73).
 var ErrConfigRefused = errors.NewSentinel("gtb.pluginhost.config_refused", "the plugin's config was refused")
 
@@ -32,21 +30,16 @@ var ErrConfigRefused = errors.NewSentinel("gtb.pluginhost.config_refused", "the 
 // config. A value only an untrusted project file supplies is left out, with a
 // warning on stderr.
 func (h *Host) payload(ctx context.Context, stderr io.Writer, name string, desc *pluginv1.DescribeResponse, record Record) ([]byte, error) {
-	if err := refuseForeignSecrets(name, desc.GetSecrets()); err != nil {
-		return nil, err
+	md, err := plugin.ConfigMessage(desc)
+	if err != nil {
+		return nil, errors.Wrapf(ErrConfigRefused, "%s: %v", name, err)
 	}
 
-	if desc.GetConfig().GetMessage() == "" {
+	if md == nil {
 		return nil, nil
 	}
 
 	secrets := slices.Concat(desc.GetSecrets(), record.ApprovedSecrets)
-
-	md, err := payloadMessage(name, desc, secrets)
-	if err != nil {
-		return nil, err
-	}
-
 	msg := dynamicpb.NewMessage(md)
 
 	view := h.view()
@@ -74,213 +67,14 @@ func (h *Host) payload(ctx context.Context, stderr io.Writer, name string, desc 
 		h.warnIgnored(stderr, name, view, r.ignoredSettings(view, h.UntrustedConfig(), md, desc.GetConfigKeys()))
 	}
 
-	if err := r.configKeys(msg, values, name, desc.GetConfigKeys(), record.ApprovedKeys); err != nil {
+	if err := r.configKeys(msg, values, name, desc, record.ApprovedKeys); err != nil {
 		return nil, err
 	}
 
 	return proto.Marshal(msg)
 }
 
-// payloadMessage is the message the plugin takes its config as, refused when
-// it or a config key could carry one of secrets.
-func payloadMessage(name string, desc *pluginv1.DescribeResponse, secrets []string) (protoreflect.MessageDescriptor, error) {
-	md, err := payloadDescriptor(desc.GetConfig())
-	if err != nil {
-		return nil, errors.Wrapf(ErrConfigRefused, "%s's config schema: %v", name, err)
-	}
-
-	if err := refuseSchema(md, name, secrets); err != nil {
-		return nil, err
-	}
-
-	return md, refuseConfigKeys(name, md, desc.GetConfigKeys(), secrets)
-}
-
 func pluginPrefix(name string) string { return "plugins." + name }
-
-func payloadDescriptor(schema *pluginv1.ConfigSchema) (protoreflect.MessageDescriptor, error) {
-	set, err := withHostWellKnownTypes(schema.GetFiles())
-	if err != nil {
-		return nil, err
-	}
-
-	files, err := protodesc.NewFiles(set)
-	if err != nil {
-		return nil, err
-	}
-
-	d, err := files.FindDescriptorByName(protoreflect.FullName(schema.GetMessage()))
-	if err != nil {
-		return nil, err
-	}
-
-	md, ok := d.(protoreflect.MessageDescriptor)
-	if !ok {
-		return nil, errors.Newf("%s is not a message", schema.GetMessage())
-	}
-
-	return md, nil
-}
-
-// withHostWellKnownTypes swaps each file of package google.protobuf in set for
-// the host's own copy, which the payload code reads well-known types by. A
-// plugin's own message in that package, or a file of it the host does not
-// know, is refused.
-func withHostWellKnownTypes(set *descriptorpb.FileDescriptorSet) (*descriptorpb.FileDescriptorSet, error) {
-	out := &descriptorpb.FileDescriptorSet{}
-
-	for _, file := range set.GetFile() {
-		if file.GetPackage() != wellKnownPackage {
-			out.File = append(out.File, file)
-
-			continue
-		}
-
-		host, err := protoregistry.GlobalFiles.FindFileByPath(file.GetName())
-		if err != nil {
-			return nil, errors.Wrapf(ErrConfigRefused, "the schema declares %s in package %s, which the host does not know", file.GetName(), wellKnownPackage)
-		}
-
-		out.File = append(out.File, protodesc.ToFileDescriptorProto(host))
-	}
-
-	return out, nil
-}
-
-// refuseForeignSecrets refuses a listed secret outside the plugin's own
-// plugins.<name> subtree, spelt exactly, as a secret is only ever answered
-// from there (D42).
-func refuseForeignSecrets(name string, secrets []string) error {
-	for _, secret := range secrets {
-		if !strings.HasPrefix(secret, pluginPrefix(name)+".") {
-			return errors.Wrapf(ErrSecretRefused, "%s lists %s, outside %s", name, secret, pluginPrefix(name))
-		}
-	}
-
-	return nil
-}
-
-// refuseConfigKeys refuses a config key at, below or above a listed secret,
-// any of which would carry the secret into the payload without the plugin
-// asking, one in another plugin's subtree, where that plugin's secrets live,
-// and one whose reads cannot be approved (spec 0233). md is nil where the schema
-// is unknown, and then keys are checked by name alone.
-func refuseConfigKeys(name string, md protoreflect.MessageDescriptor, keys []*pluginv1.ConfigKey, secrets []string) error {
-	own := strings.ToLower(pluginPrefix(name))
-
-	for _, k := range keys {
-		key := strings.ToLower(k.GetKey())
-
-		if (key == "plugins" || strings.HasPrefix(key, "plugins.")) && key != own && !strings.HasPrefix(key, own+".") {
-			return errors.Wrapf(ErrConfigRefused, "%s's config key %s is outside its own plugin section", name, k.GetKey())
-		}
-
-		for _, secret := range secrets {
-			if s := strings.ToLower(secret); related(key, s) {
-				return errors.Wrapf(ErrConfigRefused, "%s's config key %s would carry its secret %s", name, k.GetKey(), secret)
-			}
-		}
-	}
-
-	_, err := configKeyPaths(name, md, keys)
-
-	return err
-}
-
-// refuseSchema refuses a schema with two fields one key could name, and one
-// that would read a secret. The secret check over-matches: it ignores case in
-// either store mode and tries every name a read resolves through, because a
-// miss here is the one mistake that would let a secret cross (D73).
-func refuseSchema(md protoreflect.MessageDescriptor, name string, secrets []string) error {
-	if err := refuseCollidingNames(md, map[protoreflect.FullName]bool{}); err != nil {
-		return errors.Wrapf(ErrConfigRefused, "%s's config schema: %v", name, err)
-	}
-
-	below := make([]string, len(secrets))
-	for i, secret := range secrets {
-		below[i] = strings.ToLower(strings.TrimPrefix(secret, pluginPrefix(name)+"."))
-	}
-
-	if readsWhole(md) && len(below) > 0 {
-		return errors.Wrapf(ErrConfigRefused, "%s's config is read whole, so it would carry its secret %s", name, secrets[0])
-	}
-
-	if path, secret := readOfSecret(md, "", below); path != "" {
-		return errors.Wrapf(ErrConfigRefused, "%s's config field %s would read its secret %s.%s", name, path, pluginPrefix(name), secret)
-	}
-
-	return nil
-}
-
-// readOfSecret is the first read path of md, below at, related to a secret,
-// and that secret. A singular message is not read itself, only its fields, so
-// it is followed rather than refused when a secret lies below it. It is only
-// followed when no secret equals it, so no path it reaches lies below one.
-func readOfSecret(md protoreflect.MessageDescriptor, at string, secrets []string) (string, string) {
-	fields := md.Fields()
-	for i := range fields.Len() {
-		f := fields.Get(i)
-
-		for _, n := range []string{string(f.Name()), f.JSONName()} {
-			path := strings.ToLower(joinKey(at, n))
-
-			// A dotted JSON name reaches below a secret in one step (#296).
-			if i := slices.IndexFunc(secrets, func(s string) bool { return covers(s, path) }); i >= 0 {
-				return path, secrets[i]
-			}
-
-			i := slices.IndexFunc(secrets, func(s string) bool { return strings.HasPrefix(s, path+".") })
-			if i < 0 {
-				continue
-			}
-
-			if fieldReadsWhole(f) {
-				return path, secrets[i]
-			}
-
-			if below, secret := readOfSecret(f.Message(), path, secrets); below != "" {
-				return below, secret
-			}
-		}
-	}
-
-	return "", ""
-}
-
-// refuseCollidingNames refuses a message with two fields whose names are
-// equal ignoring case, since a store that folds keys could not tell them
-// apart.
-func refuseCollidingNames(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool) error {
-	if seen[md.FullName()] || isWellKnown(md) {
-		return nil
-	}
-
-	seen[md.FullName()] = true
-
-	owner := map[string]protoreflect.Name{}
-	fields := md.Fields()
-
-	for i := range fields.Len() {
-		f := fields.Get(i)
-
-		for _, n := range []string{string(f.Name()), f.JSONName()} {
-			folded := strings.ToLower(n)
-			if other, ok := owner[folded]; ok && other != f.Name() {
-				return errors.Newf("%s has two fields named %s ignoring case: %s and %s", md.FullName(), folded, min(other, f.Name()), max(other, f.Name()))
-			}
-
-			owner[folded] = f.Name()
-		}
-
-		if m := f.Message(); m != nil {
-			if err := refuseCollidingNames(m, seen); err != nil {
-				return err
-			}
-		}
-	}
-
-	return nil
-}
 
 // configReader reads a plugin's declared config through the store, which
 // alone decides what a key is and which layer wins.
@@ -467,10 +261,10 @@ func (r configReader) whole(f protoreflect.FieldDescriptor, value any) (any, err
 
 // refuseUnapproved refuses a config key that reads a path the plugin's trust
 // record does not hold (spec 0233 D5).
-func refuseUnapproved(name string, md protoreflect.MessageDescriptor, k *pluginv1.ConfigKey, approved []string) error {
-	paths, err := configKeyPaths(name, md, []*pluginv1.ConfigKey{k})
+func refuseUnapproved(name string, schema *pluginv1.ConfigSchema, k *pluginv1.ConfigKey, approved []string) error {
+	paths, _, err := plugin.ConfigPaths(name, &pluginv1.DescribeResponse{Config: schema, ConfigKeys: []*pluginv1.ConfigKey{k}})
 	if err != nil {
-		return err
+		return errors.Wrapf(ErrConfigRefused, "%s: %v", name, err)
 	}
 
 	for _, path := range paths {
@@ -483,17 +277,23 @@ func refuseUnapproved(name string, md protoreflect.MessageDescriptor, k *pluginv
 	return nil
 }
 
+// filledField is a field path of the payload and the config key that filled it.
+type filledField struct {
+	key  string
+	path []string
+}
+
 // configKeys merges each approved config key into the field it names, refusing
 // a field the section, or an earlier key, already fills.
-func (r configReader) configKeys(msg *dynamicpb.Message, section any, name string, keys []*pluginv1.ConfigKey, approved []string) error {
-	var filled [][]string
+func (r configReader) configKeys(msg *dynamicpb.Message, section any, name string, desc *pluginv1.DescribeResponse, approved []string) error {
+	var filled []filledField
 
-	for _, k := range keys {
+	for _, k := range desc.GetConfigKeys() {
 		if !r.view.IsSet(k.GetKey()) {
 			continue
 		}
 
-		if err := refuseUnapproved(name, msg.Descriptor(), k, approved); err != nil {
+		if err := refuseUnapproved(name, desc.GetConfig(), k, approved); err != nil {
 			return err
 		}
 
@@ -510,16 +310,16 @@ func (r configReader) configKeys(msg *dynamicpb.Message, section any, name strin
 			return refused
 		}
 
-		if clash := setBefore(msg.Descriptor(), section, filled, path); clash != nil {
-			if slices.Equal(clash, path) {
-				return errors.Wrapf(ErrConfigRefused, "%s: the field %s is already set", k.GetKey(), strings.Join(path, "."))
+		if clash := setBefore(msg.Descriptor(), pluginPrefix(name), section, filled, path); clash != nil {
+			if slices.Equal(clash.path, path) {
+				return errors.Wrapf(ErrConfigRefused, "%s and %s both set the field %s", clash.key, k.GetKey(), strings.Join(path, "."))
 			}
 
-			return errors.Wrapf(ErrConfigRefused, "%s: the field %s shares a oneof with %s, which is already set",
-				k.GetKey(), strings.Join(path, "."), strings.Join(clash, "."))
+			return errors.Wrapf(ErrConfigRefused, "%s sets the field %s and %s sets %s, and only one of them may be set",
+				clash.key, strings.Join(clash.path, "."), k.GetKey(), strings.Join(path, "."))
 		}
 
-		filled = append(filled, path)
+		filled = append(filled, filledField{k.GetKey(), path})
 
 		if err := decodeInto(msg, part); err != nil {
 			return errors.Wrapf(ErrConfigRefused, "%s: %v", k.GetKey(), err)
@@ -557,13 +357,17 @@ func (r configReader) place(md protoreflect.MessageDescriptor, names []string, k
 	return map[string]any{string(f.Name()): sub}, append([]string{string(f.Name())}, path...), err
 }
 
-// setBefore is the path, in the section or filled by an earlier config key,
-// that stops path being filled: path itself, a field above or below it, or
-// another member of a oneof along it. It is nil when there is none.
-func setBefore(md protoreflect.MessageDescriptor, section any, filled [][]string, path []string) []string {
+// setBefore is what stops path being filled: path itself, a field above or
+// below it, or another member of a oneof along it, with the config key that
+// set it in the plugin's section or earlier. It is nil when nothing does.
+func setBefore(md protoreflect.MessageDescriptor, prefix string, section any, filled []filledField, path []string) *filledField {
 	for _, c := range append([][]string{path}, oneofMembers(md, path)...) {
-		if occupied(section, c) || slices.ContainsFunc(filled, func(p []string) bool { return overlaps(p, c) }) {
-			return c
+		if occupied(section, c) {
+			return &filledField{joinKey(prefix, strings.Join(c, ".")), c}
+		}
+
+		if i := slices.IndexFunc(filled, func(f filledField) bool { return overlaps(f.path, c) }); i >= 0 {
+			return &filledField{filled[i].key, c}
 		}
 	}
 
