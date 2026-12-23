@@ -29,7 +29,10 @@ func installedName() string {
 // which is neither the host's usage code nor its plugin-ended code.
 var errEmptyKettle = errors.New("the kettle is empty")
 
-const failExitCode = 4
+const (
+	failExitCode = 4
+	filePerm     = 0o600
+)
 
 func main() {
 	plugin.Main(&plugin.Plugin{
@@ -55,6 +58,14 @@ func main() {
 			{Name: "secret", Short: "Print the token the host resolves", Run: secret},
 			{Name: "fail", Short: "Fail with exit code 4", Run: fail},
 			{Name: "serve", Short: "Run until cancelled", Run: serve},
+			{Name: "read", Short: "Print a file", Args: plugin.Args{Min: 1, Max: 1}, Run: read},
+			{
+				Name:  "write",
+				Short: "Write a file",
+				Flags: []plugin.Flag{{Name: "out", Type: plugin.String}},
+				Run:   write,
+			},
+			{Name: "scratch", Short: "Leave a file in the scratch space and print its path", Run: scratch},
 			{Name: "config", Short: "Print the config the host sent", Run: printConfig},
 		},
 	})
@@ -102,6 +113,34 @@ func secret(ctx context.Context, inv *plugin.Invocation) error {
 	}
 
 	_, err = fmt.Fprintf(inv.Stdout(), "token=%s\n", v)
+
+	return err
+}
+
+func read(_ context.Context, inv *plugin.Invocation) error {
+	data, err := os.ReadFile(inv.Args[0])
+	if err != nil {
+		return err
+	}
+
+	_, err = inv.Stdout().Write(data)
+
+	return err
+}
+
+func write(_ context.Context, inv *plugin.Invocation) error {
+	out, _ := inv.String("out")
+
+	return os.WriteFile(out, []byte("written by noddy\n"), filePerm)
+}
+
+func scratch(_ context.Context, inv *plugin.Invocation) error {
+	path := filepath.Join(os.TempDir(), "left-behind")
+	if err := os.WriteFile(path, nil, filePerm); err != nil {
+		return err
+	}
+
+	_, err := fmt.Fprintln(inv.Stdout(), path)
 
 	return err
 }

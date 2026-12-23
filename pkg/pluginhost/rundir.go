@@ -30,6 +30,11 @@ func runDirPrefix(tool string) string {
 // this run's under root, owned by owner where one is named, so a plugin run as
 // that user can make its socket there (D55).
 func newRunDir(root, tool string, uid int, owner *RunAs) (runDir, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return runDir{}, errors.Wrap(err, "locating the plugin's run directory")
+	}
+
 	sweepRunDirs(root, tool, uid)
 
 	path, err := os.MkdirTemp(root, runDirPrefix(tool)+strconv.Itoa(os.Getpid())+"-")

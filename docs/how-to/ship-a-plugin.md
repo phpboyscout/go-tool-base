@@ -101,6 +101,7 @@ trusted deploy sha256:98485cbfd2a91fe5f3d03970f5d51094060996da548e71384eee847a37
   commands: show
   may read config github.url.api
   may ask for secret plugins.deploy.token
+  its commands run in the folder you are in, and files there can affect them
 ```
 
 It lists every secret the plugin may ask for, and every config path it may read
@@ -137,6 +138,35 @@ didn't, marked `(new)`, and lists anything it no longer asks for:
 
 So a new build can't widen what it reads without the user seeing it. Say in
 your release notes when a build asks for more, and why.
+
+## Read and write files
+
+Your commands run in the folder the user ran the tool from, so open a relative
+path as you would in any command. `mytool deploy render ./site.yaml` finds the
+user's file. A relative path in config is read from the same folder.
+
+Write output only where the user told you to, through a flag, an argument or a
+setting you declare:
+
+```go
+{
+	Name:  "render",
+	Args:  plugin.Args{Min: 1, Max: 1},
+	Flags: []plugin.Flag{{Name: "out", Type: plugin.String}},
+	Run: func(ctx context.Context, inv *plugin.Invocation) error {
+		out, _ := inv.String("out")
+		// read inv.Args[0], write to out
+	},
+},
+```
+
+For scratch files use `os.MkdirTemp("", ...)`. It gives you a private directory
+that is deleted when the run ends, and so is `HOME`.
+
+The user may be in a repository they don't know. Turn off any lookup a library
+makes for settings in the current folder, such as a `.env` file. On Windows, load
+libraries by their full path. A command that runs for a long time there stops the
+user deleting or renaming the folder, so change to another one if you don't need it.
 
 ## Ask for a secret
 

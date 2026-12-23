@@ -239,6 +239,18 @@ finds none of the user's ambient credentials (D64). On Windows it is `PATH`,
 directory. On Linux the host also stops the plugin reading the host's
 environment from `/proc`.
 
+**Where it runs.** A command runs in the folder the user ran the tool from, so a
+relative path means what it means to any other command (D77). It starts there even
+when the folder has been deleted or can't be read, and only the plugin's own use of a
+relative path then fails. The host passes paths as typed. It doesn't check them, make
+them absolute or collect files from the private directory, which is deleted when the
+run ends. `plugin trust` describes a plugin in the private directory instead.
+
+Files in that folder can affect a plugin you trust. A library it uses may read a
+`.env` or a tool's settings file there, so `plugin trust` says where the commands
+run. On Windows the host also keeps that folder out of the lookup when the plugin
+starts a program by name.
+
 **How the host reaches it.** The host tries a unix socket in that directory,
 then loopback TCP, then the plugin's stdin and stdout, and logs which it used at
 debug level. A trust record can pin one with `transport: unix`, `tcp` or `stdio`
