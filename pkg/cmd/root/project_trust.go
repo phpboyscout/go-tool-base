@@ -334,11 +334,15 @@ func projectLayerBackend(props *p.Props, fsys config.FS, projectPath string, cod
 		props.Logger.Debug("project config trust check failed; treating as untrusted", "error", err)
 	}
 
+	props.UntrustedProjectConfig = ""
+
 	if trusted {
 		props.Logger.Debug("project config layer trusted", "file", projectPath)
 
 		return config.NewCodecBackend(fsys, projectPath, withoutSourcePointers(codec, props.Logger, projectPath, rule))
 	}
+
+	props.UntrustedProjectConfig = projectPath
 
 	return config.NewCodecBackend(fsys, projectPath, untrustedProjectFilter(codec, props.Logger, props.Tool.Name, rule))
 }

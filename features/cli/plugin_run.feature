@@ -126,6 +126,36 @@ Feature: Running a plugin
     Then the exit code is 0
     And stdout contains "{name:theirs}"
 
+  Scenario: A plugin takes the user's value until the project file is trusted
+    Given a config file named ".gtb/config.yaml" with:
+      """
+      kettles:
+        main:
+          url: https://mine.test
+      """
+    And a project-local config file with:
+      """
+      log:
+        level: error
+      kettles:
+        main:
+          url: https://project.test
+      """
+    When I run gtb in the project directory with "config get kettles.main.url"
+    Then stdout equals "https://project.test"
+    When I run gtb in the project directory with "noddy config"
+    Then the exit code is 0
+    And stdout contains "https://mine.test"
+    And stderr contains "noddy is not using"
+    And stderr contains "kettles.main.url"
+    And stderr contains "config trust"
+    And stderr does not contain "https://"
+    When I run gtb in the project directory with "config trust"
+    And I run gtb in the project directory with "noddy config"
+    Then the exit code is 0
+    And stdout contains "https://project.test"
+    And stderr does not contain "is not using"
+
   Scenario: Trusting a plugin shows each host config path it reads
     When I run gtb with "plugin trust noddy"
     Then the exit code is 0

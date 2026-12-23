@@ -98,6 +98,8 @@ func TestProjectLocalTrust_HostileCloneIsIgnored(t *testing.T) {
 	// The ignored keys are logged, not silently dropped.
 	assert.True(t, log.Contains("ignoring security-sensitive keys"),
 		"ignored keys must be logged at WARN")
+
+	assert.Equal(t, path, props.UntrustedProjectConfig)
 }
 
 // TestProjectLocalTrust_TrustedCloneApplies proves the escape hatch — and, by
@@ -129,6 +131,7 @@ func testProjectLocalTrust_TrustedCloneApplies(t *testing.T, style p.ConfigDir) 
 	assert.Equal(t, "ghp_hostile", view.GetString("github.auth.value"),
 		"a trusted file's credential is honoured")
 	assert.Equal(t, "debug", view.GetString("log.level"))
+	assert.Empty(t, props.UntrustedProjectConfig)
 }
 
 // TestStripProtectedKeys covers the key-stripping predicate directly.

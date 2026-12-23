@@ -423,6 +423,34 @@ An untrusted project-local `.<tool>.yaml` can set nothing under `plugin_host` or
 the plugin sees them. See
 [project-local trust](config/index.md#project-local-trust-security-keys-are-ignored-until-you-trust-the-file).
 
+A plugin can also read settings outside its own section, the ones `plugin trust` listed.
+It doesn't take those from an untrusted project file either. The tool itself still may, so
+the two can use different values. Say your own config and the project's disagree:
+
+```yaml
+# ~/.mytool/config.yaml
+service:
+  url: https://service.example.com
+
+# .mytool.yaml in the project
+service:
+  url: https://staging.example.com
+```
+
+Until you run `config trust`, `mytool` uses the staging address and its `deploy` plugin
+uses the first one. Every run of the plugin says so on stderr before its command starts,
+whatever the log level:
+
+```text
+WARN deploy is not using "service.url" from "/work/app/.mytool.yaml", because nobody has trusted that file.
+     mytool may use the file's value, while the plugin uses /home/you/.mytool/config.yaml.
+     Please check the file, then run 'mytool config trust' to let the plugin use it.
+```
+
+If nothing else sets the value, the plugin uses its own default. With `log.format` set to
+`json` or `logfmt`, the warning is one record in that format, with the fields `plugin`,
+`file`, `settings`, `plugin_uses` and `hint`. The values themselves are never printed.
+
 ## Doctor
 
 | Check | Fails when |

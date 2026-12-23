@@ -3,6 +3,7 @@
 package pluginhost
 
 import (
+	"io"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -33,7 +34,7 @@ func TestPayload_RefusesAConfigKeyNamingAHostCredential(t *testing.T) {
 
 			desc := &pluginv1.DescribeResponse{Config: schema, ConfigKeys: []*pluginv1.ConfigKey{{Key: key, Field: "name"}}}
 
-			_, err := payloadHost(t, "").payload("noddy", desc, Record{ApprovedKeys: []string{key}})
+			_, err := payloadHost(t, "").payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{key}})
 			require.ErrorIs(t, err, ErrConfigRefused)
 			require.ErrorContains(t, err, key, "the refusal names the key")
 
@@ -239,7 +240,7 @@ func TestPayload_RefusesAKeyWhoseFieldWouldReadAHostCredential(t *testing.T) {
 
 			require.ErrorIs(t, refuseConfigKeys("noddy", describedMessage(desc), desc.GetConfigKeys(), nil), ErrConfigRefused, "trust refuses it")
 
-			out, err := payloadHost(t, tc.config).payload("noddy", desc, Record{ApprovedKeys: []string{tc.key}})
+			out, err := payloadHost(t, tc.config).payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{tc.key}})
 			require.ErrorIs(t, err, ErrConfigRefused)
 			require.ErrorContains(t, err, "host credential")
 			require.NotContains(t, err.Error(), "is a host credential", "the key is not one; the field reads it whole")
@@ -249,7 +250,7 @@ func TestPayload_RefusesAKeyWhoseFieldWouldReadAHostCredential(t *testing.T) {
 
 	desc := &pluginv1.DescribeResponse{Config: credentialTestSchema(t), ConfigKeys: []*pluginv1.ConfigKey{{Key: "github", Field: "forge"}}}
 
-	out, err := payloadHost(t, "github:\n  url: https://github.example\n").payload("noddy", desc, Record{ApprovedKeys: []string{"github.url"}})
+	out, err := payloadHost(t, "github:\n  url: https://github.example\n").payload(t.Context(), io.Discard, "noddy", desc, Record{ApprovedKeys: []string{"github.url"}})
 	require.NoError(t, err, "a message with no field below a credential is read")
 	require.Contains(t, string(out), "github.example")
 }

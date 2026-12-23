@@ -61,7 +61,7 @@ func (h *Host) Run(ctx context.Context, p Prepared, args []string, stdout, stder
 		return errorhandling.WithExitCode(err, errorhandling.ExitCodeUsage)
 	}
 
-	if start.Config, err = h.payload(p.Plugin.Name, desc, p.Selection.Record); err != nil {
+	if start.Config, err = h.payload(ctx, stderr, p.Plugin.Name, desc, p.Selection.Record); err != nil {
 		return err
 	}
 

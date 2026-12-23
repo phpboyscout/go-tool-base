@@ -1,7 +1,9 @@
 package pluginhost
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"slices"
 	"strings"
 
@@ -27,29 +29,21 @@ var ErrConfigRefused = errors.NewSentinel("gtb.pluginhost.config_refused", "the 
 // it declares from config, then each config key record approves into the
 // field it names (D46, D49, D73). Nothing reads a key the schema does not
 // declare, so a secret never crosses here. It is nil when the plugin takes no
-// config.
-func (h *Host) payload(name string, desc *pluginv1.DescribeResponse, record Record) ([]byte, error) {
+// config. A value only an untrusted project file supplies is left out, with a
+// warning on stderr.
+func (h *Host) payload(ctx context.Context, stderr io.Writer, name string, desc *pluginv1.DescribeResponse, record Record) ([]byte, error) {
 	if err := refuseForeignSecrets(name, desc.GetSecrets()); err != nil {
 		return nil, err
 	}
 
-	schema := desc.GetConfig()
-	if schema.GetMessage() == "" {
+	if desc.GetConfig().GetMessage() == "" {
 		return nil, nil
-	}
-
-	md, err := payloadDescriptor(schema)
-	if err != nil {
-		return nil, errors.Wrapf(ErrConfigRefused, "%s's config schema: %v", name, err)
 	}
 
 	secrets := slices.Concat(desc.GetSecrets(), record.ApprovedSecrets)
 
-	if err := refuseSchema(md, name, secrets); err != nil {
-		return nil, err
-	}
-
-	if err := refuseConfigKeys(name, md, desc.GetConfigKeys(), secrets); err != nil {
+	md, err := payloadMessage(name, desc, secrets)
+	if err != nil {
 		return nil, err
 	}
 
@@ -60,7 +54,12 @@ func (h *Host) payload(name string, desc *pluginv1.DescribeResponse, record Reco
 		return proto.Marshal(msg)
 	}
 
-	r := configReader{view: view, exact: caseSensitive(view)}
+	trusted, err := h.withoutUntrusted(ctx, view)
+	if err != nil {
+		return nil, err
+	}
+
+	r := configReader{view: trusted, exact: caseSensitive(view)}
 
 	values, err := r.section(md, pluginPrefix(name), secrets)
 	if err != nil {
@@ -71,11 +70,30 @@ func (h *Host) payload(name string, desc *pluginv1.DescribeResponse, record Reco
 		return nil, errors.Wrapf(ErrConfigRefused, "%s: %v", pluginPrefix(name), err)
 	}
 
+	if trusted != view {
+		h.warnIgnored(stderr, name, view, r.ignoredSettings(view, h.UntrustedConfig(), md, desc.GetConfigKeys()))
+	}
+
 	if err := r.configKeys(msg, values, name, desc.GetConfigKeys(), record.ApprovedKeys); err != nil {
 		return nil, err
 	}
 
 	return proto.Marshal(msg)
+}
+
+// payloadMessage is the message the plugin takes its config as, refused when
+// it or a config key could carry one of secrets.
+func payloadMessage(name string, desc *pluginv1.DescribeResponse, secrets []string) (protoreflect.MessageDescriptor, error) {
+	md, err := payloadDescriptor(desc.GetConfig())
+	if err != nil {
+		return nil, errors.Wrapf(ErrConfigRefused, "%s's config schema: %v", name, err)
+	}
+
+	if err := refuseSchema(md, name, secrets); err != nil {
+		return nil, err
+	}
+
+	return md, refuseConfigKeys(name, md, desc.GetConfigKeys(), secrets)
 }
 
 func pluginPrefix(name string) string { return "plugins." + name }

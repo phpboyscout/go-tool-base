@@ -69,6 +69,9 @@ type Props struct {
 	// that NotFromProject withheld on this run (spec 0231 D5). Dotted paths
 	// as the file spells them, sorted; never a value.
 	DroppedProjectKeys []string
+	// UntrustedProjectConfig is the project-local config file this run reads
+	// while nobody has trusted it, or "" when there is none.
+	UntrustedProjectConfig string
 	// ForceQuit runs before a second signal ends the process at once. The
 	// root runs it; ApplyDefaults fills it.
 	ForceQuit *ForceQuit
