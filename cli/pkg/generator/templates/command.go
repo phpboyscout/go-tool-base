@@ -1029,28 +1029,23 @@ func litOrRaw(s string) jen.Code {
 	return jen.Lit(s)
 }
 
+// generateArgsField renders the parsed validator, never the recorded string.
 func generateArgsField(args string) jen.Code {
-	if args == "" {
+	v, ok := ParseArgsValidator(args)
+	if !ok {
 		return nil
 	}
 
-	callName := strings.Split(args, "(")[0]
+	field := jen.Id("Args").Op(":").Qual("github.com/spf13/cobra", v.Name)
 
-	return jen.Id("Args").Op(":").Qual("github.com/spf13/cobra", callName).Add(func() jen.Code {
-		if !strings.Contains(args, "(") {
-			return jen.Null()
+	if len(v.Counts) > 0 {
+		counts := make([]jen.Code, len(v.Counts))
+		for i, n := range v.Counts {
+			counts[i] = jen.Lit(n)
 		}
 
-		argStr := strings.TrimSuffix(strings.Split(args, "(")[1], ")")
-		if argStr == "" {
-			return jen.Call()
-		}
+		field = field.Call(counts...)
+	}
 
-		// Check if it's a number
-		if i, err := strconv.Atoi(argStr); err == nil {
-			return jen.Call(jen.Lit(i))
-		}
-
-		return jen.Call(jen.Id(argStr))
-	}()).Op(",")
+	return field.Op(",")
 }

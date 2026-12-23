@@ -267,7 +267,7 @@ func (g *Generator) processCobraKey(keyName, val string, valueExpr dst.Expr, con
 	case "Aliases":
 		g.extractAliases(valueExpr, cmd)
 	case "Args":
-		g.extractArgs(valueExpr, cmd)
+		g.recordArgs(valueExpr, constructor, cmd)
 	}
 }
 
@@ -279,6 +279,21 @@ func (g *Generator) extractAliases(expr dst.Expr, cmd *ManifestCommand) {
 			}
 		}
 	}
+}
+
+// recordArgs leaves out a validator the manifest can't hold, since recording it
+// would make the whole manifest invalid.
+func (g *Generator) recordArgs(expr dst.Expr, constructor string, cmd *ManifestCommand) {
+	g.extractArgs(expr, cmd)
+
+	if ValidateArgs(cmd.Args) == nil {
+		return
+	}
+
+	g.props.Logger.Warn("not recording a command's argument validator: the manifest can't express it",
+		"command", constructor, "validator", cmd.Args, "accepted", templates.ArgsValidatorForms)
+
+	cmd.Args = ""
 }
 
 func (g *Generator) extractArgs(expr dst.Expr, cmd *ManifestCommand) {

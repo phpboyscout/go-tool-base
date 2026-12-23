@@ -68,7 +68,7 @@ commands:
     - **with_assets**: Whether the command bundles static assets.
     - **aliases**: A list of alternative names for the command.
     - **hidden**: Whether the command is hidden from help text.
-    - **args**: Positional argument validation (e.g., `ExactArgs(1)`, `ArbitraryArgs`).
+    - **args**: Positional argument validation, as one of cobra's own validators (e.g., `ExactArgs(1)`, `RangeArgs(1, 2)`, `ArbitraryArgs`). Any other value is refused.
     - **hash**: SHA256 hash of the generated `cmd.go` content (used for change detection).
     - **protected**: Whether the command is write-protected (preventing overwrite).
     - **persistent_pre_run**: Whether to generate a persistent pre-run hook.

@@ -316,6 +316,10 @@ func (g *Generator) RegenerateCommand(ctx context.Context, cmd ManifestCommand, 
 }
 
 func (g *Generator) regenerateCommand(ctx context.Context, cmd ManifestCommand, parentPath []string) (templates.CommandData, error) {
+	if err := ValidateArgs(cmd.Args); err != nil {
+		return templates.CommandData{}, err
+	}
+
 	cmdCtx := buildCommandContext(g.config, cmd, parentPath)
 
 	savedConfig := g.config

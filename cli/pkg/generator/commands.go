@@ -114,7 +114,7 @@ func (g *Generator) generate(ctx context.Context) error {
 
 	flags := g.resolveGenerationFlags()
 
-	if err := g.checkFlagsHook(flags); err != nil {
+	if err := g.checkSettings(flags); err != nil {
 		return err
 	}
 
@@ -215,7 +215,7 @@ func (g *Generator) GenerateDryRun(ctx context.Context) (*DryRunResult, error) {
 
 	flags := g.resolveGenerationFlags()
 
-	if err := g.checkFlagsHook(flags); err != nil {
+	if err := g.checkSettings(flags); err != nil {
 		return nil, err
 	}
 
@@ -230,6 +230,16 @@ func (g *Generator) GenerateDryRun(ctx context.Context) (*DryRunResult, error) {
 			{"golangci-lint", "run", "--fix"},
 		},
 	})
+}
+
+// checkSettings checks what the command will be rendered from, recorded settings
+// included.
+func (g *Generator) checkSettings(flags []CommandFlag) error {
+	if err := ValidateArgs(g.config.Args); err != nil {
+		return err
+	}
+
+	return g.checkFlagsHook(flags)
 }
 
 func (g *Generator) prepareAndVerify() (string, error) {

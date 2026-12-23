@@ -197,6 +197,10 @@ func (o *AddFlagOptions) Run(ctx context.Context, p *props.Props) error {
 		return errors.Wrap(generator.ErrCommandProtected, o.CommandName)
 	}
 
+	if err := generator.ValidateArgs(cmd.Args); err != nil {
+		return err
+	}
+
 	o.updateCommandFlag(cmd)
 
 	gen := generator.New(p, &generator.Config{Path: o.Path, Overwrite: o.Overwrite, DryRun: o.shared.dryRun()})

@@ -244,7 +244,7 @@ Generate a new command or subcommand (optionally AI-converted from a script).
 | `--name, -n` | — | Command name (kebab-case). |
 | `--short, -s` / `--long, -l` | — | Short / long help text. |
 | `--parent` | `root` | Parent command to nest under; use `parent/child` for deep nesting. |
-| `--args` | — | Positional-arg validator (e.g. `ExactArgs(1)`, `ArbitraryArgs`). |
+| `--args` | — | Positional-arg validator: `NoArgs`, `ArbitraryArgs`, `OnlyValidArgs`, `ExactArgs(n)`, `MinimumNArgs(n)`, `MaximumNArgs(n)` or `RangeArgs(min, max)`. |
 | `--alias, -a` | — | Command alias(es) (repeatable). |
 | `--flag, -f` | — | Flag spec(s) to add (repeatable): `name:type:description:persistent:shorthand:required:default:defaultIsCode`. |
 | `--assets` | `false` | Include assets-directory support. |

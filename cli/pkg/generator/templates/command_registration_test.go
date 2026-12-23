@@ -277,10 +277,9 @@ func TestCommandRegistration_ArgsField(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		"NoArgs":           "Args:  cobra.NoArgs,",
-		"ExactArgs(2)":     "Args:  cobra.ExactArgs(2),",
-		"MinimumNArgs()":   "Args:  cobra.MinimumNArgs(),",
-		"MatchAll(nested)": "Args:  cobra.MatchAll(nested),",
+		"NoArgs":          "Args:  cobra.NoArgs,",
+		"ExactArgs(2)":    "Args:  cobra.ExactArgs(2),",
+		"RangeArgs(1, 2)": "Args:  cobra.RangeArgs(1, 2),",
 	}
 
 	for args, want := range cases {

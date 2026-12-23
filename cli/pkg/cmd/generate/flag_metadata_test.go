@@ -148,3 +148,22 @@ commands:
 	require.NoError(t, err)
 	assert.Equal(t, manifest, string(after))
 }
+
+func TestAddFlag_RefusesACommandWithArgsItCannotRender(t *testing.T) {
+	t.Parallel()
+
+	const manifest = "properties:\n  name: test-project\ncommands:\n- name: keys\n  description: Keys\n  args: MatchAll(ExactArgs(1))\n"
+
+	fs := afero.NewMemMapFs()
+	p := &props.Props{FS: fs, Logger: logger.NewNoop(), Version: version.NewInfo("v1.0.0", "", "")}
+	path := "/project/.gtb/manifest.yaml"
+	require.NoError(t, afero.WriteFile(fs, "/project/go.mod", []byte("module example.com/test-project\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, path, []byte(manifest), 0o644))
+
+	opts := AddFlagOptions{CommandName: "keys", FlagName: "env", FlagType: "string", Path: "/project"}
+	require.ErrorIs(t, opts.Run(context.Background(), p), generator.ErrInvalidInput)
+
+	after, err := afero.ReadFile(fs, path)
+	require.NoError(t, err)
+	assert.Equal(t, manifest, string(after))
+}

@@ -325,13 +325,15 @@ gtb generate command -n delete --args "MinimumNArgs(1)"
 gtb generate command -n run --args "ArbitraryArgs"
 ```
 
-Common validators include:
+The generator accepts these validators, here and as `args` in the manifest, and refuses any other value:
 
 - `NoArgs`: The command accepts no arguments.
 - `ArbitraryArgs`: The command accepts any arguments.
+- `OnlyValidArgs`: The command accepts only the arguments listed in its `ValidArgs`.
 - `MinimumNArgs(int)`: The command accepts at least N arguments.
 - `MaximumNArgs(int)`: The command accepts at most N arguments.
 - `ExactArgs(int)`: The command accepts exactly N arguments.
+- `RangeArgs(int, int)`: The command accepts at least the first number of arguments and at most the second.
 
 ## Documentation Magic
 

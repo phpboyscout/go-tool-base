@@ -39,38 +39,34 @@ func commandUse(data CommandData) string {
 // Convention is the one a reader already knows from man pages: <required> and
 // [optional].
 func usageArgs(args string) string {
-	name, n, ok := parseArgsValidator(args)
+	v, ok := ParseArgsValidator(args)
 	if !ok {
 		return ""
 	}
 
-	switch name {
-	case "NoArgs":
-		return ""
-
-	case "ArbitraryArgs":
+	switch v.Name {
+	case argsArbitrary:
 		return " [args...]"
 
-	case "ExactArgs":
-		return " " + placeholders("<arg", ">", n)
+	case argsExact:
+		return " " + placeholders("<arg", ">", v.Counts[0])
 
-	case "MinimumNArgs":
-		if n == 0 {
+	case argsMinimum:
+		if v.Counts[0] == 0 {
 			return " [args...]"
 		}
 
-		return " " + placeholders("<arg", ">", n) + " [more...]"
+		return " " + placeholders("<arg", ">", v.Counts[0]) + " [more...]"
 
-	case "MaximumNArgs":
-		return " " + placeholders("[arg", "]", n)
+	case argsMaximum:
+		return " " + placeholders("[arg", "]", v.Counts[0])
 
-	case "RangeArgs":
-		return rangeUsage(args)
+	case argsRange:
+		return rangeUsage(v.Counts[0], v.Counts[1])
 
 	default:
-		// A validator this does not recognise, or one about which values are
-		// allowed rather than how many (OnlyValidArgs). Saying nothing is right:
-		// a guessed count would state something untrue.
+		// OnlyValidArgs is about which values are allowed, not how many, and a
+		// guessed count would state something untrue.
 		return ""
 	}
 }
@@ -90,32 +86,9 @@ func placeholders(open, close string, n int) string {
 	return strings.Join(parts, " ")
 }
 
-// rangeArgsParts is how many numbers RangeArgs carries: a minimum and a maximum.
-const rangeArgsParts = 2
-
 // rangeUsage renders RangeArgs(min, max): the first min are required, the rest
 // optional.
-func rangeUsage(args string) string {
-	inner, ok := validatorArgs(args)
-	if !ok {
-		return ""
-	}
-
-	parts := strings.Split(inner, ",")
-	if len(parts) != rangeArgsParts {
-		return ""
-	}
-
-	minArgs, err := strconv.Atoi(strings.TrimSpace(parts[0]))
-	if err != nil {
-		return ""
-	}
-
-	maxArgs, err := strconv.Atoi(strings.TrimSpace(parts[1]))
-	if err != nil || maxArgs < minArgs {
-		return ""
-	}
-
+func rangeUsage(minArgs, maxArgs int) string {
 	var b strings.Builder
 
 	for i := 1; i <= maxArgs; i++ {
@@ -139,49 +112,4 @@ func placeholderAt(open, close string, i, total int) string {
 	}
 
 	return open + strconv.Itoa(i) + close
-}
-
-// parseArgsValidator splits a validator expression into its name and its integer
-// argument, reporting whether it is one this package can read at all.
-func parseArgsValidator(args string) (string, int, bool) {
-	args = strings.TrimSpace(args)
-	if args == "" {
-		return "", 0, false
-	}
-
-	if !strings.Contains(args, "(") {
-		// A bare validator such as NoArgs or ArbitraryArgs.
-		return args, 0, true
-	}
-
-	name, _, _ := strings.Cut(args, "(")
-
-	inner, ok := validatorArgs(args)
-	if !ok {
-		return "", 0, false
-	}
-
-	// RangeArgs carries two numbers and is parsed separately.
-	if strings.Contains(inner, ",") {
-		return name, 0, true
-	}
-
-	n, err := strconv.Atoi(strings.TrimSpace(inner))
-	if err != nil {
-		return "", 0, false
-	}
-
-	return name, n, true
-}
-
-// validatorArgs returns whatever is between the parentheses.
-func validatorArgs(args string) (string, bool) {
-	open := strings.Index(args, "(")
-	close := strings.LastIndex(args, ")")
-
-	if open < 0 || close < open {
-		return "", false
-	}
-
-	return args[open+1 : close], true
 }

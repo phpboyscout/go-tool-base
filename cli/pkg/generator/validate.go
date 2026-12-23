@@ -481,6 +481,19 @@ func ValidateLongDescription(desc string) error {
 	return rejectControlChars(d, "LongDescription", []rune{'\t', '\n'})
 }
 
+// ValidateArgs accepts an empty string or one of cobra's own argument validators.
+func ValidateArgs(args string) error {
+	if args == "" {
+		return nil
+	}
+
+	if _, ok := templates.ParseArgsValidator(args); !ok {
+		return rejectf("Args", "positional arguments must be "+templates.ArgsValidatorForms, args)
+	}
+
+	return nil
+}
+
 // ValidateFlagDefaultCode gates a flag default that renders as Go source
 // (`default_is_code: true` emits the value verbatim via jen.Id). Only a
 // bare identifier or a dot-joined selector (`defaultTimeout`,
@@ -1499,6 +1512,10 @@ func validateManifestCommand(c *ManifestCommand) error {
 	}
 
 	if err := ValidateLongDescription(string(c.LongDescription)); err != nil {
+		return err
+	}
+
+	if err := ValidateArgs(c.Args); err != nil {
 		return err
 	}
 

@@ -311,6 +311,10 @@ func (g *Generator) editManifestCommand(ctx context.Context, commandPath string,
 		return ErrCommandProtected
 	}
 
+	if err := ValidateArgs(cmd.Args); err != nil {
+		return err
+	}
+
 	mutate(cmd)
 
 	if err := g.marshalManifestFile(manifestPath, m); err != nil {

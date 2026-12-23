@@ -185,6 +185,13 @@ func TestValidateNonInteractive_TraversalName(t *testing.T) {
 	require.ErrorIs(t, err, generator.ErrInvalidInput)
 }
 
+func TestValidateNonInteractive_Args(t *testing.T) {
+	t.Parallel()
+
+	require.ErrorIs(t, (&CommandOptions{Name: "post", Args: "ExactArg(1)"}).validateNonInteractive(), generator.ErrInvalidInput)
+	require.NoError(t, (&CommandOptions{Name: "post", Args: "ExactArgs(1)"}).validateNonInteractive())
+}
+
 func TestValidateNonInteractive_TraversalParent(t *testing.T) {
 	t.Parallel()
 	o := &CommandOptions{Name: "deploy", Parent: "../escape"}

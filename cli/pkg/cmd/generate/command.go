@@ -287,6 +287,10 @@ func (o *CommandOptions) validateNonInteractive() error {
 		return err
 	}
 
+	if err := generator.ValidateArgs(o.Args); err != nil {
+		return err
+	}
+
 	for _, fs := range o.Flags {
 		if err := validateFlagString(fs); err != nil {
 			return err
@@ -430,7 +434,10 @@ func (o *CommandOptions) buildMainGroup() *huh.Group {
 		huh.NewInput().
 			Title("Positional Arguments").
 			Description("Cobra argument validation (e.g. ExactArgs(1), ArbitraryArgs)").
-			Value(&o.Args),
+			Value(&o.Args).
+			Validate(formpage.ValidateAnswer(&o.Args, func(s string) error {
+				return hintedValidation(generator.ValidateArgs(s))
+			})),
 		huh.NewMultiSelect[string]().
 			Title("Options").
 			Options(
