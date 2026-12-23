@@ -17,6 +17,8 @@ A template **source** is a directory tree (a local folder or a git repo). The ge
 
 Two reserved root meta files are **never rendered**: `README.md` (a human explainer of the set) and `gtb-template.yaml` (the descriptor).
 
+A source's version control directories (`.git`, `.hg`, `.svn`, `.bzr`, `.jj`) are skipped too, at any depth, so you can point at a git checkout. A new commit in it does not count as drift unless a file changed.
+
 ## Apply a source at generate time
 
 ```bash
@@ -73,7 +75,7 @@ The restricted template FuncMap exposes the escape helpers (`escapeYAML`, `escap
 Custom overlays execute `text/template` content GTB did not author. The posture is **trusted-source with bounded blast radius**, not a sandbox. GTB enforces:
 
 - **Write-path containment** under the project root: a source rendering to `../escape` or an absolute path is refused.
-- A **protected-path denylist**: an overlay may never write `.gtb/**`, `internal/trustkeys/**`, or `go.mod`/`go.sum`, even when it otherwise overwrites freely.
+- A **protected-path denylist**: an overlay may never write `.gtb/**`, `internal/trustkeys/**`, a version control directory such as `.git/**`, or `go.mod`/`go.sum`, even when it otherwise overwrites freely.
 - A **restricted FuncMap** and a **metadata-only data contract** (no secrets reachable).
 - **Inert fetch** (no hooks, filters, or submodule recursion) and a per-file size bound.
 

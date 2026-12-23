@@ -63,7 +63,7 @@ func TestGitTemplateSource_OverlayAndOfflineRegenerate(t *testing.T) {
 	projectDir := filepath.Join(t.TempDir(), "project")
 	p := &props.Props{FS: afero.NewOsFs(), Logger: logger.NewNoop(), Version: version.NewInfo("v1.0.0", "", "")}
 
-	g := New(p, &Config{Path: projectDir, Overwrite: "allow"})
+	g := quietGenerator(p, projectDir)
 	// Fake clone delegates to a real clone of the local repo, so the cache is
 	// populated exactly as production would, without an https transport.
 	g.withTemplateClone(func(req cloneRequest) (cloneResult, error) {
@@ -88,7 +88,7 @@ func TestGitTemplateSource_OverlayAndOfflineRegenerate(t *testing.T) {
 	assert.Equal(t, wantSHA, m.Properties.Templates[0].Resolved)
 
 	// Offline regenerate from the warm SHA cache (no clone wired).
-	g2 := New(p, &Config{Path: projectDir, Overwrite: "allow"})
+	g2 := quietGenerator(p, projectDir)
 	require.NoError(t, g2.RegenerateProject(context.Background()))
 
 	again, err := os.ReadFile(filepath.Join(projectDir, "SECURITY.md"))

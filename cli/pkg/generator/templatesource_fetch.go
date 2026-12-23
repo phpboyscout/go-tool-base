@@ -207,6 +207,10 @@ func (g *Generator) cloneIntoCache(ts TemplateSource, req cloneRequest, host, ca
 		return "", errors.Newf("resolved commit %s does not match pinned %s for %q", res.ResolvedSHA, ts.Resolved, ts.Location)
 	}
 
+	if err := g.cache().RemoveAll(filepath.Join(staging, ".git")); err != nil {
+		return "", errors.Wrap(err, "failed to drop the template clone's git metadata")
+	}
+
 	dir := cacheDirPrefix + res.ResolvedSHA
 	if err := g.placeCacheEntry(staging, dir); err != nil {
 		return "", err

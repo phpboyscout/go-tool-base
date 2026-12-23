@@ -165,7 +165,7 @@ GTB's guarantees for custom overlays are therefore confined to **where** output 
 | Control | What it stops | Where |
 |---------|---------------|-------|
 | **Write-path containment** | A source file rendering to `../escape` or an absolute path leaving the project tree | `containedOutputPath`: `filepath.Abs` + `filepath.Rel` confine every output strictly under the project root |
-| **Protected-path denylist** | An overlay shadowing `.gtb/**` (manifest/ignore), `internal/trustkeys/**` (signing anchors), or `go.mod`/`go.sum` (supply-chain injection | `isProtectedOverlayPath`) denied unconditionally, even for a `replaces:` source |
+| **Protected-path denylist** | An overlay shadowing `.gtb/**` (manifest/ignore), `internal/trustkeys/**` (signing anchors), a version control directory such as `.git/**` at any depth (the project's history, remotes and hooks), or `go.mod`/`go.sum` (supply-chain injection | `isProtectedOverlayPath`) denied unconditionally, even for a `replaces:` source |
 | **Restricted FuncMap** | A template reaching a file/exec/env/network helper | `overlayFuncMap`: only the pure escape helpers + pure string/format funcs; nothing that reads files, runs commands, opens sockets, or reads env |
 | **Metadata-only data contract** | Exfiltration of secrets via the data context | `TemplateContractData`: a versioned, secret-free projection of `skeletonTemplateData`; no resolved token, env var, absolute path, or forge credential is reachable |
 | **Inert fetch** | Clone-time code execution (hooks, filters, submodules) | go-git `PlainClone` runs no hooks/filters; submodules are not recursed; a per-file 1 MiB bound caps a pathological source |

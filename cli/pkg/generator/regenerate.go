@@ -932,7 +932,9 @@ func (g *Generator) regenerateSkeletonFiles(m Manifest) (map[string]string, erro
 	// subsequent runs can still detect further modifications to those files.
 	finalHashes := make(map[string]string, len(storedHashes)+len(writtenHashes))
 	for k, v := range storedHashes {
-		finalHashes[k] = v
+		if !isVCSPath(k) { // recorded by an earlier gtb, whose overlays wrote .git
+			finalHashes[k] = v
+		}
 	}
 
 	for k, v := range writtenHashes {
