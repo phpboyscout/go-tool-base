@@ -15,8 +15,8 @@ import (
 
 // NewCmdTrust returns the "config trust" subcommand. A project-local
 // ".<tool>.yaml" at a repository root can tune workflow settings, but its
-// security-sensitive keys (self-update verification, telemetry consent,
-// credentials) are IGNORED until the user explicitly trusts the file — so a
+// security-sensitive keys (self-update verification, telemetry, credentials,
+// forge and AI provider addresses) are IGNORED until the user explicitly trusts the file — so a
 // hostile clone cannot downgrade security posture just by shipping one. This
 // command records the current content of the discovered (or named) project-local
 // file as trusted, direnv-style: editing the file afterwards revokes trust until
@@ -31,10 +31,12 @@ func NewCmdTrust(props *p.Props) *cobra.Command {
 		Use:   "trust [path]",
 		Short: "Trust a project-local config file's security-sensitive keys",
 		Long: `Trust the project-local ".<tool>.yaml" so its security-sensitive keys
-(self-update verification, telemetry consent, credentials) are honoured.
+(self-update verification, telemetry, credentials, and which forge and AI
+provider the tool talks to) are honoured.
 
 Until a project-local file is trusted, those keys are ignored — a repository you
-clone cannot silently weaken update verification or flip telemetry consent.
+clone cannot silently weaken update verification, flip telemetry consent or
+choose where the tool connects.
 Workflow-tuning keys (logging, output, feature toggles) are always honoured.
 
   <tool> config trust           trust the project file discovered from the cwd

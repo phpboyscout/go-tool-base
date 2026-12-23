@@ -160,8 +160,8 @@ want. A committed `config.yaml` with the team's settings and an untracked
 
 There's one more layer. A file named `.mytool.yaml` in the directory you run
 from applies on top of your config files, so a repository can carry settings
-for the tool. A project file can't set security-sensitive keys until the user
-trusts it with `mytool config trust`, a command you switch on later in this page.
+for the tool. A project file can't set security-sensitive keys (which forge or
+AI provider to talk to is one of them) until the user trusts it with `mytool config trust`, a command you switch on later in this page.
 
 Tidy up before moving on:
 

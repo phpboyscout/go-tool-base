@@ -377,7 +377,7 @@ func TestIsProtectedProjectKey_PluginHost(t *testing.T) {
 		"heavy.token.env":                 false,
 		"plugin_hostess.proxy":            false,
 	} {
-		assert.Equal(t, protected, isProtectedProjectKey(key), key)
+		assert.Equal(t, protected, isProtectedProjectKey(key, map[string]any{}), key)
 	}
 
 	doc := map[string]any{

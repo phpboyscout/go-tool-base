@@ -147,10 +147,14 @@ workflow keys (logging, output, feature toggles) always apply. The protected set
 is the keys that govern self-update verification and posture
 (`update.require_signature`, `update.require_checksum`,
 `update.require_external_crosscheck`, `update.policy`, `update.key_source`,
-`update.external_key_email`, `update.rotation.enabled`), telemetry consent (`telemetry.enabled`), and every
-credential subtree (`*.auth.*`, `*.api.*`, `bitbucket.app_password`), the plugin
-host's settings (`plugin_host.*`) and every plugin secret pointer (a `.env`,
-`.keychain` or `.value` key under `plugins.<name>.`). When any of
+`update.external_key_email`, `update.rotation.enabled`, and the checksum and
+signature asset names), telemetry consent and where telemetry is sent, which
+forge and AI provider the tool talks to and at what address (`vcs.provider`,
+`gitlab.url.api`, `ai.provider`, `ai.base_url` and their siblings), every
+credential subtree (`*.auth.*`, `*.api.*`, Bitbucket's username, app password and
+keychain entry), the plugin host's settings (`plugin_host.*`) and every plugin secret pointer (a `.env`,
+`.keychain` or `.value` key under `plugins.<name>.`). The
+[configuration reference](../../../reference/config/index.md) has the exact list. When any of
 these is stripped from an untrusted file, the framework logs a WARN naming the
 file and the ignored keys. Never a silent drop. A protected key matches whatever
 case the file spells it in, at any depth, including inside a list item. The same

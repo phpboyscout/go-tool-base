@@ -206,8 +206,9 @@ tool key. A key matching neither still warns as a possible typo.
 Trust a project-local `.<tool>.yaml` (or `.<tool>` in any format the tool
 links) so its **security-sensitive keys** apply.
 Until a project-local file is trusted, the framework ignores its self-update
-verification, telemetry-consent, and credential keys, so a repository you clone
-cannot silently weaken security posture. Workflow-tuning keys (logging, output,
+verification, telemetry, credential, forge-address and AI-provider keys, so a
+repository you clone cannot silently weaken security posture or choose where the
+tool connects. Workflow-tuning keys (logging, output,
 feature toggles) always apply, trusted or not. See
 [Project-local trust](../../explanation/components/config/index.md#project-local-trust-security-keys-are-ignored-until-you-trust-the-file).
 

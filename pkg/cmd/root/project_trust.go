@@ -8,23 +8,22 @@ import (
 	"strings"
 
 	"gitlab.com/phpboyscout/go/config"
+	"gitlab.com/phpboyscout/go/forge"
+	"gitlab.com/phpboyscout/go/observability/otelcore"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/chat"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/credentialposture"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
+	setupforge "gitlab.com/phpboyscout/go-tool-base/pkg/setup/forge"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/vcs"
 )
 
-// protectedProjectConfigKeys are the security-sensitive configuration paths that
-// an UNTRUSTED project-local ".<tool>.yaml" is not allowed to set. A cloned
-// repository must not be able to silently downgrade self-update verification or
-// flip telemetry consent simply by shipping one of these keys — so they are
-// stripped from the project-local layer until the directory is trusted via
-// `<tool> config trust`. Credentials are handled separately by the "auth"
-// segment rule in isProtectedProjectKey; these are the exact scalar/section
-// paths reachable by the update and telemetry resolution chains
-// (pkg/setup/update.go, buildTelemetryCollector).
+// protectedProjectConfigKeys are the paths an untrusted project-local file may
+// not set: update verification, telemetry consent, and every setting that
+// chooses where a credential, a prompt or a telemetry event is sent. Forge
+// sections and the "auth" segment are matched by rule in isProtectedProjectKey.
 var protectedProjectConfigKeys = []string{
 	setup.ConfigKeyUpdateRequireSignature,
 	setup.ConfigKeyUpdateRequireChecksum,
@@ -32,43 +31,113 @@ var protectedProjectConfigKeys = []string{
 	setup.ConfigKeyUpdatePolicy,
 	setup.ConfigKeyUpdateKeySource,
 	setup.ConfigKeyUpdateExternalKeyEmail,
+	setup.ConfigKeyUpdateChecksumAssetName,
+	setup.ConfigKeyUpdateSignatureAssetName,
 	setup.ConfigKeyUpdateRotationEnabled,
 	setup.ConfigKeyTelemetryEnabled,
 	setup.ConfigKeyTelemetryConsent,
+	setup.ConfigKeyTelemetryLocalOnly,
+	vcs.ConfigKeyProvider,
+	configKeyAIProvider,
+	chat.ConfigKeyAIBaseURL,
+	chat.ConfigKeyAIProject,
+	chat.ConfigKeyAILocation, // part of the Vertex hostname
+	chat.ConfigKeyAIFallback,
+	chat.ConfigKeyAIClaudeLocal,
+	configSourcesKey,
 }
 
+const (
+	configKeyAIProvider = "ai.provider"
+	forgeTypeDirect     = "direct"
+)
+
 // protectedProjectKeys is protectedProjectConfigKeys plus the credential
-// subtrees carried as literal API keys, read from the packages that declare
-// them.
+// subtrees and telemetry addresses, read from the packages that declare them.
 func protectedProjectKeys() []string {
 	keys := slices.Clone(protectedProjectConfigKeys)
 	for _, k := range chat.ProviderCredentialKeys() {
 		keys = append(keys, k.Root)
 	}
 
-	return append(keys, credentialposture.DualCredential("bitbucket").Password)
+	for _, section := range []string{
+		otelcore.Root,
+		otelcore.Root + "." + otelcore.SignalTracing,
+		otelcore.Root + "." + otelcore.SignalMetrics,
+		otelcore.Root + "." + otelcore.SignalLogs,
+	} {
+		keys = append(keys, section+".endpoint", section+".headers", section+".insecure")
+	}
+
+	bitbucket := credentialposture.DualCredential("bitbucket")
+
+	return append(keys, bitbucket.User, bitbucket.Password, bitbucket.Keychain)
 }
 
-// isProtectedProjectKey reports whether the dotted path full is one an untrusted
-// project-local layer must not set. Any segment named "auth" is protected, which
-// covers every provider's credential subtree (github.auth.value, gitlab.auth.env,
-// …) without enrolling each provider by name.
+// isProtectedProjectKey reports whether an untrusted project-local layer must
+// not hold full with this value. Any segment named "auth" is protected, which
+// covers every provider's credential subtree without enrolling each by name.
 //
 // The comparison folds as the store does, because the store folds a file's keys
 // only after this filter has seen them. It folds in exact mode too: a tool there
 // reads one spelling, and any other it loses is warned about and config trust
 // restores it.
-func isProtectedProjectKey(full string) bool {
+func isProtectedProjectKey(full string, value any) bool {
 	folded := strings.ToLower(full)
 
 	segments := strings.Split(folded, ".")
-	if folded == configSourcesKey || slices.Contains(segments, "auth") || isPluginHostKey(segments) {
+	if slices.Contains(segments, "auth") || isForgeAddressKey(segments) || isPluginHostKey(segments) {
 		return true
 	}
 
-	return slices.ContainsFunc(protectedProjectKeys(), func(key string) bool {
-		return folded == strings.ToLower(key)
+	keys := protectedProjectKeys()
+	if slices.Contains(keys, folded) {
+		return true
+	}
+
+	return !isMap(value) && isAboveProtectedKey(folded, segments, keys)
+}
+
+// isAboveProtectedKey reports whether folded is a section holding protected
+// keys. A bare value there replaces the whole section, the user's own protected
+// settings included.
+func isAboveProtectedKey(folded string, segments, keys []string) bool {
+	if len(segments) == 1 && isForge(folded) {
+		return true
+	}
+
+	if segments[0] == "plugins" && len(segments) <= 2 {
+		return true
+	}
+
+	return slices.ContainsFunc(keys, func(key string) bool {
+		return strings.HasPrefix(key, folded+".")
 	})
+}
+
+func isMap(v any) bool {
+	switch v.(type) {
+	case map[string]any, map[any]any:
+		return true
+	default:
+		return false
+	}
+}
+
+// isForgeAddressKey covers the address of every forge the binary knows, for the
+// default source and a named one. The direct source is an address throughout.
+func isForgeAddressKey(segments []string) bool {
+	if segments[0] == forgeTypeDirect {
+		return true
+	}
+
+	return isForge(segments[0]) && slices.Contains(segments[1:], "url")
+}
+
+func isForge(name string) bool {
+	_, known := setupforge.ModuleFor(name)
+
+	return known || forge.Registered(name)
 }
 
 // isPluginHostKey covers the plugin host's settings and every secret pointer
@@ -90,7 +159,7 @@ func isPluginHostKey(segments []string) bool {
 // document in place and returns the dotted paths it removed, sorted for stable
 // reporting.
 func stripProtectedKeys(doc map[string]any) []string {
-	return stripKeys(doc, func(full string, _ any) bool { return isProtectedProjectKey(full) })
+	return stripKeys(doc, isProtectedProjectKey)
 }
 
 // stripKeys removes the keys matching protected from every map in a decoded
