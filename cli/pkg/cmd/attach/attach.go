@@ -70,6 +70,7 @@ Available subcommands:
 }
 
 type attachCommandOptions struct {
+	overwrite   string
 	path        string
 	constructor string
 	args        []string
@@ -119,10 +120,10 @@ module appends to it. The module require is pinned at the given version.`,
 				}},
 			}
 
-			gen := generator.New(p, &generator.Config{
-				Path:      icmd.ResolveProjectPath(p, opts.path),
-				Overwrite: "allow",
-			})
+			gen, err := icmd.NewGenerator(p, icmd.ResolveProjectPath(p, opts.path), opts.overwrite)
+			if err != nil {
+				return err
+			}
 
 			if err := gen.AttachExternalCommand(cmd.Context(), spec); err != nil {
 				return err
@@ -135,6 +136,7 @@ module appends to it. The module require is pinned at the given version.`,
 	}
 
 	cmd.Flags().StringVarP(&opts.path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &opts.overwrite)
 	cmd.Flags().StringVar(&opts.constructor, "constructor", "", "Exported constructor to call, e.g. NewCmdPublish (required)")
 	cmd.Flags().StringArrayVar(&opts.args, "arg", nil, "Injection token passed to the constructor, repeatable: "+argVocabulary)
 	cmd.Flags().BoolVar(&opts.wrap, "wrap", false, "Wrap the constructor's *cobra.Command return in setup.Wrap (omit if it returns *setup.Command)")
@@ -148,7 +150,7 @@ module appends to it. The module require is pinned at the given version.`,
 }
 
 func newCmdAttachAdapter(p *props.Props) *setup.Command {
-	var path string
+	var path, overwrite string
 
 	cmd := &cobra.Command{
 		Use:   "adapter",
@@ -160,10 +162,10 @@ Commands(p) body: attach external command trees of any shape the declarative
 'attach command' vocabulary cannot express.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			gen := generator.New(p, &generator.Config{
-				Path:      icmd.ResolveProjectPath(p, path),
-				Overwrite: "allow",
-			})
+			gen, err := icmd.NewGenerator(p, icmd.ResolveProjectPath(p, path), overwrite)
+			if err != nil {
+				return err
+			}
 
 			if err := gen.AttachExternalAdapter(cmd.Context()); err != nil {
 				return err
@@ -177,6 +179,7 @@ Commands(p) body: attach external command trees of any shape the declarative
 	}
 
 	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &overwrite)
 
 	return setup.Wrap("", cmd)
 }

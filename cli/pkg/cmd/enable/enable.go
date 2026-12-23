@@ -34,7 +34,7 @@ import (
 // subcommand (signing) routes there instead; no argument opens the feature
 // picker.
 func NewCmdEnable(p *props.Props) *setup.Command {
-	var path string
+	var opts icmd.FeatureToggleOptions
 
 	cmd := &cobra.Command{
 		Use:   "enable [feature...]",
@@ -65,11 +65,12 @@ Capabilities with their own configuration are scoped subcommands:
   gtb enable mcp post                 # expose the 'post' command as an MCP tool`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return icmd.RunFeatureToggle(cmd, p, path, args, true)
+			return icmd.RunFeatureToggle(cmd, p, opts, args, true)
 		},
 	}
 
-	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
+	cmd.Flags().StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &opts.Overwrite)
 
 	enableCmd := setup.Wrap("", cmd)
 	enableCmd.Register(

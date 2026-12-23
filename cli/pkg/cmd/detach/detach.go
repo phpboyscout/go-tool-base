@@ -14,7 +14,6 @@ import (
 	"github.com/spf13/cobra"
 
 	icmd "gitlab.com/phpboyscout/go-tool-base/cli/pkg/cmd"
-	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
@@ -41,7 +40,7 @@ Available subcommands:
 }
 
 func newCmdDetachCommand(p *props.Props) *setup.Command {
-	var path string
+	var path, overwrite string
 
 	cmd := &cobra.Command{
 		Use:     "command <module>",
@@ -49,10 +48,10 @@ func newCmdDetachCommand(p *props.Props) *setup.Command {
 		Example: "  gtb detach command example.com/release-tools",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, cmdArgs []string) error {
-			gen := generator.New(p, &generator.Config{
-				Path:      icmd.ResolveProjectPath(p, path),
-				Overwrite: "allow",
-			})
+			gen, err := icmd.NewGenerator(p, icmd.ResolveProjectPath(p, path), overwrite)
+			if err != nil {
+				return err
+			}
 
 			if err := gen.DetachExternalCommand(cmd.Context(), cmdArgs[0]); err != nil {
 				return err
@@ -65,6 +64,7 @@ func newCmdDetachCommand(p *props.Props) *setup.Command {
 	}
 
 	cmd.Flags().StringVarP(&path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &overwrite)
 
 	return setup.Wrap("", cmd)
 }

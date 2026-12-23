@@ -110,20 +110,39 @@ func (g *Generator) RemoveTemplateSource(ctx context.Context, name string) error
 
 	removed := m.Properties.Templates[idx]
 
-	// Drop the removed source's tracked output hashes from the top-level map
-	// so a regenerated embedded file (or its absence) is not flagged as a user
-	// edit.
-	for relPath := range removed.Hashes {
-		delete(m.Hashes, relPath)
-	}
-
 	m.Properties.Templates = append(m.Properties.Templates[:idx], m.Properties.Templates[idx+1:]...)
 
 	if err := g.saveFullManifest(m); err != nil {
 		return err
 	}
 
-	return g.RegenerateProject(ctx)
+	// The hashes stay until the regenerate has run: they are how it tells the
+	// source's untouched output, which the skeleton replaces, from an edit.
+	if err := g.RegenerateProject(ctx); err != nil {
+		return err
+	}
+
+	return g.forgetOverlayHashes(removed)
+}
+
+// forgetOverlayHashes drops the hashes of a removed source's files that nothing
+// writes any more. A file the skeleton or another source has taken over has a
+// new hash, and one kept for its edits keeps the old one.
+func (g *Generator) forgetOverlayHashes(removed TemplateSource) error {
+	m, err := g.loadManifest()
+	if err != nil {
+		return err
+	}
+
+	still := overlayOutputs(m.Properties.Templates)
+
+	for relPath, hash := range removed.Hashes {
+		if m.Hashes[relPath] == hash && !still[relPath] && !g.heldBack(relPath) {
+			delete(m.Hashes, relPath)
+		}
+	}
+
+	return g.saveFullManifest(m)
 }
 
 // saveManifestTemplates persists only the Properties.Templates list back to the

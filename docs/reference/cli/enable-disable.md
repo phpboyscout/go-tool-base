@@ -57,6 +57,17 @@ non-interactive session or under CI there is nothing to prompt with, so the
 command errors (`a feature name is required in non-interactive/CI mode`) rather
 than printing state.
 
+## Files you have edited
+
+`enable`, `disable` and their subcommands ask before they replace a file you've
+edited. With no terminal, or with `--ci`, they keep it, name it and say what to
+change by hand. `--overwrite allow` replaces it, `--overwrite deny` keeps it
+without asking, and neither overrides a rule in `.gtb/ignore`.
+
+Most of what these commands write is framework files, such as the root command,
+which gtb rewrites without asking. To keep your own version of one, add it to
+[`.gtb/ignore`](../../how-to/configure-generator-ignore.md).
+
 ## `signing`
 
 `enable signing` wires consumer-side release-signature verification; `disable
@@ -66,7 +77,8 @@ GoReleaser `signs:` block, and in the file that runs GoReleaser
 `aws-kms` OIDC credentials, and `--skip=sign` on GitHub builds that aren't tags.
 The `aws-kms` backend reads the signer role from a `SIGNER_ROLE_ARN` CI variable,
 which you set. A CI file you've edited, listed in `.gtb/ignore`, or take from a
-template source is left as it is with a warning. An existing `signs:` block is
+template source is left as it is with a warning (see
+[files you have edited](#files-you-have-edited)). An existing `signs:` block is
 updated if it's gtb's own and the file is unedited; otherwise you get the block to
 paste.
 
@@ -149,8 +161,8 @@ A change to either list re-renders the root.
   remove `setup.IncludeInMCP` in the file by hand.
 
 `--overwrite` (`ask` by default, or `allow` or `deny`) says what to do with a
-generated `cmd.go` that you have edited by hand. It and `--subtree` both need at
-least one path.
+generated `cmd.go` that you have edited by hand. `--subtree` needs at least one
+path.
 
 - A kept `cmd.go` fails the run. The manifest records the decision, the file
   does not change, and one warning per kept command gives the command to run to

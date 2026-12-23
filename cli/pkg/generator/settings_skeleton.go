@@ -79,7 +79,11 @@ func (s skeletonSync) apply(rel string, content []byte) error {
 
 	if decision.Write() {
 		s.hashes[rel] = calculateHash(content)
+
+		return nil
 	}
+
+	s.g.conflicts.annotate(rel, "the setting that changed feeds this file. Make the change by hand, or answer yes to it in gtb regenerate project")
 
 	return nil
 }
@@ -94,15 +98,11 @@ func (s skeletonSync) settled(rel string, content []byte) bool {
 		return s.absentSettled(full, rel, content)
 	}
 
-	switch {
-	case content != nil && bytes.Equal(existing, content):
-		s.hashes[rel] = calculateHash(content)
-	case s.hashes[rel] != calculateHash(existing):
-		// Not what gtb last recorded, so the developer's.
-		s.g.props.Logger.Warn(rel + " was edited by hand, so it was left as it is; gtb regenerate project shows the change and asks")
-	default:
+	if content == nil || !bytes.Equal(existing, content) {
 		return false
 	}
+
+	s.hashes[rel] = calculateHash(content)
 
 	return true
 }

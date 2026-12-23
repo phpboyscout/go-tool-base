@@ -85,7 +85,7 @@ Hints describe one command and do not inherit down a subtree.`,
 
 	flags := cmd.Flags()
 	flags.StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
-	flags.StringVar(&opts.Overwrite, "overwrite", "ask", icmd.OverwriteUsage)
+	icmd.AddOverwriteFlag(cmd, &opts.Overwrite)
 	flags.StringVar(&opts.Title, "title", "", "display title shown by MCP clients")
 	flags.BoolVar(&opts.ReadOnly, "read-only", false, "the command mutates nothing (--read-only=false to say it does)")
 	flags.BoolVar(&opts.Destructive, "destructive", false, "the command may remove or rewrite state")

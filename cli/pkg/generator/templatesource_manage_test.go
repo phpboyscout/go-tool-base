@@ -156,3 +156,123 @@ func TestTemplateManage_RemoveRestoresSuppressedScaffold(t *testing.T) {
 	exists, _ = afero.Exists(fs, "/project/renovate.json5")
 	assert.True(t, exists, "removing a replacing source restores the suppressed scaffold")
 }
+
+// overlayProject is a gitlab project and a template that supplies its linter
+// config, run the way a script runs gtb: nobody there to answer.
+func overlayProject(t *testing.T) (afero.Fs, func() *Generator) {
+	t.Helper()
+
+	fsys := afero.NewMemMapFs()
+	p := &props.Props{FS: fsys, Logger: logger.NewNoop(), Version: version.NewInfo("v1.0.0", "", "")}
+
+	require.NoError(t, New(p, &Config{Path: "/project"}).GenerateSkeleton(context.Background(),
+		SkeletonConfig{Name: "mytool", Repo: "acme/mytool", Host: "gitlab.com", Path: "/project"}))
+	writeLocalSource(t, fsys, "/tmpl", map[string]string{".golangci.yaml": "# house\n"})
+
+	return fsys, func() *Generator { return New(p, &Config{Path: "/project"}) }
+}
+
+func houseSource() TemplateSource {
+	return TemplateSource{Type: TemplateSourceLocal, Location: "/tmpl", Name: "house"}
+}
+
+func TestTemplateManage_AnOverlaySurvivesRegenerateWithNobodyToAsk(t *testing.T) {
+	t.Parallel()
+
+	fsys, gen := overlayProject(t)
+	require.NoError(t, gen().AddTemplateSource(context.Background(), houseSource()))
+	require.Equal(t, "# house\n", readGenerated(t, fsys, "/project/.golangci.yaml"))
+
+	for range 2 {
+		g := gen()
+		require.NoError(t, g.RegenerateProject(context.Background()))
+		assert.Equal(t, "# house\n", readGenerated(t, fsys, "/project/.golangci.yaml"))
+		assert.Empty(t, g.conflicts.kept, "gtb's own two layers are not an edit")
+	}
+}
+
+func TestTemplateManage_AddLeavesWhatIsNotGtbs(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		rule string
+		kept string
+	}{
+		"edited": {kept: ".golangci.yaml"},
+		"sealed": {rule: ".golangci.yaml sealed\n"},
+		"plain":  {rule: ".golangci.yaml\n"},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fsys, gen := overlayProject(t)
+			mine := readGenerated(t, fsys, "/project/.golangci.yaml") + "# mine\n"
+			require.NoError(t, afero.WriteFile(fsys, "/project/.golangci.yaml", []byte(mine), DefaultFileMode))
+
+			if tt.rule != "" {
+				require.NoError(t, afero.WriteFile(fsys, "/project/.gtb/ignore", []byte(tt.rule), DefaultFileMode))
+			}
+
+			g := gen()
+			require.NoError(t, g.AddTemplateSource(context.Background(), houseSource()))
+
+			assert.Equal(t, mine, readGenerated(t, fsys, "/project/.golangci.yaml"))
+			assert.Equal(t, tt.kept, keptPaths(g))
+
+			if tt.kept != "" {
+				assert.Contains(t, g.conflicts.kept[0].Note, "template source house supplies this file")
+			}
+		})
+	}
+}
+
+func TestTemplateManage_AddKeepsAnEditedFileTheTemplateReplaces(t *testing.T) {
+	t.Parallel()
+
+	fsys, gen := overlayProject(t)
+	writeLocalSource(t, fsys, "/tmpl", map[string]string{
+		"gtb-template.yaml": "contract: 1\nreplaces:\n  - gitlab-ci\n", ".gitlab-ci.yml": "# acme",
+	})
+
+	mine := readGenerated(t, fsys, "/project/renovate.json5") + "// mine\n"
+	require.NoError(t, afero.WriteFile(fsys, "/project/renovate.json5", []byte(mine), DefaultFileMode))
+
+	g := gen()
+	require.NoError(t, g.AddTemplateSource(context.Background(), houseSource()))
+
+	assert.Equal(t, mine, readGenerated(t, fsys, "/project/renovate.json5"))
+	assert.Equal(t, "renovate.json5", keptPaths(g))
+	assert.Equal(t, "# acme", readGenerated(t, fsys, "/project/.gitlab-ci.yml"))
+}
+
+func TestTemplateManage_RemovePutsTheSkeletonBackUnlessEdited(t *testing.T) {
+	t.Parallel()
+
+	fsys, gen := overlayProject(t)
+	skeleton := readGenerated(t, fsys, "/project/.golangci.yaml")
+
+	writeLocalSource(t, fsys, "/tmpl", map[string]string{".golangci.yaml": "# house\n", "EXTRA.md": "extra\n"})
+	require.NoError(t, gen().AddTemplateSource(context.Background(), houseSource()))
+	require.NoError(t, gen().RemoveTemplateSource(context.Background(), "house"))
+
+	assert.Equal(t, skeleton, readGenerated(t, fsys, "/project/.golangci.yaml"))
+
+	m, err := gen().loadManifest()
+	require.NoError(t, err)
+	assert.NotContains(t, m.Hashes, "EXTRA.md", "nothing writes it now")
+	assert.Equal(t, calculateHash([]byte(skeleton)), m.Hashes[".golangci.yaml"])
+
+	require.NoError(t, gen().AddTemplateSource(context.Background(), houseSource()))
+	require.NoError(t, afero.WriteFile(fsys, "/project/.golangci.yaml", []byte("# house\n# mine\n"), DefaultFileMode))
+
+	g := gen()
+	require.NoError(t, g.RemoveTemplateSource(context.Background(), "house"))
+	assert.Equal(t, "# house\n# mine\n", readGenerated(t, fsys, "/project/.golangci.yaml"))
+	assert.Equal(t, ".golangci.yaml", keptPaths(g))
+
+	m, err = gen().loadManifest()
+	require.NoError(t, err)
+	assert.Equal(t, calculateHash([]byte("# house\n")), m.Hashes[".golangci.yaml"], "a later run still sees the edit")
+}

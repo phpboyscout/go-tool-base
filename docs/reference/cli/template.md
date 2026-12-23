@@ -21,6 +21,13 @@ gtb template <subcommand> [flags]
 
 All subcommands accept `--path, -p` (default `.`) for the project root.
 
+`add`, `update` and `remove` regenerate the project, and take `--overwrite allow|deny|ask`
+for the files you've edited. The default, `ask`, asks about each one. With no
+terminal, or with `--ci`, your version stays and the run names it, says which
+template's version wasn't applied, and leaves the merge to you. That covers a
+file a template's `replaces:` would take away as well. No value overrides a rule
+in `.gtb/ignore`.
+
 ## Subcommands
 
 | Subcommand | Purpose |

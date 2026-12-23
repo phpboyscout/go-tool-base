@@ -1143,32 +1143,16 @@ func (g *Generator) generateSkeletonTemplateFilesWithSources(destPath string, da
 		return nil, nil, err
 	}
 
+	// go.mod is not rendered here: it is edited in place by seedGoMod and never
+	// hash-compared, so a project's own requirements survive (spec 0200 D1).
 	suppressed := collectSuppressedPrefixes(resolved)
 
-	// go.mod is not here: it is edited in place by seedGoMod and never
-	// hash-compared, so a project's own requirements survive (spec 0200 D1).
-	tmplFiles := map[string]string{
-		"pkg/cmd/root/assets/init/config.yaml": templates.SkeletonConfig,
+	overlays, err := g.renderOverlays(destPath, data, rules, sources, resolved)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	for relPath, tmplStr := range tmplFiles {
-		if rules.IsIgnored(relPath) {
-			g.hashIgnoredFile(relPath)
-
-			continue
-		}
-
-		fullPath := filepath.Join(destPath, relPath)
-
-		hash, err := g.renderAndHashSkeletonTemplate(fullPath, relPath, tmplStr, data, storedHashes)
-		if err != nil {
-			g.props.Logger.Warn("skipped file", "path", relPath, "error", err)
-
-			continue
-		}
-
-		recordSkeletonHash(collectedHashes, relPath, hash)
-	}
+	g.renderInitConfig(destPath, data, storedHashes, collectedHashes, rules, overlays)
 
 	roots := skeletonRoots(data)
 	if len(roots) == 1 {
@@ -1176,22 +1160,45 @@ func (g *Generator) generateSkeletonTemplateFilesWithSources(destPath string, da
 	}
 
 	for _, root := range roots {
-		if err := g.walkSkeletonAssets(root.fsys, root.root, destPath, data, storedHashes, collectedHashes, rules, suppressed); err != nil {
+		if err := g.walkSkeletonAssets(root.fsys, root.root, destPath, data, storedHashes, collectedHashes, rules, suppressed, overlays); err != nil {
 			return nil, nil, err
 		}
 	}
 
 	// Layer the custom template overlays on top of the embedded base.
-	updatedSources, err := g.applyOverlays(destPath, data, storedHashes, collectedHashes, rules, sources, resolved)
-	if err != nil {
-		return nil, nil, err
-	}
+	updatedSources := g.applyOverlays(destPath, storedHashes, collectedHashes, sources, resolved, overlays)
 
 	if err := g.removeStrandedSuppressed(suppressed, storedHashes, collectedHashes); err != nil {
 		return nil, nil, err
 	}
 
 	return collectedHashes, updatedSources, nil
+}
+
+// initConfigPath is the one skeleton file rendered from a constant and not from
+// the embedded trees.
+const initConfigPath = "pkg/cmd/root/assets/init/config.yaml"
+
+// renderInitConfig renders the init config seed. A failure is a warning, as it
+// is for a file of the embedded trees.
+func (g *Generator) renderInitConfig(destPath string, data any, storedHashes, collectedHashes map[string]string, rules *IgnoreRules, overlays overlayRender) {
+	switch {
+	case overlays.supplies(initConfigPath):
+		return
+	case rules.IsIgnored(initConfigPath):
+		g.hashIgnoredFile(initConfigPath)
+
+		return
+	}
+
+	hash, err := g.renderAndHashSkeletonTemplate(filepath.Join(destPath, initConfigPath), initConfigPath, templates.SkeletonConfig, data, storedHashes)
+	if err != nil {
+		g.props.Logger.Warn("skipped file", "path", initConfigPath, "error", err)
+
+		return
+	}
+
+	recordSkeletonHash(collectedHashes, initConfigPath, hash)
 }
 
 // skeletonRoots are the embedded trees a project's skeleton renders from: the
@@ -1211,7 +1218,7 @@ func skeletonRoots(data any) []ciSkeleton {
 // A relPath matched by suppressed (a `replaces:` descriptor) is dropped from
 // the walk entirely: it is not written and not hashed, so the overlay can
 // supply the complete replacement with no stranded embedded files (D3).
-func (g *Generator) walkSkeletonAssets(fsys fs.FS, assetRoot, destPath string, data any, storedHashes, collectedHashes map[string]string, rules *IgnoreRules, suppressed []string) error {
+func (g *Generator) walkSkeletonAssets(fsys fs.FS, assetRoot, destPath string, data any, storedHashes, collectedHashes map[string]string, rules *IgnoreRules, suppressed []string, overlays overlayRender) error {
 	return fs.WalkDir(fsys, assetRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -1223,6 +1230,12 @@ func (g *Generator) walkSkeletonAssets(fsys fs.FS, assetRoot, destPath string, d
 		}
 
 		relPath = filepath.ToSlash(relPath)
+
+		if overlays.supplies(relPath) {
+			g.props.Logger.Info("overlay source overrides the embedded skeleton (user wins)", "path", relPath)
+
+			return nil
+		}
 
 		// A file that belongs to a release channel the project is not on
 		// is not rendered, and removed if an earlier channel left it.

@@ -46,86 +46,102 @@ func collectSuppressedPrefixes(resolved []*resolvedSource) []string {
 	return prefixes
 }
 
-// applyOverlays renders each resolved source's overlay in manifest order and
-// writes the rendered files through the existing hash/conflict machinery,
-// recording each output's hash under the source's own Hashes map. The returned
-// slice is the input sources updated with the resolved SHA/fingerprint and the
-// per-source hashes. For a shared output path across sources, the last source
-// in order wins (D6); every override emits an info log naming the path and the
-// winning source.
-func (g *Generator) applyOverlays(destPath string, data any, storedHashes, collectedHashes map[string]string, rules *IgnoreRules, sources []TemplateSource, resolved []*resolvedSource) ([]TemplateSource, error) {
-	if len(sources) == 0 {
-		return sources, nil
-	}
+// overlayRender is every source's rendered files, in manifest order, with the
+// index of the source that wins each path: the last one to supply it (D6).
+type overlayRender struct {
+	files   [][]renderedOverlayFile
+	winners map[string]int
+}
 
+// supplies reports whether an overlay writes the file at relPath, which the
+// embedded skeleton then leaves to it. Writing both in turn would make the
+// second write look like an edit of the first.
+func (o overlayRender) supplies(relPath string) bool {
+	_, ok := o.winners[relPath]
+
+	return ok
+}
+
+// renderOverlays renders every source before anything is written. A path a rule
+// covers has no winner, so nobody writes it.
+func (g *Generator) renderOverlays(destPath string, data any, rules *IgnoreRules, sources []TemplateSource, resolved []*resolvedSource) (overlayRender, error) {
+	out := overlayRender{files: make([][]renderedOverlayFile, len(sources)), winners: map[string]int{}}
 	contractData := toOverlayContractData(data)
 
-	// Track which source last wrote each output path, for the override log.
-	lastWriter := make(map[string]string, len(collectedHashes))
-
-	updated := make([]TemplateSource, len(sources))
-
-	for i := range sources {
-		incoming := sources[i]
-		src := incoming
-		rs := resolved[i]
+	for i, source := range sources {
+		rs, label := resolved[i], sourceLabel(source)
 
 		files, err := renderOverlay(rs.fs, rs.root, destPath, contractData)
 		if err != nil {
-			return nil, errors.Wrapf(err, "template source %q", sourceLabel(src))
+			return overlayRender{}, errors.Wrapf(err, "template source %q", label)
 		}
 
-		srcHashes := make(map[string]string, len(files))
+		out.files[i] = files
 
 		for _, f := range files {
 			if rules.IsIgnored(f.relPath) {
 				g.props.Logger.Debug("ignored by .gtb/ignore", "path", f.relPath)
+				g.conflicts.recordIgnored(f.relPath)
 
 				continue
 			}
 
-			g.logOverlayOverride(f.relPath, src, lastWriter, collectedHashes)
+			if prev, ok := out.winners[f.relPath]; ok {
+				g.props.Logger.Info("overlay source overrides earlier source",
+					"path", f.relPath, "source", label, "overrides", sourceLabel(sources[prev]))
+			}
 
-			hash, writeErr := g.writeOverlayFile(destPath, f, storedHashes)
-			if writeErr != nil {
-				g.props.Logger.Warn("skipped overlay", "path", f.relPath, "error", writeErr)
+			out.winners[f.relPath] = i
+		}
+	}
+
+	return out, nil
+}
+
+// applyOverlays writes the rendered overlay files through the existing
+// hash/conflict machinery, each path once, recording its hash under the winning
+// source's own Hashes map. The returned slice is the input sources updated with
+// the resolved SHA/fingerprint and the per-source hashes.
+func (g *Generator) applyOverlays(destPath string, storedHashes, collectedHashes map[string]string, sources []TemplateSource, resolved []*resolvedSource, overlays overlayRender) []TemplateSource {
+	updated := make([]TemplateSource, len(sources))
+
+	for i, incoming := range sources {
+		src := incoming
+		srcHashes := make(map[string]string, len(overlays.files[i]))
+
+		for _, f := range overlays.files[i] {
+			if winner, ok := overlays.winners[f.relPath]; !ok || winner != i {
+				continue
+			}
+
+			hash, err := g.writeOverlayFile(destPath, f, storedHashes)
+			if err != nil {
+				g.props.Logger.Warn("skipped overlay", "path", f.relPath, "error", err)
 
 				continue
 			}
 
-			srcHashes[f.relPath] = hash
-			collectedHashes[f.relPath] = hash
-			lastWriter[f.relPath] = sourceLabel(src)
+			g.conflicts.annotate(f.relPath, "template source "+sourceLabel(src)+" supplies this file and its version was not applied. "+
+				"Merge the two by hand, or answer yes to it in gtb regenerate project")
+
+			recordSkeletonHash(srcHashes, f.relPath, hash)
+			recordSkeletonHash(collectedHashes, f.relPath, hash)
 		}
 
 		// Record the pin and per-source hashes back onto the entry.
-		src.Resolved = rs.resolvedSHA
-		src.Fingerprint = rs.fingerprint
+		src.Resolved = resolved[i].resolvedSHA
+		src.Fingerprint = resolved[i].fingerprint
 		src.Hashes = srcHashes
 
 		// Warn on local-source drift: the recorded fingerprint differs from
 		// the tree we just read (O5). Only meaningful on regenerate, where the
 		// incoming entry already carries a fingerprint.
-		g.warnLocalDrift(incoming, rs)
+		g.warnLocalDrift(incoming, resolved[i])
 
 		updated[i] = src
 	}
 
-	return updated, nil
-}
-
-// logOverlayOverride emits an info log when an overlay file overwrites an
-// embedded file or an earlier source's output, naming the path and winner.
-func (g *Generator) logOverlayOverride(relPath string, src TemplateSource, lastWriter, collectedHashes map[string]string) {
-	if prev, ok := lastWriter[relPath]; ok {
-		g.props.Logger.Info("overlay source overrides earlier source", "path", relPath, "source", sourceLabel(src), "overrides", prev)
-
-		return
-	}
-
-	if _, embedded := collectedHashes[relPath]; embedded {
-		g.props.Logger.Info("overlay source overrides the embedded skeleton (user wins)", "path", relPath, "source", sourceLabel(src))
-	}
+	return updated
 }
 
 // warnLocalDrift logs a warning when a local source's recorded fingerprint

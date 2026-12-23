@@ -24,14 +24,24 @@ var ErrFeatureNameRequired = errors.NewSentinel("gtb.cmd.feature_name_required",
 	"a feature name is required in non-interactive/CI mode (one of: "+
 		strings.Join(generator.ToggleableFeatures, ", ")+")")
 
+// FeatureToggleOptions are the flags `gtb enable` and `gtb disable` share.
+type FeatureToggleOptions struct {
+	// Path is the project root.
+	Path string
+	// Overwrite says what to do with a generated file edited by hand.
+	Overwrite string
+}
+
 // RunFeatureToggle is the shared implementation behind the positional feature
 // arguments of `gtb enable [feature...]` and `gtb disable [feature...]`. With one
 // or more feature names it toggles each non-interactively; with no name it opens
 // a multi-select picker of the candidate features (the ones not already in the
 // target state). enable selects the direction.
-func RunFeatureToggle(cmd *cobra.Command, p *props.Props, path string, args []string, enable bool) error {
-	path = ResolveProjectPath(p, path)
-	gen := generator.New(p, &generator.Config{Path: path, Overwrite: "allow"})
+func RunFeatureToggle(cmd *cobra.Command, p *props.Props, opts FeatureToggleOptions, args []string, enable bool) error {
+	gen, err := NewGenerator(p, ResolveProjectPath(p, opts.Path), opts.Overwrite)
+	if err != nil {
+		return err
+	}
 
 	desired, err := resolveFeatureSelection(cmd, p, gen, args, enable)
 	if err != nil {

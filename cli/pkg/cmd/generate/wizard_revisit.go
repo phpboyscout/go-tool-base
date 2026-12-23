@@ -18,8 +18,9 @@ import (
 // WizardOptions drives `gtb wizard`: the generation wizard over an existing
 // project's manifest (spec 0197 D13).
 type WizardOptions struct {
-	Path   string
-	DryRun bool
+	Path      string
+	Overwrite string // what to do with a file edited by hand: ask when empty
+	DryRun    bool
 
 	// runForm runs the wizard for the loaded options; the default is the
 	// interactive form, and tests inject an answerer.
@@ -50,6 +51,7 @@ needed afterwards. Requires an interactive terminal.`,
 	}
 
 	cmd.Flags().StringVarP(&opts.Path, "path", "p", ".", "Path to project root")
+	icmd.AddOverwriteFlag(cmd, &opts.Overwrite)
 	cmd.Flags().BoolVar(&opts.DryRun, "dry-run", false, "Show which settings would change and write nothing")
 
 	return setup.Wrap("", cmd)
@@ -85,7 +87,10 @@ func (o *WizardOptions) run(ctx context.Context, p *props.Props, so *SkeletonOpt
 func (o *WizardOptions) Run(ctx context.Context, p *props.Props, out io.Writer) error {
 	o.Path = icmd.ResolveProjectPath(p, o.Path)
 
-	g := generator.New(p, &generator.Config{Path: o.Path, Overwrite: "allow"})
+	g, err := icmd.NewGenerator(p, o.Path, o.Overwrite)
+	if err != nil {
+		return err
+	}
 
 	before, err := g.LoadManifest()
 	if err != nil {
