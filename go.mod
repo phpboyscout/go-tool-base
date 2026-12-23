@@ -73,7 +73,7 @@ require (
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/regexutil v0.2.4
 	gitlab.com/phpboyscout/go/repo v0.9.8
-	gitlab.com/phpboyscout/go/signing v0.16.6
+	gitlab.com/phpboyscout/go/signing v0.16.7
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.3
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.3

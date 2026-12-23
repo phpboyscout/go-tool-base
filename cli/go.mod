@@ -21,12 +21,12 @@ require (
 	github.com/stretchr/testify v1.12.1
 	gitlab.com/phpboyscout/go-tool-base v0.58.0
 	gitlab.com/phpboyscout/go/chat v0.42.2
-	gitlab.com/phpboyscout/go/chat-anthropic v0.24.6
-	gitlab.com/phpboyscout/go/chat-bedrock v0.9.6
+	gitlab.com/phpboyscout/go/chat-anthropic v0.24.7
+	gitlab.com/phpboyscout/go/chat-bedrock v0.9.7
 	gitlab.com/phpboyscout/go/chat-gemini v0.21.5
 	gitlab.com/phpboyscout/go/chat-mcptools v0.3.5
 	gitlab.com/phpboyscout/go/chat-openai v0.22.9
-	gitlab.com/phpboyscout/go/chat-openai-azure v0.3.10
+	gitlab.com/phpboyscout/go/chat-openai-azure v0.3.11
 	gitlab.com/phpboyscout/go/config v0.22.1
 	gitlab.com/phpboyscout/go/controls v0.9.3
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
@@ -40,7 +40,7 @@ require (
 	gitlab.com/phpboyscout/go/plugin v0.1.0
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/repo v0.9.8
-	gitlab.com/phpboyscout/go/signing v0.16.6
+	gitlab.com/phpboyscout/go/signing v0.16.7
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.3
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.3
@@ -68,7 +68,7 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/internal v1.13.1 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
-	github.com/anthropics/anthropic-sdk-go/v2 v2.23.0 // indirect
+	github.com/anthropics/anthropic-sdk-go/v2 v2.25.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.51.1 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.1 // indirect
