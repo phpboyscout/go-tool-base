@@ -37,7 +37,7 @@ require (
 	gitlab.com/phpboyscout/go/browser v0.2.4
 	gitlab.com/phpboyscout/go/changelog v0.6.6
 	gitlab.com/phpboyscout/go/chat v0.42.2
-	gitlab.com/phpboyscout/go/config v0.22.1
+	gitlab.com/phpboyscout/go/config v0.22.2
 	gitlab.com/phpboyscout/go/config-afero v0.1.19
 	gitlab.com/phpboyscout/go/config-aws-s3 v0.3.19
 	gitlab.com/phpboyscout/go/config-aws-secrets v0.3.13

@@ -27,7 +27,7 @@ require (
 	gitlab.com/phpboyscout/go/chat-mcptools v0.3.5
 	gitlab.com/phpboyscout/go/chat-openai v0.22.9
 	gitlab.com/phpboyscout/go/chat-openai-azure v0.3.11
-	gitlab.com/phpboyscout/go/config v0.22.1
+	gitlab.com/phpboyscout/go/config v0.22.2
 	gitlab.com/phpboyscout/go/controls v0.9.3
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
 	gitlab.com/phpboyscout/go/errors v0.4.1

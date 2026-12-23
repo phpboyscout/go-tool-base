@@ -480,8 +480,8 @@ gitlab.com/phpboyscout/go/chat-openai-azure v0.3.11 h1:EiCkf2a5t0KBO7wR2bpOatHcj
 gitlab.com/phpboyscout/go/chat-openai-azure v0.3.11/go.mod h1:k+9fHtXe9tHsZAP1sFer/Np770RG9f9OtKkpmhYcXus=
 gitlab.com/phpboyscout/go/clientlifecycle v0.3.0 h1:zSrBugtDWdtMHGWtmDhTepkAu7cXnXrf1evTna++CQI=
 gitlab.com/phpboyscout/go/clientlifecycle v0.3.0/go.mod h1:NBhSVPXppy0pXxRFaO2YQnRmjT4jlnLQHl2bVaHGz4k=
-gitlab.com/phpboyscout/go/config v0.22.1 h1:39T1qGS9/croMRvGDRxaGXAsqeQ7ni2xqiv0X8S1Puo=
-gitlab.com/phpboyscout/go/config v0.22.1/go.mod h1:IXRPPCfGDUh80h9jvKZE+LsEsZvvSLMZQZHJMQc4KN8=
+gitlab.com/phpboyscout/go/config v0.22.2 h1:cp30QsMDgj7GiQmn5KVXZJFS73eGLek02V1edBWTyIU=
+gitlab.com/phpboyscout/go/config v0.22.2/go.mod h1:wz2si2dy42KlM9bJfGM07nthJwBhk5nrV/zup2/0gBc=
 gitlab.com/phpboyscout/go/config-afero v0.1.19 h1:lS511nnHWfJQZVLd6xD+wnl9wIETwBdqoGB5bbOM83E=
 gitlab.com/phpboyscout/go/config-afero v0.1.19/go.mod h1:ealVCBMrj9H5/5N4rIoiKG1Quvs5a6ua+EsulKwPbE4=
 gitlab.com/phpboyscout/go/config-dotenv v0.2.18 h1:5bVGDiY/MlZbGM2L4Mh+QdtX6iI/hgP2NY4mLCDlNNY=

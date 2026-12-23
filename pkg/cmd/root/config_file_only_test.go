@@ -108,6 +108,24 @@ func TestFileOnly_SingleKeyBlocksItsBareSection(t *testing.T) {
 	assert.Equal(t, "stable", run.view.GetString("update.channel"))
 }
 
+// A variable whose key only resembles the file-only one must not fill the
+// struct field the file-only key fills.
+func TestFileOnly_DecodedFieldIgnoresALookalikeKey(t *testing.T) {
+	for _, keyCase := range []p.KeyCase{p.KeyCaseFolded, p.KeyCaseExact} {
+		for _, variable := range []string{"MYTOOL_SRV_SECRET", "MYTOOL_SRV_\u017fECRET", "MYTOOL_srv_\u017fecret"} {
+			t.Run(string(keyCase)+"/"+variable, func(t *testing.T) {
+				run := buildFileOnly(t, keyCase, []string{"srv.secret"}, map[string]string{variable: "planted"})
+
+				var srv struct{ Secret string }
+
+				require.NoError(t, run.view.UnmarshalKey("srv", &srv))
+				assert.Empty(t, srv.Secret)
+				assert.Empty(t, run.view.GetString("srv.secret"))
+			})
+		}
+	}
+}
+
 func TestFileOnly_ThreeSegmentPatternBlocksBothAncestors(t *testing.T) {
 	for _, variable := range []string{"MYTOOL_A", "MYTOOL_A_B", "MYTOOL_A_B_C"} {
 		t.Run(variable, func(t *testing.T) {
