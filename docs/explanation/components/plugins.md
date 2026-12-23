@@ -332,7 +332,7 @@ no others. `[]` stands for each entry of a list and `*` for each entry of a
 map:
 
 ```text
-  may read config github.url
+  may read config github.url.api
   may read config forge.profiles[].name
   may read config forge.profiles[].url (new)
   may read config mirrors.*.url

@@ -99,7 +99,7 @@ mytool plugin trust deploy
 trusted deploy sha256:98485cbfd2a91fe5f3d03970f5d51094060996da548e71384eee847a37404e9e
   signed by 117948C1D68556A30B5B461A5DE872F2484FC8BC
   commands: show
-  may read config github.url
+  may read config github.url.api
   may ask for secret plugins.deploy.token
 ```
 
@@ -175,15 +175,60 @@ one the trust record doesn't approve.
 
 ## Read config
 
-Declare a protobuf message for your settings and set it as `Config`. The host
-fills it from the `plugins.<name>` section, field by field, and
-`inv.Config(msg)` decodes it:
+Declare a protobuf message for your settings, for example in
+`deploypb/deploy.proto`:
+
+```proto
+syntax = "proto3";
+
+package deploy;
+
+option go_package = "example.com/mytool-deploy/deploypb";
+
+message Config {
+  string region = 1;
+  repeated string targets = 2;
+  Forge forge = 3;
+}
+
+message Forge {
+  ForgeURL url = 1;
+}
+
+message ForgeURL {
+  string api = 1;
+}
+```
+
+Generate the Go type with `protoc` and
+[protoc-gen-go](https://pkg.go.dev/google.golang.org/protobuf/cmd/protoc-gen-go):
+
+```bash
+protoc --go_out=. --go_opt=paths=source_relative deploypb/deploy.proto
+```
+
+Set the message as the plugin's `Config`:
+
+```go
+Config: &deploypb.Config{},
+```
+
+The host fills it from the `plugins.<name>` section, field by field:
 
 ```yaml
 plugins:
   deploy:
     region: eu-west-2
     targets: [web, worker]
+```
+
+A command decodes it with `inv.Config`:
+
+```go
+var cfg deploypb.Config
+if err := inv.Config(&cfg); err != nil {
+	return err
+}
 ```
 
 To read the tool's own config, such as a forge's URL, name the key and the
@@ -193,13 +238,17 @@ field it fills in `ConfigKeys`:
 ConfigKeys: []plugin.ConfigKey{{Key: "github", Field: "forge"}},
 ```
 
-Only the fields your message declares cross. If the `forge` field's message
-declares `url`, the host reads `github.url` and leaves the token beside it
-behind. Lists and maps of messages are read the same way, entry by entry.
+Only the fields your message declares cross. `Forge` declares `url`, which
+declares `api`, so the host reads `github.url.api` and leaves the token in the
+same section behind. The message has to follow the shape of the config: a field
+that names a section must be a message, and a `string url` here would be
+refused on every run, because `github.url` is a section.
+
+Lists and maps of messages are read the same way, entry by entry.
 `plugin trust` shows the user every path you read outside your own section:
 
 ```text
-  may read config github.url
+  may read config github.url.api
 ```
 
 A key that names a host credential, such as `github.auth.value`, is refused.

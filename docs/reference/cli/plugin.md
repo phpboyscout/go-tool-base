@@ -45,7 +45,7 @@ $ mytool plugin trust deploy
 trusted deploy sha256:98485cbfd2a91fe5f3d03970f5d51094060996da548e71384eee847a37404e9e
   signed by 117948C1D68556A30B5B461A5DE872F2484FC8BC
   commands: show
-  may read config github.url
+  may read config github.url.api
   may ask for secret plugins.deploy.token
 ```
 
