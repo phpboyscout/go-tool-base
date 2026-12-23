@@ -26,6 +26,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"text/template"
@@ -185,10 +186,49 @@ var protectedOverlayPaths = []string{
 	"go.sum",              // module checksums
 }
 
+// vcsDirs hold a checkout's own history and remotes. One in a source belongs
+// to the source, and writing it would replace the project's.
+var vcsDirs = []string{".git", ".hg", ".svn", ".bzr", ".jj"}
+
+// isVCSPath reports whether any segment of relPath is version control
+// metadata. It folds case because a case-insensitive filesystem does.
+func isVCSPath(relPath string) bool {
+	return slices.ContainsFunc(strings.Split(filepath.ToSlash(relPath), "/"), func(segment string) bool {
+		return slices.ContainsFunc(vcsDirs, func(dir string) bool { return strings.EqualFold(segment, dir) })
+	})
+}
+
+// walkSourceFiles calls visit for each file of a template source, skipping
+// version control metadata.
+func walkSourceFiles(srcFS afero.Fs, root string, visit func(p, relSlash string, info fs.FileInfo) error) error {
+	return afero.Walk(srcFS, root, func(p string, info fs.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return errors.Wrapf(err, "failed to relativise source file %q", p)
+		}
+
+		switch {
+		case isVCSPath(rel) && info.IsDir():
+			return filepath.SkipDir
+		case isVCSPath(rel) || info.IsDir():
+			return nil
+		default:
+			return visit(p, filepath.ToSlash(rel), info)
+		}
+	})
+}
+
 // isProtectedOverlayPath reports whether relPath (a clean, slash-separated,
 // project-relative path) is on the protected denylist.
 func isProtectedOverlayPath(relPath string) bool {
 	rel := path.Clean(filepath.ToSlash(relPath))
+	if isVCSPath(rel) {
+		return true
+	}
 
 	for _, p := range protectedOverlayPaths {
 		if strings.HasSuffix(p, "/") {
@@ -384,12 +424,8 @@ type renderedOverlayFile struct {
 func renderOverlay(srcFS afero.Fs, root, projectRoot string, data TemplateContractData) ([]renderedOverlayFile, error) {
 	var out []renderedOverlayFile
 
-	walkErr := afero.Walk(srcFS, root, func(p string, info fs.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return err
-		}
-
-		rendered, skip, fileErr := renderOverlayFile(srcFS, root, projectRoot, p, info, data)
+	walkErr := walkSourceFiles(srcFS, root, func(p, relSlash string, info fs.FileInfo) error {
+		rendered, skip, fileErr := renderOverlayFile(srcFS, projectRoot, p, relSlash, info, data)
 		if fileErr != nil {
 			return fileErr
 		}
@@ -413,14 +449,7 @@ func renderOverlay(srcFS afero.Fs, root, projectRoot string, data TemplateContra
 // renderOverlayFile validates, contains, and renders a single overlay source
 // file. skip is true for a reserved root meta file (which is not emitted). All
 // security checks (size bound, containment, denylist) run before any render.
-func renderOverlayFile(srcFS afero.Fs, root, projectRoot, p string, info fs.FileInfo, data TemplateContractData) (rendered renderedOverlayFile, skip bool, err error) {
-	relPath, relErr := filepath.Rel(root, p)
-	if relErr != nil {
-		return renderedOverlayFile{}, false, errors.Wrapf(relErr, "failed to relativise source file %q", p)
-	}
-
-	relSlash := filepath.ToSlash(relPath)
-
+func renderOverlayFile(srcFS afero.Fs, projectRoot, p, relSlash string, info fs.FileInfo, data TemplateContractData) (rendered renderedOverlayFile, skip bool, err error) {
 	// Exclude the two reserved root meta files from rendering.
 	if relSlash == templateDescriptorName || relSlash == templateReadmeName {
 		return renderedOverlayFile{}, true, nil
@@ -485,26 +514,13 @@ func fingerprintTree(srcFS afero.Fs, root string) (string, error) {
 
 	var entries []entry
 
-	err := afero.Walk(srcFS, root, func(p string, info fs.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-
-		if info.IsDir() {
-			return nil
-		}
-
-		rel, relErr := filepath.Rel(root, p)
-		if relErr != nil {
-			return relErr
-		}
-
+	err := walkSourceFiles(srcFS, root, func(p, relSlash string, _ fs.FileInfo) error {
 		content, readErr := afero.ReadFile(srcFS, p)
 		if readErr != nil {
 			return readErr
 		}
 
-		entries = append(entries, entry{rel: filepath.ToSlash(rel), content: content})
+		entries = append(entries, entry{rel: relSlash, content: content})
 
 		return nil
 	})
