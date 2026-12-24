@@ -239,7 +239,7 @@ func TestDialLocalFromReader_WithPort(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 
-	assert.Equal(t, "localhost:19099", conn.Target(), "explicit WithPort must drive the dial target")
+	assert.Equal(t, "passthrough:///localhost:19099", conn.Target(), "explicit WithPort must drive the dial target")
 }
 
 func TestDialLocalFromReader_ExplicitPortOverridesConfig(t *testing.T) {
@@ -251,7 +251,7 @@ func TestDialLocalFromReader_ExplicitPortOverridesConfig(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 
-	assert.Equal(t, "localhost:19099", conn.Target(), "WithPort must override the configured port")
+	assert.Equal(t, "passthrough:///localhost:19099", conn.Target(), "WithPort must override the configured port")
 }
 
 func TestDialLocalFromReader_ForwardsDialOption(t *testing.T) {
@@ -264,7 +264,7 @@ func TestDialLocalFromReader_ForwardsDialOption(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 
 	require.NotNil(t, conn)
-	assert.Equal(t, "localhost:19081", conn.Target(), "a caller dial option must not disturb the resolved target")
+	assert.Equal(t, "passthrough:///localhost:19081", conn.Target(), "a caller dial option must not disturb the resolved target")
 }
 
 func TestMergeRateLimitConfig(t *testing.T) {
