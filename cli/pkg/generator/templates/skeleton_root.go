@@ -88,7 +88,10 @@ type SkeletonRootData struct {
 	// trustkeys.AuthorityKeys() as its embedded trust anchors; ModulePath
 	// supplies the import path for that package.
 	SigningEnabled bool
-	ModulePath     string
+	// RotationAuthority keeps the RotationAuthorityKeys line of a project that
+	// already holds a release-rotation key.
+	RotationAuthority bool
+	ModulePath        string
 	// AutoInitialise wires props.Tool.Bootstrap.AutoInitialise. When true the
 	// generated tool auto-runs a non-interactive init if config is missing.
 	AutoInitialise bool
@@ -383,7 +386,10 @@ func signingConfigValue(data SkeletonRootData) (jen.Code, bool) {
 	if data.SigningEnabled && data.ModulePath != "" {
 		signingDict[jen.Id("EmbeddedKeys")] = jen.Qual(data.ModulePath+"/internal/trustkeys", "Keys").Call()
 		signingDict[jen.Id("AnchorOnlyKeys")] = jen.Qual(data.ModulePath+"/internal/trustkeys", "AuthorityKeys").Call()
-		signingDict[jen.Id("RotationAuthorityKeys")] = jen.Qual(data.ModulePath+"/internal/trustkeys", "RotationAuthorityKeys").Call()
+
+		if data.RotationAuthority {
+			signingDict[jen.Id("RotationAuthorityKeys")] = jen.Qual(data.ModulePath+"/internal/trustkeys", "RotationAuthorityKeys").Call()
+		}
 	}
 
 	if data.RequireChecksum {

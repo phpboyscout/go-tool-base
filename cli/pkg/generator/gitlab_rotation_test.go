@@ -81,6 +81,7 @@ func TestGenerateSkeleton_GitLabForgeReleaseCarriesTheRotationManifest(t *testin
 	t.Parallel()
 
 	fs := afero.NewMemMapFs()
+	holdRotationKey(t, fs)
 	g := newSkeletonGeneratorForTest(t, fs)
 	require.NoError(t, g.GenerateSkeleton(context.Background(), signedGitLabConfig(ReleaseChannelForge)))
 
@@ -144,10 +145,11 @@ func TestAttachesRotationToRelease(t *testing.T) {
 		assert.False(t, attachesRotationToRelease(c.backend, c.provider, ManifestSigning{}), name+" unsigned")
 	}
 
-	assert.True(t, usesReleaseManifestTool("", "static", ManifestSigning{}), "the static channel always builds its manifest")
-	assert.True(t, usesReleaseManifestTool("", "gitea", releaseSigning), "the before hook runs it")
-	assert.True(t, usesReleaseManifestTool("gitlab", "gitlab", releaseSigning))
-	assert.False(t, usesReleaseManifestTool("gitlab", "gitlab", ManifestSigning{}))
+	assert.True(t, usesReleaseManifestTool("", "static", ManifestSigning{}, false), "the static channel always builds its manifest")
+	assert.True(t, usesReleaseManifestTool("", "gitea", releaseSigning, true), "the before hook runs it")
+	assert.True(t, usesReleaseManifestTool("gitlab", "gitlab", releaseSigning, true))
+	assert.False(t, usesReleaseManifestTool("gitlab", "gitlab", releaseSigning, false), "no rotation key, so nothing to check")
+	assert.False(t, usesReleaseManifestTool("gitlab", "gitlab", ManifestSigning{}, true))
 }
 
 func TestRotationLinkedByColophon(t *testing.T) {

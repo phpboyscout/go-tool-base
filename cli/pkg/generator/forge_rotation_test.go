@@ -2,6 +2,7 @@ package generator
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,6 +16,24 @@ import (
 )
 
 var releaseSigning = ManifestSigning{Enabled: true, KeyID: "alias/release", KMSRegion: "eu-west-2", Backend: "aws-kms"}
+
+// holdRotationKey leaves the project as one an older gtb wired for
+// release rotation: a key, and a root that names the accessor.
+func holdRotationKey(t *testing.T, fs afero.Fs) {
+	t.Helper()
+	holdRotationKeyIn(t, fs, "/work")
+}
+
+func holdRotationKeyIn(t *testing.T, fs afero.Fs, project string) {
+	t.Helper()
+
+	root := filepath.Join(project, signingRootPath)
+
+	content, _ := afero.ReadFile(fs, root)
+	require.NoError(t, afero.WriteFile(fs, root, append(content, []byte("\n// "+rotationAuthoritySource+"\n")...), 0o644))
+	require.NoError(t, fs.MkdirAll(filepath.Join(project, signingRotationDir), 0o755))
+	require.NoError(t, afero.WriteFile(fs, filepath.Join(project, signingRotationDir, "authority.pub"), []byte("RWkey\n"), 0o644))
+}
 
 func forgeSkeletonConfig(backend props.FeatureID, host string, signing ManifestSigning) SkeletonConfig {
 	cfg := signingSkeletonConfig("/work", signing)
@@ -39,6 +58,7 @@ func TestGenerateSkeleton_ForgeReleaseCarriesTheRotationManifest(t *testing.T) {
 			t.Parallel()
 
 			fs := afero.NewMemMapFs()
+			holdRotationKey(t, fs)
 			g := newSkeletonGeneratorForTest(t, fs)
 			require.NoError(t, g.GenerateSkeleton(context.Background(), cfg))
 
@@ -90,6 +110,7 @@ func newUnsignedProject(t *testing.T, cfg SkeletonConfig) (*Generator, afero.Fs,
 	g := New(&props.Props{FS: fs, Logger: buf, Config: emptyTestStore(t)}, &Config{Path: "/work"})
 	g.runCommand = func(context.Context, string, string, ...string) ([]byte, error) { return nil, nil }
 	require.NoError(t, g.GenerateSkeleton(context.Background(), cfg))
+	holdRotationKey(t, fs)
 
 	return g, fs, buf
 }

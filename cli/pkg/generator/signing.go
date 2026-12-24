@@ -52,10 +52,6 @@ const signingAuthorityDir = "internal/trustkeys/authority"
 // may sign a key-rotation manifest (go-tool-base spec 0101 D19).
 const signingRotationDir = "internal/trustkeys/rotation"
 
-// signingKeyDirs are the author-owned key directories. Each gets a .gitkeep so
-// it ships in git and its `all:` embed has a file to match.
-var signingKeyDirs = []string{signingKeysDir, signingAuthorityDir, signingRotationDir}
-
 // Defaults for the release-signing pipeline, applied when a signing key id
 // is recorded so the generated GoReleaser signs block is always complete.
 const (
@@ -180,7 +176,10 @@ func (g *Generator) syncSigningFiles(m Manifest) error {
 		return g.removeGeneratedSigningGo()
 	}
 
-	if err := g.writeGeneratedGoFile(signingTrustKeysPath, templates.SkeletonTrustKeys()); err != nil {
+	// The root is already rendered, so what it names is what must compile.
+	rotation := g.rootNamesRotationAuthority(g.config.Path)
+
+	if err := g.writeGeneratedGoFile(signingTrustKeysPath, templates.SkeletonTrustKeys(rotation)); err != nil {
 		return err
 	}
 
@@ -188,7 +187,7 @@ func (g *Generator) syncSigningFiles(m Manifest) error {
 		return err
 	}
 
-	if err := g.writeSigningKeyDirs(); err != nil {
+	if err := g.writeSigningKeyDirs(rotation); err != nil {
 		return err
 	}
 
@@ -294,6 +293,10 @@ func (g *Generator) applySigningPosture(ctx context.Context, signing ManifestSig
 
 	if err := g.refuseProtectedSigningFiles(before, *m); err != nil {
 		return err
+	}
+
+	if signing.Enabled {
+		g.warnRotationAuthority()
 	}
 
 	// The shared sync re-renders the root (the Signing: field is added or
@@ -510,8 +513,15 @@ func (g *Generator) writeManifest(m *Manifest) error {
 	return g.marshalManifestFile(ManifestPathFor(g.config.Path), m)
 }
 
-func (g *Generator) writeSigningKeyDirs() error {
-	for _, dir := range signingKeyDirs {
+// writeSigningKeyDirs gives each author-owned key directory a .gitkeep, so it
+// ships in git and its `all:` embed has a file to match.
+func (g *Generator) writeSigningKeyDirs(rotation bool) error {
+	dirs := []string{signingKeysDir, signingAuthorityDir}
+	if rotation {
+		dirs = append(dirs, signingRotationDir)
+	}
+
+	for _, dir := range dirs {
 		if err := g.writeGitkeep(filepath.Join(g.config.Path, dir)); err != nil {
 			return err
 		}

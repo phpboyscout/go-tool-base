@@ -322,7 +322,7 @@ When a release key is stolen, waiting for every installed binary to ship a new t
 
 A tool takes part by naming the minisign public keys allowed to sign a manifest, in `props.Tool.Signing.RotationAuthorityKeys`. These are a separate power from `AnchorOnlyKeys`: an anchor-only key may not sign a release, and a rotation authority may rewrite the trust set. With no authority keys, the updater never reads a manifest and behaves exactly as before.
 
-A generated tool with signing enabled has an `internal/trustkeys/rotation/` directory for them, wired through `trustkeys.RotationAuthorityKeys()`. Each `*.pub` file there (a minisign public-key file, comment line and all) is embedded at build time. It ships empty, so a generated tool takes no part in rotation until its author adds a key. gtb's own binary reads `cli/pkg/trustkeys/rotation/` the same way, and has no key there yet.
+gtb no longer sets this up for new projects. A generated project that already has a `*.pub` key in `internal/trustkeys/rotation/`, and names `trustkeys.RotationAuthorityKeys()` in its root, keeps both: each file there (a minisign public-key file, comment line and all) is embedded at build time. gtb's own binary has no such key, so it takes no part in rotation.
 
 With them, an update does this, before it checks the release's own signature:
 

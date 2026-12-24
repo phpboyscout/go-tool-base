@@ -66,6 +66,7 @@ func TestApplyGoreleaserSigns_ASecondDocumentIsLeftAlone(t *testing.T) {
 		fs := afero.NewMemMapFs()
 		g := New(&props.Props{FS: fs, Logger: log}, &Config{Path: "/work"})
 		require.NoError(t, afero.WriteFile(fs, "/work/.goreleaser.yaml", []byte(body), DefaultFileMode))
+		holdRotationKey(t, fs)
 
 		m := goreleaserManifest()
 		m.Properties.Signing = ManifestSigning{Enabled: true, KeyID: "alias/release"}

@@ -48,7 +48,6 @@ INFO  Running golangci-lint run...
 0 issues.
 INFO  Signing enabled.
 INFO  Drop your minted public key(s) into internal/trustkeys/keys/*.asc, then commit.
-INFO  A minisign key-rotation authority, when you have one, goes in internal/trustkeys/rotation/*.pub.
 INFO  require_signature stays off until a signed release has shipped — re-run with --require-signature to flip it.
 ```
 
@@ -57,11 +56,11 @@ direct requirement:
 
 - **`internal/trustkeys/`**, a small package that embeds every `.asc` file in
   its `keys/` directory and returns them from `trustkeys.Keys()`. It also has
-  `authority/` and `rotation/` directories, which come up below, and a test
-  that checks the keys.
+  an `authority/` directory, which comes up below, and a test that checks the
+  keys.
 - **`pkg/cmd/root/cmd.go`** gains a `Signing: props.SigningConfig{...}`
   block. It hands the keys to the self-updater with
-  `EmbeddedKeys: trustkeys.Keys()`, beside the `authority/` and `rotation/`
+  `EmbeddedKeys: trustkeys.Keys()`, beside the `authority/`
   keys, and carries the enforcement baseline, generated from a new `signing`
   block under `properties:` in `.gtb/manifest.yaml`:
 
@@ -83,14 +82,12 @@ endpoint, so the generator doesn't switch it on uninvited.
 
 ## Add your keys
 
-The `keys/` directory starts empty. Copy in the public key you minted, put
-the rotation authority in `authority/` beside it, and the manifest authority
-in `rotation/`:
+The `keys/` directory starts empty. Copy in the public key you minted, and
+put the rotation authority in `authority/` beside it:
 
 ```bash
 cp signing-key-v1.asc internal/trustkeys/keys/
 cp rotation-authority.asc internal/trustkeys/authority/
-cp manifest-authority.pub internal/trustkeys/rotation/
 go build ./...
 ```
 
@@ -103,12 +100,6 @@ dormant. So enabling signing before you have a key breaks nothing.
 Every key in `keys/` is trusted to sign a release, so the rotation authority
 goes next door in `internal/trustkeys/authority/`. Keys there join the trust
 set, and the updater refuses a release signed by one.
-
-The manifest authority in `rotation/` is a minisign key, so it never joins the
-OpenPGP trust set and can't sign a release. It's what lets this build follow a
-rotation manifest later. A copy built without it keeps the trust it shipped
-with, so embed it now, before your first signed release. A tool generated
-before gtb had `rotation/` gets it from `gtb regenerate project`.
 
 Put the rotation authority in one directory, never both. A key in both counts
 twice in the embedded set, so it no longer matches the WKD bucket, and a release

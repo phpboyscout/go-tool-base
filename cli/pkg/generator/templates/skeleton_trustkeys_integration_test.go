@@ -25,7 +25,7 @@ func TestSkeletonTrustKeys_RotationAuthorityKeysAsBuilt(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
 		"go.mod":                 "module example.org/trustkeys\n\ngo 1.26\n",
-		"trustkeys.go":           renderGoFile(t, SkeletonTrustKeys()),
+		"trustkeys.go":           renderGoFile(t, SkeletonTrustKeys(true)),
 		"keys/.gitkeep":          "",
 		"authority/.gitkeep":     "",
 		"rotation/a.pub":         "untrusted comment: minisign public key\nRWkey\n",

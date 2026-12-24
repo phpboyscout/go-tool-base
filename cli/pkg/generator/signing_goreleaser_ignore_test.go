@@ -167,6 +167,8 @@ func scaffoldProjectWithGoreleaser(t *testing.T, content string, ignore bool) (*
 			[]byte(goreleaserAssetRelPath+"\n"), 0o644))
 	}
 
+	holdRotationKeyIn(t, afero.NewOsFs(), path)
+
 	buf := logger.NewBuffer()
 	p := &props.Props{FS: afero.NewOsFs(), Logger: buf, Config: emptyTestStore(t)}
 	gen := New(p, &Config{Path: path, Overwrite: "allow"})

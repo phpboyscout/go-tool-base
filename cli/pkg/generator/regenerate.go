@@ -157,6 +157,10 @@ func (g *Generator) regenerateProjectFiles(ctx context.Context) error {
 	g.warnBuiltinCommandNames(m)
 	g.hintRequireSignature(m.Properties.Signing)
 
+	if m.Properties.Signing.Enabled {
+		g.warnRotationAuthority()
+	}
+
 	g.props.Logger.Info("Regenerating project from manifest...")
 	g.props.Logger.Debug("manifest loaded", "name", m.Properties.Name, "commands", len(m.Commands))
 
@@ -481,6 +485,7 @@ func (g *Generator) regenerateRootCommand(m Manifest) error {
 	}
 
 	data := buildSkeletonRootData(m, subcommands, g.declaredInRoot(specs))
+	data.RotationAuthority = g.rotationAuthorityWired(g.config.Path)
 	data.Scaffolds = specs
 
 	f := templates.SkeletonRoot(data)
@@ -567,6 +572,10 @@ func (g *Generator) buildSkeletonSubcommands(m *Manifest) ([]templates.SkeletonS
 // reconstructed from a manifest. Shared by the full regenerate and the
 // targeted .goreleaser.yaml re-render that enable/disable signing performs.
 type skeletonTemplateData struct {
+	// RotationAuthority is on for a project that keeps the release-rotation key
+	// an older gtb wired.
+	RotationAuthority bool
+
 	Name            string
 	Repo            string
 	Host            string
@@ -740,11 +749,11 @@ func (d skeletonTemplateData) AttachesAssetsAtTag() bool { return d.GitLabCI() }
 // AttachesRotationToRelease reports whether the release carries a committed
 // key-rotation manifest (spec 0101 D12, #197, spec 0230).
 func (d skeletonTemplateData) AttachesRotationToRelease() bool {
-	return attachesRotationToRelease(d.ForgeBackend, d.ReleaseProvider, d.Signing)
+	return d.RotationAuthority && attachesRotationToRelease(d.ForgeBackend, d.ReleaseProvider, d.Signing)
 }
 
-// attachesRotationToRelease is true for a project that signs on a forge
-// channel. goreleaser attaches the manifest to a release it creates; where
+// attachesRotationToRelease is true for a channel that carries the rotation
+// manifest of a project that has a rotation authority and signs. goreleaser attaches the manifest to a release it creates; where
 // colophon creates the release, goreleaser uploads it and colophon links it
 // (spec 0230 D1). The static channel stages it through releasemanifest.
 func attachesRotationToRelease(backend props.FeatureID, releaseProvider string, signing ManifestSigning) bool {
@@ -774,8 +783,8 @@ func rotationLinkedByColophon(backend props.FeatureID, releaseProvider string) b
 // usesReleaseManifestTool reports whether a project runs cmd/releasemanifest:
 // the static channel builds its manifest with it, and a forge release that
 // attaches a rotation manifest verifies it with it first.
-func usesReleaseManifestTool(backend props.FeatureID, releaseProvider string, signing ManifestSigning) bool {
-	return releaseProvider == props.ReleaseSourceStatic || attachesRotationToRelease(backend, releaseProvider, signing)
+func usesReleaseManifestTool(backend props.FeatureID, releaseProvider string, signing ManifestSigning, rotation bool) bool {
+	return releaseProvider == props.ReleaseSourceStatic || rotation && attachesRotationToRelease(backend, releaseProvider, signing)
 }
 
 // GenericPackageUploadTarget is where goreleaser's uploads pipe puts each
@@ -819,6 +828,7 @@ func (d skeletonTemplateData) GetForgeBackend() props.FeatureID { return d.Forge
 func (g *Generator) buildSkeletonTemplateData(m Manifest) skeletonTemplateData {
 	data := buildSkeletonTemplateDataFrom(m)
 	data.GoToolBaseVersion = g.currentVersion()
+	data.RotationAuthority = g.rotationAuthorityWired(g.config.Path)
 
 	return data
 }

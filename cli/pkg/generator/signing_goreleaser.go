@@ -110,7 +110,8 @@ func (g *Generator) adviseIgnoredGoreleaser(relPath string, m *Manifest, enable,
 		g.adviseGoreleaserSigns(relPath, m, enable, "it is listed in .gtb/ignore")
 	}
 
-	want := attachesRotationToRelease(m.ReleaseSource.Backend, m.ReleaseSource.Type, m.Properties.Signing)
+	want := g.rotationAuthorityWired(g.config.Path) &&
+		attachesRotationToRelease(m.ReleaseSource.Backend, m.ReleaseSource.Type, m.Properties.Signing)
 
 	switch {
 	case rotationLinkedByColophon(m.ReleaseSource.Backend, m.ReleaseSource.Type) && (want || exists):

@@ -61,13 +61,16 @@ tag, once per release.
 
 ### 2. The rotation-authority key
 
+gtb no longer sets this key up for new projects. A project that already
+has one keeps it working.
+
 The "break glass" key. Never used in normal operation. Used only when
 the signing key is lost or compromised, to authorise the next
 signing key without breaking the chain of trust for existing
 installs.
 
 - **Algorithm**: Ed25519. It signs a rotation manifest with minisign,
-  not OpenPGP, and your tool embeds its minisign public key in
+  not OpenPGP, and the tool embeds its minisign public key in
   `internal/trustkeys/rotation/`.
 - **Where it lives**: offline, as a PKCS#8 PEM. Two backups: an
   encrypted USB stick and a printed copy of the three-line PEM, both
@@ -132,24 +135,14 @@ infrastructure. But it does cover every cryptographic operation
 between "I have a KMS key" and "the verifier passed", with no
 external dependencies on `gpg`, `openssl`, or any other tool.
 
-## The three-command tutorial flow
+## The two-command tutorial flow
 
 For someone trying this without a cloud KMS, say, writing a blog
 post about it or proving the chain works end-to-end before reaching
 for Terraform:
 
 ```sh
-# 1. Rotation-authority key, and the minisign public key your tool
-#    embeds. Move rotation.pem to offline storage (encrypted USB +
-#    a printed copy) and forget about it.
-sigillum keys generate \
-    --algorithm ed25519 --private-format pem \
-    --name "MyTool Rotation Authority" \
-    --email rotation@mytool.example \
-    --output rotation.asc
-sigillum keys minisign --backend local --key-id rotation.pem > rotation.pub
-
-# 2. Local signing key. The PEM private half stays on this
+# 1. Local signing key. The PEM private half stays on this
 #    machine — for the tutorial only; production uses AWS KMS.
 sigillum keys generate \
     --algorithm rsa --rsa-bits 4096 \
@@ -158,7 +151,7 @@ sigillum keys generate \
     --output signing.asc \
     --private-output signing.pem
 
-# 3. Mint the OpenPGP-armored public half you'll embed + serve.
+# 2. Mint the OpenPGP-armored public half you'll embed + serve.
 #    Re-deriving from the PEM via the `local` backend gives the
 #    same shape goreleaser produces in production, so the trust
 #    set is identical.
@@ -171,11 +164,10 @@ sigillum keys mint \
 ```
 
 The end state: `release.asc` is ready to drop into
-`internal/trustkeys/keys/` and to publish via WKD, and `rotation.pub`
-into `internal/trustkeys/rotation/`. Nothing else is
+`internal/trustkeys/keys/` and to publish via WKD. Nothing else is
 needed for verification to work.
 
-For production, step 2 swaps out: instead of generating a local PEM,
+For production, step 1 swaps out: instead of generating a local PEM,
 you apply the [`terraform-aws-signing-kms`](https://gitlab.com/phpboyscout/terraform-aws-signing-kms)
 module and then run:
 

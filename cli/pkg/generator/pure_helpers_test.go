@@ -1262,7 +1262,7 @@ func TestEnableThenDisableSigning_MemFS(t *testing.T) {
 
 	root, err := afero.ReadFile(fs, "/work/"+signingRootPath)
 	require.NoError(t, err)
-	assert.Contains(t, string(root), `ExternalKeyEmail:      "release@example.test"`)
+	assert.Contains(t, string(root), `ExternalKeyEmail: "release@example.test"`)
 	assert.NotContains(t, string(root), "KeySource", "the framework default is left out")
 
 	m, err := DecodeManifestFile(fs, ManifestPathFor("/work"))

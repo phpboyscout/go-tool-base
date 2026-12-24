@@ -62,7 +62,8 @@ func (g *Generator) applyRotationWiring(fullPath, relPath string, content []byte
 		return g.applyGitLabRotationWiring(fullPath, relPath, content, m, mayEdit)
 	}
 
-	want := attachesRotationToRelease(m.ReleaseSource.Backend, m.ReleaseSource.Type, m.Properties.Signing)
+	want := g.rotationAuthorityWired(g.config.Path) &&
+		attachesRotationToRelease(m.ReleaseSource.Backend, m.ReleaseSource.Type, m.Properties.Signing)
 
 	switch rotationWiringState(content, want) {
 	case rotationWired:

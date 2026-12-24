@@ -384,8 +384,8 @@ from the top: a new identity and a new WKD bucket, the new key set embedded,
 and every release signed with the new key alone.
 
 Copies that only trust v1 can't verify those releases, so they'll refuse to
-update. If those copies embed the manifest authority from
-[Publish your public key](publish-your-public-key.md#and-a-manifest-authority),
+update. If those copies embed a minisign manifest authority
+(gtb no longer sets one up for new projects),
 and your releases are published on a channel that carries it, a rotation
 manifest moves them to the new key without a reinstall. The static channel
 carries it, and so do GitHub, Gitea, Codeberg and GitLab releases. A GitLab
@@ -425,8 +425,7 @@ Keep the rotation authority's private half offline: an encrypted USB stick
 and a printed copy, kept apart, with the printed copy typed back in once to
 prove it reads.
 [Generate the rotation-authority key](../how-to/generate-rotation-key.md)
-walks through it for the minisign manifest authority (the how-to calls that
-key the rotation-authority key), and the same storage suits the OpenPGP one. A break-glass key you can't
+walks through that storage for a minisign key, and it suits the OpenPGP one too. A break-glass key you can't
 restore isn't one.
 
 ## The whole chain

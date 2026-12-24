@@ -25,7 +25,8 @@ const (
 // before writing either, and writes neither when one cannot be placed, since
 // either half alone breaks a release (spec 0230 D4, D5).
 func (g *Generator) applyGitLabRotationWiring(fullPath, relPath string, content []byte, m *Manifest, mayEdit bool) ([]byte, error) {
-	want := attachesRotationToRelease(m.ReleaseSource.Backend, m.ReleaseSource.Type, m.Properties.Signing)
+	want := g.rotationAuthorityWired(g.config.Path) &&
+		attachesRotationToRelease(m.ReleaseSource.Backend, m.ReleaseSource.Type, m.Properties.Signing)
 
 	colPath := filepath.Join(g.config.Path, colophonFile)
 

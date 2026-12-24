@@ -32,6 +32,7 @@ func TestGenerateSkeleton_StaticChannelRendersTheChannel(t *testing.T) {
 	t.Parallel()
 
 	fs := afero.NewMemMapFs()
+	holdRotationKey(t, fs)
 	g := newSkeletonGeneratorForTest(t, fs)
 
 	cfg := SkeletonConfig{

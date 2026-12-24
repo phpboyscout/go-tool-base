@@ -741,6 +741,7 @@ func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
 	}
 
 	data := skeletonTemplateData{
+		RotationAuthority:     g.rotationAuthorityWired(config.Path),
 		Name:                  config.Name,
 		Repo:                  config.Repo,
 		Host:                  config.Host,
@@ -806,7 +807,7 @@ func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
 		return err
 	}
 
-	if err := g.seedGoMod(config.Path, data.ModulePath, data.GoVersion, data.GoToolBaseVersion, usesReleaseManifestTool(data.ForgeBackend, data.ReleaseProvider, data.Signing)); err != nil {
+	if err := g.seedGoMod(config.Path, data.ModulePath, data.GoVersion, data.GoToolBaseVersion, usesReleaseManifestTool(data.ForgeBackend, data.ReleaseProvider, data.Signing, data.RotationAuthority)); err != nil {
 		return err
 	}
 
@@ -1100,6 +1101,7 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 			MCPWithhold:               data.MCPWithhold,
 			MCPEnable:                 data.MCPEnable,
 			SigningEnabled:            data.Signing.Enabled,
+			RotationAuthority:         data.RotationAuthority,
 			ModulePath:                data.ModulePath,
 			AutoInitialise:            data.Bootstrap.AutoInitialise,
 			SkipConfigCheck:           data.Bootstrap.SkipConfigCheck,
@@ -1118,7 +1120,7 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 	// which carries the enforcement baseline (spec 0225 D4).
 	// The keys/.gitkeep is written separately as a raw file below.
 	if data.Signing.Enabled {
-		if err := g.addSigningGoFiles(goFiles, destPath); err != nil {
+		if err := g.addSigningGoFiles(goFiles, destPath, data.RotationAuthority); err != nil {
 			return err
 		}
 	}
@@ -1163,7 +1165,7 @@ func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTempla
 // directories and the enabled described features' files.
 func (g *Generator) writeSkeletonExtras(data skeletonTemplateData) error {
 	if data.Signing.Enabled {
-		if err := g.writeSigningKeyDirs(); err != nil {
+		if err := g.writeSigningKeyDirs(data.RotationAuthority); err != nil {
 			return err
 		}
 	}
@@ -1173,8 +1175,8 @@ func (g *Generator) writeSkeletonExtras(data skeletonTemplateData) error {
 
 // addSigningGoFiles adds the trustkeys package, and its test unless the author
 // holds that file.
-func (g *Generator) addSigningGoFiles(goFiles map[string]*jen.File, destPath string) error {
-	goFiles[signingTrustKeysPath] = templates.SkeletonTrustKeys()
+func (g *Generator) addSigningGoFiles(goFiles map[string]*jen.File, destPath string, rotation bool) error {
+	goFiles[signingTrustKeysPath] = templates.SkeletonTrustKeys(rotation)
 
 	held, err := g.trustKeysTestHeldByAuthor(destPath)
 	if err != nil {

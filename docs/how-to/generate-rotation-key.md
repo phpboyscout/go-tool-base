@@ -8,15 +8,19 @@ authors: [Matt Cockayne <matt@phpboyscout.com>]
 
 # Generate the rotation-authority key
 
+!!! note "For projects that already use one"
+    gtb no longer sets this key up for new projects. A project that already has one
+    in `internal/trustkeys/rotation/`, and names it in its root command, keeps it
+    working. This page stays for those projects.
+
 The rotation-authority key is your **break-glass key**. It's never
 used in normal operation. It exists so that, if a release signing key
 is ever lost or compromised, you can sign a rotation manifest that
 tells installed copies of your tool which release keys to trust,
 without asking anyone to reinstall. That works on
-[the channels that carry the manifest](#which-channels-carry-the-manifest);
-GitLab releases don't yet.
+[the channels that carry the manifest](#which-channels-carry-the-manifest).
 
-This is a 5-minute one-off operation. Do it now, store the private
+This is a 5-minute one-off operation. Store the private
 half offline, and forget about it (until you don't have to). A copy
 of your tool can only follow a manifest if it was built with this
 key embedded, so the key has to exist well before the day you need it.
@@ -84,7 +88,7 @@ key.
 
 ## Embed the public key
 
-Commit `manifest-authority.pub` to your tool's
+`manifest-authority.pub` lives in your tool's
 `internal/trustkeys/rotation/` directory:
 
 ```
@@ -100,15 +104,23 @@ mytool/
 ```
 
 Every `*.pub` file there is embedded at build time, and the generated
-root passes them as `props.Tool.Signing.RotationAuthorityKeys`. With
-the directory empty your tool never reads a manifest, so this file is
-what turns rotation on. A minisign key never joins the release trust
+root passes them as `props.Tool.Signing.RotationAuthorityKeys`. That line and
+this file together are what turn rotation on. A minisign key never joins the release trust
 set, so it can't sign a release.
 
 Don't put it in `keys/`. Every key there may sign a release.
 
-A project generated before gtb had `rotation/` gets it from
-`gtb regenerate project`. Copies of your tool built before the key was
+gtb keeps the line in your root while there is a key here. With no key it
+drops the line at the next `gtb regenerate project`, and a key you add later is
+not wired. `gtb enable signing` says so. If your tool used the key before and the
+line was lost, add it back to `props.SigningConfig` in `pkg/cmd/root/cmd.go`,
+then run `gtb regenerate project`:
+
+```go
+RotationAuthorityKeys: trustkeys.RotationAuthorityKeys(),
+```
+
+Copies of your tool built before the key was
 embedded can't apply a manifest, and keep the trust they shipped with.
 
 !!! note "An existing OpenPGP authority key"
@@ -228,8 +240,8 @@ release from then on carries them, on the channels that can.
 - **Bitbucket** can't release on the forge channel, because goreleaser has no
   Bitbucket release support.
 
-A signed GitHub, Gitea or Codeberg project gets the two lines in `.goreleaser.yaml` from
-`gtb generate project`, and from `gtb regenerate project` when the file is
+A signed GitHub, Gitea or Codeberg project that has the key gets the two lines in `.goreleaser.yaml` from
+`gtb regenerate project` when the file is
 unedited. `gtb enable signing` adds them to an edited file too, leaving the rest
 of it as it was, and `gtb disable signing` removes them. So a project whose
 regenerate kept its own `.goreleaser.yaml` picks them up by running

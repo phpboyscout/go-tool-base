@@ -130,7 +130,7 @@ func TestSkeletonRoot_ToolOptions(t *testing.T) {
 		},
 		{
 			name: "signing with checksum",
-			data: SkeletonRootData{SigningEnabled: true, ModulePath: "example.com/acme/widget", RequireChecksum: true},
+			data: SkeletonRootData{SigningEnabled: true, RotationAuthority: true, ModulePath: "example.com/acme/widget", RequireChecksum: true},
 			want: []string{
 				`trustkeys "example.com/acme/widget/internal/trustkeys"`,
 				"EmbeddedKeys:          trustkeys.Keys()",

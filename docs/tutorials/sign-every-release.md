@@ -48,7 +48,6 @@ INFO  Running golangci-lint run...
 0 issues.
 INFO  Signing enabled.
 INFO  Drop your minted public key(s) into internal/trustkeys/keys/*.asc, then commit.
-INFO  A minisign key-rotation authority, when you have one, goes in internal/trustkeys/rotation/*.pub.
 INFO  require_signature stays off until a signed release has shipped — re-run with --require-signature to flip it.
 ```
 
