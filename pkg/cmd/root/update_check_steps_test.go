@@ -78,6 +78,48 @@ func TestCheckForUpdates_RunsTheStepsBesideTheProbe(t *testing.T) {
 	}
 }
 
+func TestCheckForUpdates_RunsTheStepsWhenTheUpdaterCannotStart(t *testing.T) {
+	t.Setenv("CI", "")
+	t.Setenv("GITHUB_TOKEN", "")
+
+	for name, tt := range map[string]struct {
+		tool func(*p.Tool)
+		want string
+	}{
+		"no release key": {
+			tool: func(tool *p.Tool) {
+				tool.Signing.KeySource = "embedded"
+				tool.Signing.ExternalKeyEmail = "release@tool.test"
+			},
+			want: "configuring update signature verification",
+		},
+		"a private release source with no token": {
+			tool: func(tool *p.Tool) {
+				tool.ReleaseProvider = nil
+				tool.ReleaseSource.Private = true
+			},
+			want: "token",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var ran atomic.Bool
+
+			props := stepProps(t, "v1.0.0", forgetest.New(forgetest.WithRelease("v1.0.0")), func(context.Context, *p.Props) {
+				time.Sleep(20 * time.Millisecond)
+				ran.Store(true)
+			}, false)
+			tt.tool(&props.Tool)
+
+			_, err := setup.NewUpdater(context.Background(), props, "", false)
+			require.ErrorContains(t, err, tt.want)
+
+			checkForUpdates(context.Background(), mkUpdateCmd(t), props, newRootState())
+
+			assert.True(t, ran.Load(), "the step finished before the check returned")
+		})
+	}
+}
+
 func TestCheckForUpdates_RunsNoStepWhenTheProbeDoesNotRun(t *testing.T) {
 	t.Setenv("CI", "")
 

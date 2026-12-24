@@ -805,9 +805,13 @@ func checkForUpdates(ctx context.Context, cmd *cobra.Command, props *p.Props, st
 
 	logUpdateCheck(props, pinErr)
 
+	// Started before the updater is built, because a step doesn't need one.
+	stepsDone := startUpdateCheckSteps(ctx, props)
+
 	selfUpdater, err := setup.NewUpdater(ctx, props, "", false)
 	if err != nil {
 		props.Logger.Error("failed to create updater", "error", err)
+		stepsDone()
 		stampFailedCheck(props)
 
 		return result
@@ -823,8 +827,6 @@ func checkForUpdates(ctx context.Context, cmd *cobra.Command, props *p.Props, st
 	// for the download-sized updateTimeout (5m). Bound this probe by the short
 	// VersionCheckTimeout; the full budget is reserved for an explicit `update`
 	// run (performUpdate below, which uses update.Update's own timeout).
-	stepsDone := startUpdateCheckSteps(ctx, props)
-
 	checkCtx, cancel := context.WithTimeout(ctx, setup.VersionCheckTimeout)
 	defer cancel()
 
@@ -862,8 +864,6 @@ func checkForUpdates(ctx context.Context, cmd *cobra.Command, props *p.Props, st
 	return result
 }
 
-// updateCheckProceeds reports whether the release probe runs. A run that skips
-// it may still be blocked or warned, by what the last check cached.
 // startUpdateCheckSteps starts every enabled feature's update-check step at
 // once, each bounded by VersionCheckTimeout, and returns a wait for them, so
 // neither the probe nor a step can starve the other (spec 0223 D76).
@@ -885,6 +885,8 @@ func startUpdateCheckSteps(ctx context.Context, props *p.Props) (wait func()) {
 	return wg.Wait
 }
 
+// updateCheckProceeds reports whether the release probe runs. A run that skips
+// it may still be blocked or warned, by what the last check cached.
 func updateCheckProceeds(ctx context.Context, skip updateCheck, props *p.Props, result *UpdateCheckResult, state *rootState, policy p.UpdatePolicy) bool {
 	switch skip {
 	case updateCheckRuns:
