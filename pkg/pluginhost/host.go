@@ -1,6 +1,7 @@
 package pluginhost
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"io/fs"
@@ -430,20 +431,29 @@ func readBounded(path string, limit int64) ([]byte, error) {
 	}
 	defer func() { _ = f.Close() }()
 
-	if info, err := f.Stat(); err == nil && info.Size() > limit {
-		return nil, errors.Newf("%s is %d bytes, larger than %d", path, info.Size(), limit)
-	}
-
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	info, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
 
-	if int64(len(data)) > limit {
+	if info.Size() > limit {
+		return nil, errors.Newf("%s is %d bytes, larger than %d", path, info.Size(), limit)
+	}
+
+	// Sized up front: a plugin is tens of megabytes, and a buffer that grows
+	// allocates several times that.
+	var data bytes.Buffer
+	data.Grow(int(info.Size()) + bytes.MinRead)
+
+	if _, err := data.ReadFrom(io.LimitReader(f, limit+1)); err != nil {
+		return nil, err
+	}
+
+	if int64(data.Len()) > limit {
 		return nil, errors.Newf("%s gave more than %d bytes when read", path, limit)
 	}
 
-	return data, nil
+	return data.Bytes(), nil
 }
 
 // TrustOptions are how a plugin is trusted.

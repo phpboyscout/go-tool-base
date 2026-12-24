@@ -82,10 +82,7 @@ func TestPluginEnv_IsBuiltNotInherited(t *testing.T) {
 func TestStartPrivateCopy_RunsTheBytesItWasGiven(t *testing.T) {
 	t.Parallel()
 
-	self, err := os.Executable()
-	require.NoError(t, err)
-
-	binary, err := os.ReadFile(self)
+	binary, err := testBinary()
 	require.NoError(t, err)
 
 	dir, err := newRunDir(t.TempDir(), "tool", os.Getuid(), nil)

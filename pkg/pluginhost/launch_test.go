@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -329,13 +330,21 @@ func noddyEcho(_ context.Context, inv *plugin.Invocation) error {
 	return err
 }
 
+// testBinary is read once: the race detector makes each copy cost several
+// times its size, and the launch tests run in parallel.
+var testBinary = sync.OnceValues(func() ([]byte, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+
+	return os.ReadFile(self)
+})
+
 func testLaunchHost(t *testing.T, version string) (*Host, Prepared) {
 	t.Helper()
 
-	self, err := os.Executable()
-	require.NoError(t, err)
-
-	binary, err := os.ReadFile(self)
+	binary, err := testBinary()
 	require.NoError(t, err)
 
 	// A short root keeps the socket path under the 104-byte sun_path limit.
