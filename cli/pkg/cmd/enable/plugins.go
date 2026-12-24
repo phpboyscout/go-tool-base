@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
@@ -75,7 +74,8 @@ make one; --backend, --key-id and --email fill them in.
 
 --revocation-list embeds a plugin revocation list, with its signature beside
 it as <file>.minisig. It must be signed by the tool's rotation authority,
-unexpired, revoke only, and newer than the list already embedded.
+name the tool, be newer than the list already embedded and carry everything
+that list revokes.
 --revocation-url records where the keys site publishes the current list. Both
 need release signing (gtb enable signing), whose rotation key verifies the
 list. Delete the files under internal/trustkeys/plugin-revocation/ to
@@ -84,7 +84,7 @@ withdraw either.`,
   gtb enable plugins --public-key plugin-key.asc --key-source both
   gtb enable plugins --partner acme.asc --endorsement acme.asc.endorsement
   gtb enable plugins --allow-unverified --no-key
-  gtb enable plugins --revocation-list rotate-keys.json --revocation-url https://keys.acme.test/tool/plugin-rotate-keys.json`,
+  gtb enable plugins --revocation-list revocations.json --revocation-url https://keys.acme.test/tool/plugin-revocations.json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runEnablePlugins(cmd, p, &opts)
@@ -309,7 +309,7 @@ func (p pluginPlans) write() error {
 // planPluginRevocation checks --revocation-list and --revocation-url
 // (spec 0223 D74, D75) before anything is written.
 func planPluginRevocation(cmd *cobra.Command, fs afero.Fs, gen *generator.Generator, opts *pluginsOptions) (*generator.PluginRevocationPlan, error) {
-	change := generator.PluginRevocationChange{ListName: opts.RevocationList, Now: time.Now()}
+	change := generator.PluginRevocationChange{ListName: opts.RevocationList}
 
 	if opts.RevocationList != "" {
 		list, signature, err := generator.ReadPluginRevocationList(fs, opts.RevocationList)

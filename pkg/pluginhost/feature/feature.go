@@ -54,7 +54,7 @@ const RevocationDir = "internal/trustkeys/plugin-revocation"
 // The revocation directory's files. The names match signing-trust's
 // rotation files, which this package may not import (spec 0227 D3).
 const (
-	RevocationListFile      = "rotate-keys.json"
+	RevocationListFile      = "revocations.json"
 	RevocationSignatureFile = RevocationListFile + ".minisig"
 	RevocationURLFile       = "url"
 )

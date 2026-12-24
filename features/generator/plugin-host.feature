@@ -82,7 +82,7 @@ Feature: A generated tool can host plugins
 
   Scenario: A plugin revocation list or keys site needs release signing
     Given a freshly generated gtb project
-    When I run gtb in the project with "enable plugins --no-key --allow-unverified --revocation-url https://keys.phpboyscout.uk/feattool/plugin-rotate-keys.json"
+    When I run gtb in the project with "enable plugins --no-key --allow-unverified --revocation-url https://keys.phpboyscout.uk/feattool/plugin-revocations.json"
     Then the project exit code is not zero
     And the project output contains "gtb enable signing"
     And the generated "cmd/feattool/plugins.go" file does not exist

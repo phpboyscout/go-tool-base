@@ -16,26 +16,23 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
-	trust "gitlab.com/phpboyscout/go/signing-trust"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
-	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
 type hostFixture struct {
 	host   *pluginhost.Host
 	log    *syncBuffer
 	auth   authority
-	now    time.Time
 	plugin string
 }
 
@@ -67,7 +64,6 @@ func newHostFixture(t *testing.T) *hostFixture {
 	f := &hostFixture{
 		log:    &syncBuffer{},
 		auth:   newAuthority(t),
-		now:    time.Now(),
 		plugin: filepath.Join(userDir, pluginhost.DirName, "mytool-heavy"),
 	}
 
@@ -79,7 +75,6 @@ func newHostFixture(t *testing.T) *hostFixture {
 		},
 		Logger:     slog.New(slog.NewTextHandler(f.log, nil)),
 		HTTPClient: &http.Client{Transport: refuseNetwork{}},
-		Now:        func() time.Time { return f.now },
 		UserDir:    userDir,
 		Euid:       func() int { return notRoot },
 	}
@@ -175,7 +170,7 @@ func TestHost_PrepareRefuses(t *testing.T) {
 		"revoked by the list beside it": {
 			arrange: func(t *testing.T, f *hostFixture) {
 				f.trust(t)
-				f.carry(t, f.auth.list(t, "", 1, f.now, pluginKey))
+				f.carry(t, f.auth.list(t, "", 1, pluginKey))
 			},
 			is:   verify.ErrSignerRevoked,
 			want: "revoked on 2026-11-30",
@@ -183,8 +178,8 @@ func TestHost_PrepareRefuses(t *testing.T) {
 		"revoked by the list it was built with": {
 			arrange: func(t *testing.T, f *hostFixture) {
 				f.trust(t)
-				list := f.auth.list(t, "", 1, f.now, pluginKey)
-				f.host.Tool.Plugins.RevocationList = list.Manifest
+				list := f.auth.list(t, "", 1, pluginKey)
+				f.host.Tool.Plugins.RevocationList = list.List
 				f.host.Tool.Plugins.RevocationListSignature = list.Signature
 			},
 			is: verify.ErrSignerRevoked,
@@ -242,8 +237,8 @@ func (f *hostFixture) trust(t *testing.T) {
 func (f *hostFixture) carry(t *testing.T, list pluginhost.RevocationList) {
 	t.Helper()
 
-	manifest, signature := pluginhost.RevocationFiles(f.plugin)
-	require.NoError(t, os.WriteFile(manifest, list.Manifest, 0o600))
+	path, signature := pluginhost.RevocationFiles(f.plugin)
+	require.NoError(t, os.WriteFile(path, list.List, 0o600))
 	require.NoError(t, os.WriteFile(signature, list.Signature, 0o600))
 }
 
@@ -414,11 +409,11 @@ func TestHost_TrustFetchesTheKeysSiteList(t *testing.T) {
 	t.Parallel()
 
 	f := newHostFixture(t)
-	list := f.auth.list(t, "", 1, f.now, pluginKey)
-	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	list := f.auth.list(t, "", 1, pluginKey)
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
 	f.host.HTTPClient = &http.Client{Transport: serve{
-		"/mytool/plugin-" + trust.RotationManifestFile:  list.Manifest,
-		"/mytool/plugin-" + trust.RotationSignatureFile: list.Signature,
+		"/mytool/plugin-" + revocation.ListFile:      list.List,
+		"/mytool/plugin-" + revocation.SignatureFile: list.Signature,
 	}}
 
 	_, err := f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeUser})
@@ -433,11 +428,11 @@ func TestHost_RefreshRevocationsStoresTheKeysSiteList(t *testing.T) {
 	t.Parallel()
 
 	f := newHostFixture(t)
-	list := f.auth.list(t, "", 1, f.now, pluginKey)
-	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	list := f.auth.list(t, "", 1, pluginKey)
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
 	f.host.HTTPClient = &http.Client{Transport: serve{
-		"/mytool/plugin-" + trust.RotationManifestFile:  list.Manifest,
-		"/mytool/plugin-" + trust.RotationSignatureFile: list.Signature,
+		"/mytool/plugin-" + revocation.ListFile:      list.List,
+		"/mytool/plugin-" + revocation.SignatureFile: list.Signature,
 	}}
 
 	f.host.RefreshRevocations(t.Context())
@@ -460,31 +455,31 @@ func TestHost_RefreshRevocationsWithoutAKeysSiteFetchesNothing(t *testing.T) {
 	assert.Empty(t, f.log.String())
 }
 
-func TestPluginTrust_NamesTheRevocationEpochItApplied(t *testing.T) {
+func TestPluginTrust_CountsTheRevokesItLearned(t *testing.T) {
 	t.Parallel()
 
 	f := newHostFixture(t)
-	list := f.auth.list(t, "", 3, f.now, partnerKey)
-	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	list := f.auth.list(t, "", 3, partnerKey)
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
 	f.host.HTTPClient = &http.Client{Transport: serve{
-		"/mytool/plugin-" + trust.RotationManifestFile:  list.Manifest,
-		"/mytool/plugin-" + trust.RotationSignatureFile: list.Signature,
+		"/mytool/plugin-" + revocation.ListFile:      list.List,
+		"/mytool/plugin-" + revocation.SignatureFile: list.Signature,
 	}}
 
 	out, err := f.run(t, "trust", "heavy")
 	require.NoError(t, err)
-	assert.Contains(t, out, "plugin revocation list: epoch 3")
+	assert.Contains(t, out, "revokes learned from plugin revocation lists: 1")
 
 	out, err = f.run(t, "trust", "heavy")
 	require.NoError(t, err)
-	assert.NotContains(t, out, "plugin revocation list", "nothing newer was applied the second time")
+	assert.NotContains(t, out, "revokes learned", "nothing new was learned the second time")
 }
 
 func TestHost_TrustGoesAheadWhenTheKeysSiteIsDown(t *testing.T) {
 	t.Parallel()
 
 	f := newHostFixture(t)
-	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
 
 	f.trust(t)
 	assert.Contains(t, f.log.String(), "could not be fetched")
@@ -503,7 +498,7 @@ func TestHost_TrustFetchesNothingFromAURLItRefuses(t *testing.T) {
 	t.Parallel()
 
 	f := newHostFixture(t)
-	f.host.Tool.Plugins.RevocationListURL = "http://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	f.host.Tool.Plugins.RevocationListURL = "http://keys.example.test/mytool/plugin-" + revocation.ListFile
 
 	var requests atomic.Int32
 	f.host.HTTPClient = &http.Client{Transport: countRequests{&requests}}
@@ -517,7 +512,7 @@ func TestHost_TrustFetchesNothingWithoutARotationAuthority(t *testing.T) {
 	t.Parallel()
 
 	f := newHostFixture(t)
-	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
 	f.host.Tool.Signing.RotationAuthorityKeys = nil
 
 	var requests atomic.Int32
@@ -615,14 +610,14 @@ func TestHost_KeepsTheAppliedListInItsUserDirectory(t *testing.T) {
 
 	f := newHostFixture(t)
 	f.trust(t)
-	f.carry(t, f.auth.list(t, "", 1, f.now, pluginKey))
+	f.carry(t, f.auth.list(t, "", 1, pluginKey))
 
 	_, err := f.host.Prepare(t.Context(), "heavy")
 	require.ErrorIs(t, err, verify.ErrSignerRevoked)
-	require.FileExists(t, filepath.Join(f.host.UserDir, setup.PluginRotationStoreFilename))
+	require.FileExists(t, filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile))
 
-	manifest, signature := pluginhost.RevocationFiles(f.plugin)
-	require.NoError(t, os.Remove(manifest))
+	list, signature := pluginhost.RevocationFiles(f.plugin)
+	require.NoError(t, os.Remove(list))
 	require.NoError(t, os.Remove(signature))
 
 	again := *f.host
@@ -635,7 +630,7 @@ func TestHost_AListBesideThePluginWithoutItsSignatureIsIgnored(t *testing.T) {
 
 	f := newHostFixture(t)
 	f.trust(t)
-	f.carry(t, f.auth.list(t, "", 1, f.now, pluginKey))
+	f.carry(t, f.auth.list(t, "", 1, pluginKey))
 
 	_, signature := pluginhost.RevocationFiles(f.plugin)
 	require.NoError(t, os.Remove(signature))
@@ -648,12 +643,12 @@ func TestHost_AListBesideThePluginWithoutItsSignatureIsIgnored(t *testing.T) {
 func TestHost_AKeysSiteThatAnswersBadlyIsLoggedAndTrustGoesAhead(t *testing.T) {
 	t.Parallel()
 
-	const url = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	const url = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
 
 	for name, site := range map[string]serve{
 		"no list":          {},
-		"no signature":     {"/mytool/plugin-" + trust.RotationManifestFile: []byte("{}")},
-		"an oversized one": {"/mytool/plugin-" + trust.RotationManifestFile: bytes.Repeat([]byte("x"), int(trust.MaxRotationManifestSize)+1)},
+		"no signature":     {"/mytool/plugin-" + revocation.ListFile: []byte("{}")},
+		"an oversized one": {"/mytool/plugin-" + revocation.ListFile: bytes.Repeat([]byte("x"), int(revocation.MaxListSize)+1)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

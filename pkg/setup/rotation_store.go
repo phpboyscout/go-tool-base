@@ -25,11 +25,6 @@ import (
 // in the tool's config directory (spec 0101 D11).
 const rotationStoreFilename = "rotation.json"
 
-// PluginRotationStoreFilename is the applied plugin revocation list, kept apart
-// from the release record so neither can drop the other's revokes
-// (go-tool-base spec 0223 D65).
-const PluginRotationStoreFilename = "plugin-rotation.json"
-
 // ErrRotationStoreCorrupt is a rotation record that cannot be read, holds a key
 // that does not parse or a revoke that is not a fingerprint, or holds keys at
 // epoch 0, which signing-trust ignores. It is never treated as empty, because
@@ -71,22 +66,11 @@ func canKeepRotationRecordIn(fs afero.Fs, dir string) error {
 // gets a store held in memory: a manifest still applies for the run, and
 // nothing a repository could have written is read (go-tool-base#179).
 func newRotationStore(fs afero.Fs, dir string) trust.RotationStore {
-	return newRotationStoreFile(fs, dir, rotationStoreFilename)
-}
-
-// PluginRotationStore is the applied plugin revocation list kept in dir, the
-// plugin host's user directory. It keeps the release record's guarantees: the
-// epoch never moves back and a revoke is never dropped.
-func PluginRotationStore(fs afero.Fs, dir string) trust.RotationStore {
-	return newRotationStoreFile(fs, dir, PluginRotationStoreFilename)
-}
-
-func newRotationStoreFile(fs afero.Fs, dir, filename string) trust.RotationStore {
 	if canKeepRotationRecordIn(fs, dir) != nil {
 		return trust.NewMemoryRotationStore()
 	}
 
-	return &fileRotationStore{fs: fs, path: filepath.Join(dir, filename)}
+	return &fileRotationStore{fs: fs, path: filepath.Join(dir, rotationStoreFilename)}
 }
 
 // CheckRotationRecord loads the applied rotation record the updater would load

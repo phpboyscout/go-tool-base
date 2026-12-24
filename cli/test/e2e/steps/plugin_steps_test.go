@@ -24,7 +24,7 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
 
 	minisign "gitlab.com/phpboyscout/go/signing-minisign"
-	trust "gitlab.com/phpboyscout/go/signing-trust"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 )
 
 // The variables the e2e binary reads its plugin trust from (cli/cmd/e2e/plugins.go).
@@ -47,6 +47,7 @@ func initPluginSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a plugin "([^"]*)" signed by the (plugin|stranger's) key$`, aPluginSignedBy)
 	ctx.Step(`^a new build of the plugin "([^"]*)" signed by the plugin key$`, aNewBuildOfThePlugin)
 	ctx.Step(`^a revocation list beside the plugin "([^"]*)" revokes the plugin key$`, aRevocationListBesideThePlugin)
+	ctx.Step(`^a revocation list beside the plugin "([^"]*)" revokes its build$`, aRevocationListRevokesTheBuild)
 	ctx.Step(`^the noddy plugin is installed signed by the plugin key$`, theNoddyPluginIsInstalled)
 	ctx.Step(`^the noddy plugin is installed unsigned$`, theNoddyPluginIsInstalledUnsigned)
 	ctx.Step(`^the gtb binary is built with plugin verification off$`, theBinaryIsBuiltUnverified)
@@ -236,15 +237,39 @@ func signPlugin(path string, key *openpgp.Entity) error {
 	return os.WriteFile(path+".sig", sig.Bytes(), 0o600)
 }
 
-// aRevocationListBesideThePlugin signs a list revoking the plugin key with a
-// fresh rotation authority, which the binary is then built to trust, and puts
-// it beside the plugin, where an offline host finds it (spec 0223 D65).
+// aRevocationListBesideThePlugin revokes the plugin key.
 func aRevocationListBesideThePlugin(ctx context.Context, name string) error {
 	pw, err := getPluginWorld(ctx)
 	if err != nil {
 		return err
 	}
 
+	revoked, err := fingerprint(pw.key)
+	if err != nil {
+		return err
+	}
+
+	return putRevocationList(ctx, name, revocation.List{Keys: []revocation.Key{{Fingerprint: revoked, Since: revokedAt()}}})
+}
+
+// aRevocationListRevokesTheBuild revokes only the plugin's installed build.
+func aRevocationListRevokesTheBuild(ctx context.Context, name string) error {
+	binary, err := os.ReadFile(pluginPath(ctx, name))
+	if err != nil {
+		return err
+	}
+
+	return putRevocationList(ctx, name, revocation.List{
+		Builds: []revocation.Build{{Digest: pluginhost.Digest(binary), Since: revokedAt()}},
+	})
+}
+
+func revokedAt() time.Time { return time.Now().Add(-time.Hour).UTC().Truncate(time.Second) }
+
+// putRevocationList signs list with a fresh rotation authority, which the
+// binary is then built to trust, and puts it beside the plugin, where an
+// offline host finds it (spec 0223 D65).
+func putRevocationList(ctx context.Context, name string, list revocation.List) error {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return err
@@ -255,33 +280,21 @@ func aRevocationListBesideThePlugin(ctx context.Context, name string) error {
 		return err
 	}
 
-	revoked, err := fingerprint(pw.key)
-	if err != nil {
-		return err
-	}
+	list.Schema, list.Tool, list.Epoch, list.IssuedAt = revocation.Schema, "gtb", 1, time.Now()
 
-	now := time.Now()
-
-	manifest, sig, err := trust.SignRotationManifest(priv, trust.RotationManifest{
-		Schema:   trust.RotationSchema,
-		IssuedAt: now.Add(-time.Minute),
-		NotAfter: now.Add(24 * time.Hour),
-		Reason:   trust.RotationReasonCompromise,
-		Revoke:   []trust.RotationRevoke{{Fingerprint: revoked, Since: now.Add(-time.Hour)}},
-		Epoch:    1,
-	})
+	signed, sig, err := revocation.Sign(priv, list, nil)
 	if err != nil {
 		return err
 	}
 
 	getCLIWorld(ctx).envVars[pluginAuthorityEnv] = authority.Encode()
 
-	target := pluginPath(ctx, name)
-	if err := os.WriteFile(target+"."+trust.RotationManifestFile, manifest, 0o600); err != nil {
+	listPath, sigPath := pluginhost.RevocationFiles(pluginPath(ctx, name))
+	if err := os.WriteFile(listPath, signed, 0o600); err != nil {
 		return err
 	}
 
-	return os.WriteFile(target+"."+trust.RotationSignatureFile, sig, 0o600)
+	return os.WriteFile(sigPath, sig, 0o600)
 }
 
 // iRunTheNoddyPluginDirectly runs the installed plugin as a person would,

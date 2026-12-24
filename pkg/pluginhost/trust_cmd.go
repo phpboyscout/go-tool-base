@@ -122,11 +122,11 @@ func runTrust(cmd *cobra.Command, host *Host, flags trustFlags, args []string) e
 	return trustPlugin(cmd, host, name, scope, flags)
 }
 
-// trusting is a plugin examined for a trust command, with the revocation
-// epoch the examination applied.
+// trusting is a plugin examined for a trust command, with how many revokes
+// the examination learned.
 type trusting struct {
-	examined        Examined
-	revocationEpoch uint64
+	examined Examined
+	learned  int
 }
 
 // trustPlugin examines the plugin, then for a system trust shows what it
@@ -185,22 +185,17 @@ func trustOptions(scope Scope, as string) (TrustOptions, error) {
 	return opts, nil
 }
 
-// examineForTrust examines the plugin, noting the revocation epoch the
-// examination applied, or zero for none.
+// examineForTrust examines the plugin, counting the revokes the examination
+// learned.
 func (h *Host) examineForTrust(ctx context.Context, name string, opts TrustOptions) (trusting, error) {
-	epochBefore := h.storedRevocationEpoch(ctx)
+	before := h.knownRevokes(ctx)
 
 	examined, err := h.Examine(ctx, name, opts)
 	if err != nil {
 		return trusting{}, err
 	}
 
-	epoch := h.storedRevocationEpoch(ctx)
-	if epoch <= epochBefore {
-		epoch = 0
-	}
-
-	return trusting{examined: examined, revocationEpoch: epoch}, nil
+	return trusting{examined: examined, learned: h.knownRevokes(ctx) - before}, nil
 }
 
 // showRecord lists what a trust records, against what the plugin's record
@@ -210,8 +205,8 @@ func showRecord(out io.Writer, host *Host, record Record, t trusting) {
 		_, _ = fmt.Fprintf(out, "  signed by %s\n", record.Signer)
 	}
 
-	if t.revocationEpoch > 0 {
-		_, _ = fmt.Fprintf(out, "  plugin revocation list: epoch %d\n", t.revocationEpoch)
+	if t.learned > 0 {
+		_, _ = fmt.Fprintf(out, "  revokes learned from plugin revocation lists: %d\n", t.learned)
 	}
 
 	if names := recordedCommands(record); len(names) > 0 {

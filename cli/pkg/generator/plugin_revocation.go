@@ -2,15 +2,16 @@ package generator
 
 import (
 	"bytes"
+	"encoding/json"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
-	"time"
 
 	"github.com/spf13/afero"
 
 	"gitlab.com/phpboyscout/go/errors"
-	trust "gitlab.com/phpboyscout/go/signing-trust"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 
 	pluginfeature "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 )
@@ -21,7 +22,8 @@ var (
 	ErrPluginRevocationAuthority = errors.NewSentinel("gtb.generator.plugin_revocation_authority",
 		"the project has no rotation authority to verify a plugin revocation list")
 	// ErrPluginRevocationList is a plugin revocation list a release should not
-	// carry: not signed by the rotation authority, expired, or adding a key.
+	// carry: not signed by the rotation authority, for another tool, or leaving
+	// out a revoke the embedded list holds.
 	ErrPluginRevocationList = errors.NewSentinel("gtb.generator.plugin_revocation_list",
 		"the plugin revocation list is refused")
 	// ErrPluginRevocationEpoch is a plugin revocation list no newer than the
@@ -46,8 +48,6 @@ type PluginRevocationChange struct {
 	ListName string
 	// URL is the keys site to record, nil to leave it as it is.
 	URL *string
-	// Now is the time the list's expiry is checked against.
-	Now time.Time
 }
 
 // PluginRevocationPlan is a checked PluginRevocationChange, ready to write.
@@ -80,8 +80,9 @@ func ReadPluginRevocationList(fs afero.Fs, src string) (list, signature []byte, 
 }
 
 // PlanPluginRevocation checks change and writes nothing. A list must be signed
-// by the project's rotation authority, unexpired, add no key, and be newer
-// than the list already embedded. A URL must be one the host will fetch.
+// by the project's rotation authority for this tool, and be newer than the
+// list already embedded and carry all it revokes. A URL must be one the host
+// will fetch.
 func (g *Generator) PlanPluginRevocation(change PluginRevocationChange) (*PluginRevocationPlan, error) {
 	plan := &PluginRevocationPlan{files: g.files(), dir: filepath.Join(g.config.Path, pluginfeature.RevocationDir)}
 
@@ -131,32 +132,39 @@ func (p *PluginRevocationPlan) refuseSealed() error {
 	return nil
 }
 
+// revocationAuthority verifies the lists of the tool it names.
+type revocationAuthority struct {
+	*revocation.Authority
+
+	tool string
+}
+
 // rotationAuthority is the authority the built tool verifies lists against:
 // the rotation directory's top-level *.pub keys, which the root wires only
 // while release signing is on.
-func (g *Generator) rotationAuthority() (*trust.RotationAuthority, error) {
-	refuse := func(why string) error {
-		return errors.WithHint(errors.Wrap(ErrPluginRevocationAuthority, why),
+func (g *Generator) rotationAuthority() (revocationAuthority, error) {
+	refuse := func(why string) (revocationAuthority, error) {
+		return revocationAuthority{}, errors.WithHint(errors.Wrap(ErrPluginRevocationAuthority, why),
 			"A plugin host gets its rotation authority by signing its own releases: run gtb enable signing, "+
 				"and add the rotation key to "+signingRotationDir+".")
 	}
 
 	m, err := g.loadManifest()
 	if err != nil {
-		return nil, err
+		return revocationAuthority{}, err
 	}
 
 	if !m.Properties.Signing.Enabled {
-		return nil, refuse("release signing is off")
+		return refuse("release signing is off")
 	}
 
 	files, err := afero.Glob(g.props.FS, filepath.Join(g.config.Path, signingRotationDir, "*.pub"))
 	if err != nil {
-		return nil, errors.Wrap(err, "listing the rotation keys")
+		return revocationAuthority{}, errors.Wrap(err, "listing the rotation keys")
 	}
 
 	if len(files) == 0 {
-		return nil, refuse(signingRotationDir + " holds no *.pub key")
+		return refuse(signingRotationDir + " holds no *.pub key")
 	}
 
 	keys := make([]string, 0, len(files))
@@ -164,57 +172,89 @@ func (g *Generator) rotationAuthority() (*trust.RotationAuthority, error) {
 	for _, f := range files {
 		b, err := afero.ReadFile(g.props.FS, f)
 		if err != nil {
-			return nil, errors.Wrapf(err, "reading rotation key %s", f)
+			return revocationAuthority{}, errors.Wrapf(err, "reading rotation key %s", f)
 		}
 
 		keys = append(keys, string(b))
 	}
 
-	authority, err := trust.NewRotationAuthority(keys...)
+	authority, err := revocation.NewAuthority(keys...)
 	if err != nil {
-		return nil, errors.Wrap(err, "loading the rotation keys")
+		return revocationAuthority{}, errors.Wrap(err, "loading the rotation keys")
 	}
 
-	return authority, nil
+	return revocationAuthority{Authority: authority, tool: m.Properties.Name}, nil
 }
 
-func (p *PluginRevocationPlan) planList(authority *trust.RotationAuthority, change PluginRevocationChange) error {
+func (p *PluginRevocationPlan) planList(authority revocationAuthority, change PluginRevocationChange) error {
 	refuse := func(err error, format string, args ...any) error {
 		return errors.Wrapf(errors.Join(ErrPluginRevocationList, err), "%s: "+format, append([]any{change.ListName}, args...)...)
 	}
 
-	m, err := authority.VerifyRotationManifest(change.List, change.Signature)
-	if err != nil {
+	list, err := authority.Verify(authority.tool, change.List, change.Signature)
+
+	switch {
+	case errors.Is(err, revocation.ErrWrongTool):
+		return refuse(err, "it is not for %s", authority.tool)
+	case errors.Is(err, revocation.ErrSignatureInvalid):
 		return refuse(err, "the signature is not the rotation authority's")
+	case err != nil:
+		return refuse(err, "it cannot be read")
 	}
 
-	if !change.Now.Before(m.NotAfter) {
-		return refuse(nil, "expired at %s", m.NotAfter.Format(time.RFC3339))
-	}
-
-	if len(m.Add) > 0 {
-		return refuse(nil, "it adds %d key(s), and a plugin revocation list may only revoke", len(m.Add))
-	}
-
-	embedded, err := p.embeddedEpoch(authority)
+	embedded, err := p.embeddedList(authority)
 	if err != nil {
 		return err
 	}
 
-	if m.Epoch <= embedded {
-		return errors.Wrapf(ErrPluginRevocationEpoch,
-			"the embedded plugin revocation list is at epoch %d; refusing a list at epoch %d, "+
-				"because a release must not carry an older list than the one before it", embedded, m.Epoch)
+	if embedded != nil {
+		if missing := missingRevokes(embedded, list); len(missing) > 0 {
+			return refuse(nil, "it leaves out what the embedded list revokes: %s", strings.Join(missing, ", "))
+		}
+
+		if embedded.Tool == list.Tool && list.Epoch <= embedded.Epoch {
+			return errors.Wrapf(ErrPluginRevocationEpoch,
+				"the embedded plugin revocation list is at epoch %d; refusing a list at epoch %d, "+
+					"because a release must not carry an older list than the one before it", embedded.Epoch, list.Epoch)
+		}
 	}
 
-	p.list, p.signature, p.Epoch = change.List, change.Signature, m.Epoch
+	p.list, p.signature, p.Epoch = change.List, change.Signature, list.Epoch
 
 	return nil
 }
 
-// embeddedEpoch is the epoch of the list the project already embeds, zero
-// when it embeds none.
-func (p *PluginRevocationPlan) embeddedEpoch(authority *trust.RotationAuthority) (uint64, error) {
+// missingRevokes names every revoke in previous that next leaves out.
+func missingRevokes(previous, next *revocation.List) []string {
+	held := map[string]bool{}
+	for _, name := range revokeNames(next) {
+		held[name] = true
+	}
+
+	return slices.DeleteFunc(revokeNames(previous), func(name string) bool { return held[name] })
+}
+
+func revokeNames(list *revocation.List) []string {
+	names := make([]string, 0, len(list.Keys)+len(list.Builds)+len(list.HostVersions))
+
+	for _, k := range list.Keys {
+		names = append(names, "key "+k.Fingerprint)
+	}
+
+	for _, b := range list.Builds {
+		names = append(names, "build "+b.Digest)
+	}
+
+	for _, v := range list.HostVersions {
+		names = append(names, "version "+v.Version)
+	}
+
+	return names
+}
+
+// embeddedList is the list the project already embeds, nil when it embeds
+// none. After a rename it still names the old tool.
+func (p *PluginRevocationPlan) embeddedList(authority revocationAuthority) (*revocation.List, error) {
 	list, listErr := afero.ReadFile(p.files.g.props.FS, filepath.Join(p.dir, pluginfeature.RevocationListFile))
 	signature, sigErr := afero.ReadFile(p.files.g.props.FS, filepath.Join(p.dir, pluginfeature.RevocationSignatureFile))
 
@@ -226,22 +266,30 @@ func (p *PluginRevocationPlan) embeddedEpoch(authority *trust.RotationAuthority)
 	switch {
 	case listErr != nil && sigErr != nil:
 		if missing(listErr) && missing(sigErr) {
-			return 0, nil
+			return nil, nil
 		}
 
-		return 0, refuse(pluginfeature.RevocationListFile, listErr)
+		return nil, refuse(pluginfeature.RevocationListFile, listErr)
 	case listErr != nil:
-		return 0, refuse(pluginfeature.RevocationListFile, listErr)
+		return nil, refuse(pluginfeature.RevocationListFile, listErr)
 	case sigErr != nil:
-		return 0, refuse(pluginfeature.RevocationSignatureFile, sigErr)
+		return nil, refuse(pluginfeature.RevocationSignatureFile, sigErr)
 	}
 
-	m, err := authority.VerifyRotationManifest(list, signature)
+	var named struct {
+		Tool string `json:"tool"`
+	}
+
+	if err := json.Unmarshal(list, &named); err != nil {
+		return nil, refuse(pluginfeature.RevocationListFile, err)
+	}
+
+	verified, err := authority.Verify(named.Tool, list, signature)
 	if err != nil {
-		return 0, refuse(pluginfeature.RevocationListFile, err)
+		return nil, refuse(pluginfeature.RevocationListFile, err)
 	}
 
-	return m.Epoch, nil
+	return verified, nil
 }
 
 func missing(err error) bool {

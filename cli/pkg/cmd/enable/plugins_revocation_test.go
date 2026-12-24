@@ -12,7 +12,7 @@ import (
 
 	"gitlab.com/phpboyscout/go/errors"
 	minisign "gitlab.com/phpboyscout/go/signing-minisign"
-	trust "gitlab.com/phpboyscout/go/signing-trust"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -25,8 +25,10 @@ const (
 	signedNoUpdateManifest = "properties:\n  name: tool\n  module_path: github.com/acme/tool\n  signing:\n    enabled: true\n" +
 		"  features:\n    - name: update\n      enabled: false\n" +
 		"commands:\n  - name: post\n    description: publish\n"
-	keysSite = "https://keys.phpboyscout.uk/tool/plugin-rotate-keys.json"
+	keysSite = "https://keys.phpboyscout.uk/tool/plugin-revocations.json"
 )
+
+var revokedSince = time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 
 // writeRevocationList writes a list at epoch signed by a new rotation key,
 // with its signature beside it, and puts the key in the project's rotation
@@ -41,16 +43,26 @@ func writeRevocationList(t *testing.T, fs afero.Fs, src string, epoch uint64) {
 	require.NoError(t, err)
 	require.NoError(t, afero.WriteFile(fs, "/work/internal/trustkeys/rotation/authority.pub", []byte(key.Encode()+"\n"), 0o600))
 
-	manifest, signature, err := trust.SignRotationManifest(priv, trust.RotationManifest{
-		Schema:   trust.RotationSchema,
-		IssuedAt: time.Now().Add(-time.Hour),
-		NotAfter: time.Now().Add(24 * time.Hour),
-		Reason:   trust.RotationReasonCompromise,
-		Epoch:    epoch,
-		Revoke:   []trust.RotationRevoke{{Fingerprint: "A713E165DA3C4C18412B36EF2CC7C9E5524A60E3", Since: time.Now()}},
-	})
+	authority, err := revocation.NewAuthority(key.Encode())
 	require.NoError(t, err)
-	require.NoError(t, afero.WriteFile(fs, src, manifest, 0o600))
+
+	var (
+		previous        *revocation.List
+		list, signature []byte
+	)
+
+	for e := uint64(1); e <= epoch; e++ {
+		list, signature, err = revocation.Sign(priv, revocation.List{
+			Schema: revocation.Schema, Tool: "tool", Epoch: e, IssuedAt: time.Now(),
+			Keys: []revocation.Key{{Fingerprint: "A713E165DA3C4C18412B36EF2CC7C9E5524A60E3", Since: revokedSince}},
+		}, previous)
+		require.NoError(t, err)
+
+		previous, err = authority.Verify("tool", list, signature)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, afero.WriteFile(fs, src, list, 0o600))
 	require.NoError(t, afero.WriteFile(fs, src+".minisig", signature, 0o600))
 }
 

@@ -286,10 +286,12 @@ A credential reaches a plugin only as a secret it asks for. The
 [plugins explanation](../explanation/components/plugins.md#running-a-plugin)
 lists every rule.
 
-## If a key leaks
+## If a key leaks, or a build is bad
 
-Revoke it, so every tool refuses plugins it signed from then on. See
-[Revoking a plugin key](../explanation/components/plugins.md#revoking-a-plugin-key).
+The tool's author revokes it with a signed list, and the tool refuses it from then
+on. Revoke the key if it leaked. Revoke only the build if one release is bad, and
+your other builds keep running. See
+[Revoking a key, a build or a version](../explanation/components/plugins.md#revoking-a-key-a-build-or-a-version).
 
 ## Related
 

@@ -61,6 +61,17 @@ Feature: Plugin trust
     When I run gtb with "plugin trust heavy"
     Then the exit code is not 0
 
+  Scenario: A revoked build is refused, and another build signed by the same key runs
+    Given a plugin "heavy" signed by the plugin key
+    And I run gtb with "plugin trust heavy"
+    And a revocation list beside the plugin "heavy" revokes its build
+    When I run gtb with "heavy"
+    Then the exit code is not 0
+    And stderr contains "the plugin has been revoked"
+    And stderr contains "sha256:"
+    When I run gtb with "plugin trust heavy"
+    Then the exit code is not 0
+
   Scenario: A plugin cannot take the name of a command cobra adds
     Given a plugin "help" signed by the plugin key
     And a plugin "completion" signed by the plugin key

@@ -754,8 +754,8 @@ gitlab.com/phpboyscout/go/observability v0.6.4 h1:CHNbVm6MQAsN94P3+pgu0f8ckDDCW7
 gitlab.com/phpboyscout/go/observability v0.6.4/go.mod h1:if1fUg5OKx3fQnvhSgxSrQqBoKXQNst9W4HH9e9ZD+c=
 gitlab.com/phpboyscout/go/output v0.3.4 h1:0aZYNzXoByMalOvnzYs/FcoR+EGPvSBiMJYLVEWI7pI=
 gitlab.com/phpboyscout/go/output v0.3.4/go.mod h1:IELqOaaxHcA55FcZvz/8rP255AfsWYS8kZmdDsud8B8=
-gitlab.com/phpboyscout/go/plugin v0.2.0 h1:BUgl/4+ShcDYDVKhORDZ9CuXOoXNMoHlrqVXke8YfPY=
-gitlab.com/phpboyscout/go/plugin v0.2.0/go.mod h1:wfxSDQWnvlOPU/OWwvZ8iYXn/iWA40nOVxLuErMaBvs=
+gitlab.com/phpboyscout/go/plugin v0.3.0 h1:2yBCRCpt6pXBchZ8ipYzTj+0cKxGasVXcVacEUq2Bl8=
+gitlab.com/phpboyscout/go/plugin v0.3.0/go.mod h1:xbTufnZSr+wFFltb0NsRD9vYJdTYlIz9i5Ug+CeuaD8=
 gitlab.com/phpboyscout/go/redact v0.3.7 h1:I6lGcnpcR0MOco5ZswQbaRgjABAniwDiHmuZ4ZuwZIA=
 gitlab.com/phpboyscout/go/redact v0.3.7/go.mod h1:px2jXAGw54+5zLyxhDR73Yxmhp6PcuG0Znc5dlS/ZNg=
 gitlab.com/phpboyscout/go/regexutil v0.2.4 h1:apWBKqtS7y6GeOnKiRNBUrdclQdtYX9O9+24lxpCzSE=
@@ -766,10 +766,10 @@ gitlab.com/phpboyscout/go/signing v0.16.7 h1:6sa/+PjAlsSvMQAlOlW6jRk3otbcp7WTQIQ
 gitlab.com/phpboyscout/go/signing v0.16.7/go.mod h1:CtRPMvoTL6P8ndunr4QJCJOZpEIc4qw1YO9zbOErOIY=
 gitlab.com/phpboyscout/go/signing-minisign v0.1.3 h1:y3ECKnjDgIjQXayUbxB69OQ4a/B4FpMvBSUNinoqoAs=
 gitlab.com/phpboyscout/go/signing-minisign v0.1.3/go.mod h1:zGCgTJt6VHl5D7Eo8nF+gpo1KNjMO5RcNlJeUJyFwcY=
-gitlab.com/phpboyscout/go/signing-openpgp v0.2.0 h1:/cmW6ScSWAyS6KRQuObAuUxZgRCJHd2yScho8ecrEUE=
-gitlab.com/phpboyscout/go/signing-openpgp v0.2.0/go.mod h1:tTjcC4qWh/vgEAXIJb/BFNvB4xdRtOQ/lQEakUinUwU=
-gitlab.com/phpboyscout/go/signing-trust v0.2.3 h1:BO2nEmdK1ey9mQw+47CX2wWOvL9QuSYYSQrvKlmkYX0=
-gitlab.com/phpboyscout/go/signing-trust v0.2.3/go.mod h1:eTj27tpdy3vdRcCHsuPJXQ3z0R31AAkoixOichJIzyg=
+gitlab.com/phpboyscout/go/signing-openpgp v0.2.2 h1:tTiOJjwWHleAkilAvoNAjpQUvoYsFkGwZHYj4Jzd4LQ=
+gitlab.com/phpboyscout/go/signing-openpgp v0.2.2/go.mod h1:E1kB3B5wjhk7pAM3byJtpDPoEataRsTsONrj3uaY0R4=
+gitlab.com/phpboyscout/go/signing-trust v0.3.1 h1:2UutF2TLJ+rtoNuCeqKCoeRtUddrbZVz2lIGFdNm1ck=
+gitlab.com/phpboyscout/go/signing-trust v0.3.1/go.mod h1:virJCPEQ5mt9OSvLVp3Y2EYUhqrd9emQAyBMpt0xqdM=
 gitlab.com/phpboyscout/go/tls v0.2.4 h1:bQU1xOG3A7FyDpZ0SMgjquCW5lslzgDz8z6LmOe2Wiw=
 gitlab.com/phpboyscout/go/tls v0.2.4/go.mod h1:/SbuBi1OVc7lPwJW2JQqj2evpCxyTtzOqavUWESRuiU=
 gitlab.com/phpboyscout/go/transit v0.3.6 h1:5PMw1rKfh0kHB1XEsGHbUpu9u4OSh6okxLZQQ8bumIw=

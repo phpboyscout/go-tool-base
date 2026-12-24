@@ -3,10 +3,9 @@ package generator
 import (
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +15,7 @@ import (
 
 	"gitlab.com/phpboyscout/go/errors"
 	minisign "gitlab.com/phpboyscout/go/signing-minisign"
-	trust "gitlab.com/phpboyscout/go/signing-trust"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	pluginfeature "gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
@@ -42,27 +41,34 @@ func newRotationSigner(t *testing.T) rotationSigner {
 	return rotationSigner{key: priv, public: key.Encode()}
 }
 
-// list signs a revocation list at epoch, valid for a day either side of
-// revocationNow unless edit changes it.
-func (s rotationSigner) list(t *testing.T, epoch uint64, edit ...func(*trust.RotationManifest)) (manifest, signature []byte) {
+// list signs a list for the tool "tool" at epoch, with every list before it.
+func (s rotationSigner) list(t *testing.T, epoch uint64, edit ...func(*revocation.List)) (list, signature []byte) {
 	t.Helper()
 
-	m := trust.RotationManifest{
-		Schema:   trust.RotationSchema,
-		IssuedAt: revocationNow.Add(-time.Hour),
-		NotAfter: revocationNow.Add(24 * time.Hour),
-		Reason:   trust.RotationReasonCompromise,
-		Epoch:    epoch,
-		Revoke:   []trust.RotationRevoke{{Fingerprint: "A713E165DA3C4C18412B36EF2CC7C9E5524A60E3", Since: revocationNow}},
+	l := revocation.List{
+		Tool: "tool",
+		Keys: []revocation.Key{{Fingerprint: "A713E165DA3C4C18412B36EF2CC7C9E5524A60E3", Since: revocationNow}},
 	}
 	for _, e := range edit {
-		e(&m)
+		e(&l)
 	}
 
-	manifest, signature, err := trust.SignRotationManifest(s.key, m)
+	authority, err := revocation.NewAuthority(s.public)
 	require.NoError(t, err)
 
-	return manifest, signature
+	var previous *revocation.List
+
+	for e := uint64(1); e <= epoch; e++ {
+		l.Schema, l.Epoch, l.IssuedAt = revocation.Schema, e, revocationNow
+
+		list, signature, err = revocation.Sign(s.key, l, previous)
+		require.NoError(t, err)
+
+		previous, err = authority.Verify(l.Tool, list, signature)
+		require.NoError(t, err)
+	}
+
+	return list, signature
 }
 
 // revocationProject is a project whose manifest has release signing on and
@@ -87,7 +93,7 @@ func revocationFile(name string) string {
 }
 
 func planList(manifest, signature []byte) PluginRevocationChange {
-	return PluginRevocationChange{List: manifest, Signature: signature, ListName: "revoke.json", Now: revocationNow}
+	return PluginRevocationChange{List: manifest, Signature: signature, ListName: "revoke.json"}
 }
 
 func TestPlanPluginRevocation_EmbedsASignedList(t *testing.T) {
@@ -163,7 +169,7 @@ func TestPlanPluginRevocation_RefusesWithoutARotationAuthority(t *testing.T) {
 			require.ErrorIs(t, err, ErrPluginRevocationAuthority)
 			assert.Contains(t, errors.FlattenHints(err), "gtb enable signing")
 
-			_, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &url, Now: revocationNow})
+			_, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &url})
 			require.ErrorIs(t, err, ErrPluginRevocationAuthority)
 		})
 	}
@@ -174,11 +180,6 @@ func TestPlanPluginRevocation_RefusesAListTheHostShouldNotCarry(t *testing.T) {
 
 	authority := newRotationSigner(t)
 	stranger := newRotationSigner(t)
-	added := pgpEntity(t, "added@phpboyscout.uk")
-	addedKey := trust.RotationAdd{
-		Fingerprint: strings.ToUpper(hex.EncodeToString(added.PrimaryKey.Fingerprint)),
-		Armored:     string(pgpPublic(t, added)),
-	}
 
 	for name, list := range map[string]func(t *testing.T) ([]byte, []byte, string){
 		"signed by another key": func(t *testing.T) ([]byte, []byte, string) {
@@ -192,20 +193,13 @@ func TestPlanPluginRevocation_RefusesAListTheHostShouldNotCarry(t *testing.T) {
 
 			return m, s, "signature"
 		},
-		"expired": func(t *testing.T) ([]byte, []byte, string) {
-			m, s := authority.list(t, 1, func(m *trust.RotationManifest) {
-				m.IssuedAt = revocationNow.Add(-48 * time.Hour)
-				m.NotAfter = revocationNow.Add(-time.Hour)
-			})
+		"for another tool": func(t *testing.T) ([]byte, []byte, string) {
+			m, s := authority.list(t, 1, func(l *revocation.List) { l.Tool = "other" })
 
-			return m, s, "expired"
+			return m, s, "not for tool"
 		},
-		"adds a key": func(t *testing.T) ([]byte, []byte, string) {
-			m, s := authority.list(t, 1, func(m *trust.RotationManifest) {
-				m.Add = []trust.RotationAdd{addedKey}
-			})
-
-			return m, s, "adds"
+		"no list at all": func(*testing.T) ([]byte, []byte, string) {
+			return []byte("{}"), []byte("junk"), "revoke.json"
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -254,9 +248,58 @@ func TestPlanPluginRevocation_AReRunReplacesOnlyAnOlderList(t *testing.T) {
 
 	got, err := afero.ReadFile(fs, revocationFile(pluginfeature.RevocationListFile))
 	require.NoError(t, err)
-	parsed, err := trust.ParseRotationManifest(got)
+	parsed, err := parseRevocationList(got)
 	require.NoError(t, err)
 	assert.Equal(t, uint64(5), parsed.Epoch)
+}
+
+func parseRevocationList(b []byte) (l revocation.List, err error) { return l, json.Unmarshal(b, &l) }
+
+func TestPlanPluginRevocation_ANewListCarriesEveryOldRevoke(t *testing.T) {
+	t.Parallel()
+
+	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+	authority := newRotationSigner(t)
+	build := func(l *revocation.List) { l.Builds = []revocation.Build{{Digest: digest, Since: revocationNow}} }
+	version := func(l *revocation.List) {
+		l.HostVersions = []revocation.HostVersion{{Version: "0.61.0", Since: revocationNow}}
+	}
+	noKeys := func(l *revocation.List) { l.Keys = nil }
+	renamed := func(l *revocation.List) { l.Tool = "oldname" }
+
+	for name, tc := range map[string]struct {
+		embedded, next []func(*revocation.List)
+		epoch          uint64
+		leftOut        []string
+	}{
+		"all carried":                {embedded: []func(*revocation.List){build}, next: []func(*revocation.List){build, version}, epoch: 3},
+		"some left out":              {embedded: []func(*revocation.List){build, version}, next: []func(*revocation.List){noKeys}, epoch: 3, leftOut: []string{"key A713", "build " + digest, "version 0.61.0"}},
+		"renamed, at epoch 1":        {embedded: []func(*revocation.List){renamed, build}, next: []func(*revocation.List){build}, epoch: 1},
+		"renamed, with one left out": {embedded: []func(*revocation.List){renamed, build}, epoch: 1, leftOut: []string{"build " + digest}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			g, fs := revocationProject(t, authority, true)
+			list, signature := authority.list(t, 2, tc.embedded...)
+			require.NoError(t, afero.WriteFile(fs, revocationFile(pluginfeature.RevocationListFile), list, 0o600))
+			require.NoError(t, afero.WriteFile(fs, revocationFile(pluginfeature.RevocationSignatureFile), signature, 0o600))
+
+			_, err := g.PlanPluginRevocation(planList(authority.list(t, tc.epoch, tc.next...)))
+			if len(tc.leftOut) == 0 {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.ErrorIs(t, err, ErrPluginRevocationList)
+
+			for _, want := range tc.leftOut {
+				assert.Contains(t, err.Error(), want)
+			}
+		})
+	}
 }
 
 func TestPlanPluginRevocation_RefusesAnEmbeddedPairItCannotRead(t *testing.T) {
@@ -349,7 +392,7 @@ func TestPlanPluginRevocation_RecordsTheKeysSite(t *testing.T) {
 	urlPath := revocationFile(pluginfeature.RevocationURLFile)
 	padded := " " + url + " \n"
 
-	plan, err := g.PlanPluginRevocation(PluginRevocationChange{URL: &padded, Now: revocationNow})
+	plan, err := g.PlanPluginRevocation(PluginRevocationChange{URL: &padded})
 	require.NoError(t, err)
 	require.NoError(t, plan.Write())
 
@@ -357,16 +400,16 @@ func TestPlanPluginRevocation_RecordsTheKeysSite(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, url+"\n", string(got), "gtb checks and writes the URL the host reads, which it trims")
 
-	plan, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &url, Now: revocationNow})
+	plan, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &url})
 	require.NoError(t, err, "the same URL again is a no-op")
 	assert.Empty(t, plan.Added)
 
 	other := "https://keys.phpboyscout.uk/other/plugin-rotate-keys.json"
-	_, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &other, Now: revocationNow})
+	_, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &other})
 	require.ErrorIs(t, err, ErrPluginFileDiffers, "a different URL is a different file (spec 0223 D72)")
 
 	for _, bad := range []string{"", "http://keys.phpboyscout.uk/x", "https://keys.example.com/x"} {
-		_, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &bad, Now: revocationNow})
+		_, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &bad})
 		require.ErrorIs(t, err, pluginfeature.ErrRevocationURL, bad)
 	}
 }

@@ -29,7 +29,7 @@ func TestPluginRevocationAccessorsAsBuilt(t *testing.T) {
 	authority := newRotationSigner(t)
 	g, memFS := revocationProject(t, authority, true)
 	manifest, signature := authority.list(t, 3)
-	url := "https://keys.phpboyscout.uk/tool/plugin-rotate-keys.json"
+	url := "https://keys.phpboyscout.uk/tool/plugin-revocations.json"
 
 	change := planList(manifest, signature)
 	change.URL = &url

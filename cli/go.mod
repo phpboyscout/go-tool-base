@@ -37,13 +37,13 @@ require (
 	gitlab.com/phpboyscout/go/forge-gitea v0.34.0
 	gitlab.com/phpboyscout/go/forge-github v0.32.10
 	gitlab.com/phpboyscout/go/forge-gitlab v0.34.0
-	gitlab.com/phpboyscout/go/plugin v0.2.0
+	gitlab.com/phpboyscout/go/plugin v0.3.0
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/repo v0.9.9
 	gitlab.com/phpboyscout/go/signing v0.16.7
 	gitlab.com/phpboyscout/go/signing-minisign v0.1.3
-	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
-	gitlab.com/phpboyscout/go/signing-trust v0.2.3
+	gitlab.com/phpboyscout/go/signing-openpgp v0.2.2
+	gitlab.com/phpboyscout/go/signing-trust v0.3.1
 	gitlab.com/phpboyscout/go/transit v0.3.6
 	gitlab.com/phpboyscout/go/transport v0.6.12
 	gitlab.com/phpboyscout/go/workspace v0.2.4

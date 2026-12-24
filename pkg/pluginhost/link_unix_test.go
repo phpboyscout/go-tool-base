@@ -25,7 +25,7 @@ import (
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 
 	"gitlab.com/phpboyscout/go/features"
-	trust "gitlab.com/phpboyscout/go/signing-trust"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/mcp"
@@ -567,7 +567,7 @@ func TestChecks_Plugins(t *testing.T) {
 func TestChecks_Revocation(t *testing.T) {
 	t.Parallel()
 
-	const url = "https://keys.example.test/mytool/plugin-" + trust.RotationManifestFile
+	const url = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
 
 	t.Run("nothing applied yet", func(t *testing.T) {
 		t.Parallel()
@@ -606,11 +606,11 @@ func TestChecks_Revocation(t *testing.T) {
 		t.Parallel()
 
 		f := newHostFixture(t)
-		list := f.auth.list(t, "", 2, f.now, partnerKey)
+		list := f.auth.list(t, "", 2, partnerKey)
 		f.host.Tool.Plugins.RevocationListURL = url
 		f.host.HTTPClient = &http.Client{Transport: serve{
-			"/mytool/plugin-" + trust.RotationManifestFile:  list.Manifest,
-			"/mytool/plugin-" + trust.RotationSignatureFile: list.Signature,
+			"/mytool/plugin-" + revocation.ListFile:      list.List,
+			"/mytool/plugin-" + revocation.SignatureFile: list.Signature,
 		}}
 		f.host.RefreshRevocations(t.Context())
 
@@ -624,7 +624,7 @@ func TestChecks_Revocation(t *testing.T) {
 		t.Parallel()
 
 		f := newHostFixture(t)
-		require.NoError(t, os.WriteFile(filepath.Join(f.host.UserDir, setup.PluginRotationStoreFilename), []byte("not json"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile), []byte("not json"), 0o600))
 
 		assert.Equal(t, "fail", f.check(t, revocationCheck).Status)
 	})
@@ -632,4 +632,19 @@ func TestChecks_Revocation(t *testing.T) {
 
 func heavyRoot() *pluginv1.Command {
 	return &pluginv1.Command{Name: "heavy", Commands: []*pluginv1.Command{{Name: "lift", Runnable: true}}}
+}
+
+func TestChecks_AnEmbeddedListForAnotherToolWarns(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	auth := newAuthority(t)
+	f.host.Tool.Signing.RotationAuthorityKeys = []string{auth.public}
+	f.host.Tool.Plugins.RevocationList = auth.list(t, "", 1, strayKey).List
+	assert.Equal(t, "pass", f.check(t, revocationCheck).Status)
+
+	f.host.Tool.Name = "newname"
+	got := f.check(t, revocationCheck)
+	assert.Equal(t, "warn", got.Status)
+	assert.Contains(t, got.Message, "is for mytool, so it is ignored; issue one for newname")
 }

@@ -240,13 +240,12 @@ What it checks, all before writing anything:
 - `--no-key` with verification on, or with a key, is refused.
 - `--revocation-list` and `--revocation-url` need a rotation authority: release
   signing on and a minisign key in `internal/trustkeys/rotation/`. Without one,
-  both are refused and the error points at `gtb enable signing`. Don't embed a
-  rotation authority key in a release yet, so a release can't carry a list yet
-  either.
-- The list is signed by a rotation authority key, has not expired, and adds no
-  key. The host ignores a list that adds a key, so a release should not carry
-  one.
-- The list's epoch is higher than the one already embedded:
+  both are refused and the error points at `gtb enable signing`.
+- The list is signed by a rotation authority key and names this tool.
+- The list revokes everything the embedded one does. The refusal names each key,
+  build or version it leaves out.
+- The list's epoch is higher than the one already embedded, unless the tool was
+  renamed. The first list under a new name starts again at epoch 1. Otherwise:
 
   ```text
   the embedded plugin revocation list is at epoch 4; refusing a list at epoch 3,
@@ -273,7 +272,7 @@ To withdraw the embedded list or the keys site, delete its files under
 `internal/trustkeys/plugin-revocation/`. `disable plugins` keeps them, and they
 do nothing until the next `enable`. If the tool has no update feature, the
 command says that the keys site is then fetched only by `plugin trust`. See
-[Revoking a plugin key](../../explanation/components/plugins.md#revoking-a-plugin-key).
+[Revoking a key, a build or a version](../../explanation/components/plugins.md#revoking-a-key-a-build-or-a-version).
 `gtb generate` takes neither flag: a new tool has no plugin key to revoke yet.
 
 The key source and verification are the `plugins` feature's options, so `gtb set

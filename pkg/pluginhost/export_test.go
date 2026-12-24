@@ -1,11 +1,12 @@
 package pluginhost
 
 import (
+	"context"
+	"log/slog"
 	"time"
 
-	"context"
-
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 )
 
 // SkipDescribe makes Trust record no description, for a plugin that is bytes
@@ -45,4 +46,15 @@ func DescribedAs(h *Host) *[]*RunAs {
 	}
 
 	return &users
+}
+
+// RevokeKeys is revokeKeys, for the external tests.
+var RevokeKeys = revokeKeys
+
+// NewRevocationStore is newRevocationStore, for the external tests.
+var NewRevocationStore = newRevocationStore
+
+// NewRunStore is the store a new process opens over dir.
+func NewRunStore(dir string, logger *slog.Logger) revocation.Store {
+	return &runStore{Store: newRevocationStore(dir, logger)}
 }

@@ -1,19 +1,16 @@
 package pluginhost
 
 import (
-	"bytes"
 	"context"
 	"log/slog"
-	"sync"
 	"time"
 
-	"github.com/ProtonMail/go-crypto/openpgp"
-	"github.com/ProtonMail/go-crypto/openpgp/armor"
-	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
-	trust "gitlab.com/phpboyscout/go/signing-trust"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 )
+
+// ErrPluginRevoked is a plugin build a revocation list withdraws.
+var ErrPluginRevoked = errors.NewSentinel("gtb.pluginhost.plugin_revoked", "the plugin has been revoked")
 
 // RevocationList is a signed plugin revocation list as one carrier delivered
 // it: embedded in the host, beside a plugin, or from the keys site (spec 0223
@@ -21,172 +18,131 @@ import (
 type RevocationList struct {
 	// From names the carrier, for the log.
 	From      string
-	Manifest  []byte
+	List      []byte
 	Signature []byte
 }
 
 // RevocationFiles are the paths of the list carried beside the plugin at
 // target, next to its .sig.
-func RevocationFiles(target string) (manifest, signature string) {
-	return target + "." + trust.RotationManifestFile, target + "." + trust.RotationSignatureFile
+func RevocationFiles(target string) (list, signature string) {
+	return target + "." + revocation.ListFile, target + "." + revocation.SignatureFile
 }
 
-// Revocations applies the plugin revocation list. It is a gtb.rotate-keys/v1
-// manifest signed by the tool's rotation authority and issued with epochs of
-// its own, kept apart from the release record.
+// Revocations keeps every revoke the tool's signed lists have named (spec 0223
+// D82).
 type Revocations struct {
+	// Tool is the name a list must carry.
+	Tool string
 	// AuthorityKeys are the minisign keys that may sign a list. With none, no
-	// carried list applies and only the stored one does.
+	// carried list is read and only the stored record applies.
 	AuthorityKeys []string
-	Store         trust.RotationStore
+	Store         revocation.Store
 	Logger        *slog.Logger
-	Now           func() time.Time
 }
 
-// Apply returns keys less every key the newest valid list revokes. Each
-// carried list newer than the stored one is applied, and the result stored.
-// A carried list that is older, expired, badly signed or adds a key is logged
-// and ignored, never fatal: the launch goes ahead on the stored record. A list
-// may only revoke, because only a host release adds a signer (D67).
-func (r Revocations) Apply(ctx context.Context, keys *Keys, carried ...RevocationList) (*Keys, error) {
-	stored, err := r.Store.Load(ctx)
+// Learn adds what the carried lists revoke to the stored record, and returns
+// the result. A list that cannot be verified is logged and ignored. A record
+// that cannot be read is an error, because an empty one forgets every revoke.
+func (r Revocations) Learn(ctx context.Context, carried ...RevocationList) (revocation.Record, error) {
+	record, err := r.Store.Load(ctx)
 	if err != nil {
-		return nil, errors.Wrap(err, "reading the stored plugin revocation list")
+		return revocation.Record{}, err
 	}
 
-	if next, changed := r.applyCarried(keys, stored, carried); changed {
-		if err := r.Store.Save(ctx, next); err != nil {
-			r.Logger.Warn("the plugin revocation list was applied for this run but not stored",
-				slog.Uint64("epoch", next.Epoch), slog.String("error", err.Error()))
-		}
-
-		stored = next
-	}
-
-	return keys.revoke(stored.Revoked, stored.RevokedSince)
-}
-
-// Refresh applies carried lists to the stored record and stores it, without
-// reading any plugin key, as the update check does (spec 0223 D76). It returns
-// the epoch it stored, or zero when nothing newer was stored. Losing the save
-// to another process of the tool is not a failure: that process stored a list
-// at least as new.
-func (r Revocations) Refresh(ctx context.Context, carried ...RevocationList) (uint64, error) {
-	stored, err := r.Store.Load(ctx)
-	if err != nil {
-		return 0, errors.Wrap(err, "reading the stored plugin revocation list")
-	}
-
-	next, changed := r.applyCarried(&Keys{}, stored, carried)
+	next, changed := r.merge(record, carried)
 	if !changed {
-		return 0, nil
+		return record, nil
 	}
 
-	if err := r.Store.Save(ctx, next); err != nil {
-		if errors.Is(err, trust.ErrRotationReplayed) {
-			r.Logger.Debug("another run stored a newer plugin revocation list first", slog.Uint64("epoch", next.Epoch))
-
-			return 0, nil
-		}
-
-		return 0, errors.Wrap(err, "storing the plugin revocation list")
+	stored, err := r.Store.Add(ctx, next)
+	if err != nil {
+		r.Logger.Warn("the plugin revocation list was applied for this run but not stored", slog.String("error", err.Error()))
 	}
 
-	return next.Epoch, nil
+	if stored.SpareUsed() {
+		r.Logger.Warn("not every plugin revocation list can be passed to a plugin, " +
+			"so a plugin may miss a revoked version of this tool")
+	}
+
+	return stored, nil
 }
 
-func (r Revocations) applyCarried(keys *Keys, stored trust.RotationRecord, carried []RevocationList) (trust.RotationRecord, bool) {
+func (r Revocations) merge(record revocation.Record, carried []RevocationList) (revocation.Record, bool) {
 	if len(carried) == 0 {
-		return stored, false
+		return record, false
 	}
 
 	if len(r.AuthorityKeys) == 0 {
 		r.Logger.Debug("this tool has no rotation authority, so carried plugin revocation lists are not read")
 
-		return stored, false
+		return record, false
 	}
 
-	authority, err := trust.NewRotationAuthority(r.AuthorityKeys...)
+	authority, err := revocation.NewAuthority(r.AuthorityKeys...)
 	if err != nil {
 		r.Logger.Warn("the rotation authority keys cannot be read, so carried plugin revocation lists are ignored",
 			slog.String("error", err.Error()))
 
-		return stored, false
+		return record, false
 	}
 
-	start := stored.Epoch
+	var learned bool
 
 	for _, list := range carried {
-		next, err := r.applyOne(authority, keys, stored, list)
+		next, changed, err := mergeOne(authority, r.Tool, record, list)
 		if err != nil {
 			r.Logger.Warn("ignoring a plugin revocation list", slog.String("from", list.From), slog.String("reason", err.Error()))
 
 			continue
 		}
 
-		stored = next
+		record, learned = next, learned || changed
 	}
 
-	return stored, stored.Epoch != start
+	return record, learned
 }
 
-func (r Revocations) applyOne(authority *trust.RotationAuthority, keys *Keys, stored trust.RotationRecord, list RevocationList) (trust.RotationRecord, error) {
-	m, err := authority.VerifyRotationManifest(list.Manifest, list.Signature)
+func mergeOne(authority *revocation.Authority, tool string, record revocation.Record, list RevocationList) (revocation.Record, bool, error) {
+	verified, err := authority.Verify(tool, list.List, list.Signature)
 	if err != nil {
-		return stored, err
+		return record, false, err
 	}
 
-	if len(m.Add) > 0 {
-		return stored, errors.Newf("it adds %d key(s), and a plugin revocation list may only revoke", len(m.Add))
-	}
-
-	agreed, err := withPlaceholderKey(keys.set)
-	if err != nil {
-		return stored, err
-	}
-
-	return trust.Apply(m, stored, agreed, r.Now())
+	return record.Merge(verified)
 }
 
-// placeholderKey is a key nobody holds. trust.Apply refuses a list that would
-// leave no signing key, which guards self-update; for plugins, revoking the
-// only plugin key is how a compromise is answered, so the set Apply checks
-// always keeps this one. It never verifies a plugin. Goes when
-// go/signing-trust#5 lets a revoke-only consumer empty its set.
-var placeholderKey = sync.OnceValues(func() (*verify.TrustSet, error) {
-	entity, err := openpgp.NewEntity("plugin revocation placeholder", "", "",
-		&packet.Config{Algorithm: packet.PubKeyAlgoEdDSA, Curve: packet.Curve25519})
+// revokeKeys returns keys less every key record revokes.
+func revokeKeys(keys *Keys, record revocation.Record) (*Keys, error) {
+	revoked := record.Keys()
+	fingerprints := make([]string, 0, len(revoked))
+	since := make(map[string]time.Time, len(revoked))
+
+	for _, key := range revoked {
+		fingerprints = append(fingerprints, key.Fingerprint)
+		since[key.Fingerprint] = key.Since
+	}
+
+	return keys.revoke(fingerprints, since)
+}
+
+// refuseRevokedBuild refuses the plugin build with digest when record revokes
+// it (spec 0223 D83).
+func (h *Host) refuseRevokedBuild(name, digest string, record revocation.Record) error {
+	since, revoked, err := record.BuildRevoked(digest)
 	if err != nil {
-		return nil, err
+		return errors.Wrapf(err, "checking whether the plugin %s is revoked", name)
 	}
 
-	var armored bytes.Buffer
-
-	w, err := armor.Encode(&armored, openpgp.PublicKeyType, nil)
-	if err != nil {
-		return nil, err
+	if !revoked {
+		return nil
 	}
 
-	if err := entity.Serialize(w); err != nil {
-		return nil, err
-	}
+	return errors.WithHintf(
+		errors.Wrapf(ErrPluginRevoked, "%s: build %s (since %s)", name, digest, since.UTC().Format(time.DateOnly)),
+		"Install a newer build of the plugin, then run: %s plugin trust %s", h.Tool.Name, name)
+}
 
-	if err := w.Close(); err != nil {
-		return nil, err
-	}
-
-	return verify.LoadTrustSet(armored.Bytes())
-})
-
-func withPlaceholderKey(set *verify.TrustSet) (*verify.TrustSet, error) {
-	placeholder, err := placeholderKey()
-	if err != nil {
-		return nil, errors.Wrap(err, "preparing to apply a plugin revocation list")
-	}
-
-	if set == nil {
-		return placeholder, nil
-	}
-
-	return set.Rotate([]*verify.TrustSet{placeholder}, nil)
+// revokeCount is how many keys, builds and host versions record revokes.
+func revokeCount(record revocation.Record) int {
+	return len(record.Keys()) + len(record.Builds()) + len(record.HostVersions())
 }

@@ -114,7 +114,7 @@ A plugin is its own Go module. Make one beside `mytool`:
 cd ..
 mkdir mytool-greeter && cd mytool-greeter
 go mod init github.com/myorg/mytool-greeter
-go get gitlab.com/phpboyscout/go/plugin@v0.1.0
+go get gitlab.com/phpboyscout/go/plugin@v0.3.0
 ```
 
 Put this in `main.go`:

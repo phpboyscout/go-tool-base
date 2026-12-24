@@ -154,18 +154,25 @@ read, then looks for a record whose digest matches: yours first, then the
 system's. It makes no network call. If either trust file cannot be read, every
 plugin is refused and the other file is never used in its place.
 
-## Revoking a plugin key
+## Revoking a key, a build or a version
 
-A compromised plugin key is revoked by a list signed by the tool's rotation
-authority (`props.Tool.Signing.RotationAuthorityKeys`), in the same format as a
-release key rotation. A plugin revocation list may only revoke, because only a
-new build of the tool adds a plugin signer. The host ignores a list that adds a
-key, revokes included, and `gtb enable plugins` refuses to embed one.
+A signed plugin revocation list withdraws trust from three things:
+
+| Revoked | What happens |
+|---|---|
+| A plugin key | Every plugin signed by it is refused. The refusal names the key and the date. |
+| One build of a plugin | That build is refused, and the refusal gives its digest and the date. Other builds signed by the same key still run. |
+| A version of the tool | A plugin whose author built in the check refuses to run on that version. |
+
+The list is signed by the tool's rotation authority
+(`props.Tool.Signing.RotationAuthorityKeys`) and names the tool it is for. It only
+revokes. It never adds a key, because only a new build of the tool adds a plugin
+signer.
 
 The host reads a list from three places:
 
 - the one built into the tool;
-- one beside the plugin's executable, `<executable>.rotate-keys.json` with its
+- one beside the plugin's executable, `<executable>.revocations.json` with its
   `.minisig`;
 - the keys site, fetched from `RevocationListURL` by `plugin trust` and by the
   update check, whenever it probes for a new version.
@@ -186,32 +193,27 @@ leaked plugin key is: sign a new list with the rotation authority, run
 from that release starts with the revoke, offline. The keys site reaches hosts
 between releases.
 
-The newest valid list is stored in `plugin-rotation.json` in the tool's config
-directory and applies to every run after, offline. An older, expired or badly
-signed list is logged and ignored. Revoking the only plugin key is allowed: every
-plugin is then refused until a new build of the tool ships a new key. A refusal
-names the revoked key and its revoke date.
+The host adds what every valid list revokes to `plugin-revocations.json` in the
+tool's config directory, and applies it to every run after, offline. A list's age
+and epoch never stop it counting. **A revoke is permanent:** one made by mistake is
+undone only by a new key, a new build or a new version.
 
-`plugin trust` prints `plugin revocation list: epoch N` when the list it fetched
-was newer than the stored one, and `doctor` reports the epoch in force.
+- **A list that is badly signed, damaged or for another tool** is logged and ignored.
+- **If the record cannot be read,** no plugin runs, and the error names the file.
+  Deleting it forgets every revoke until a list brings it back.
+- **If the record cannot be saved,** the host warns, and the revokes still apply to
+  that run.
+- **When the config directory is inside a git checkout,** the host keeps no record. A
+  revoke fetched from the keys site then lasts for that run only.
 
-### What revocation doesn't cover yet
+Revoking the only plugin key is allowed: every plugin is then refused until a new
+build of the tool ships a new key. The tool itself keeps working.
 
-Plugins are a preview, and a list revokes plugin and partner keys only. These
-limits stay until a list format made for plugins replaces the one shared with
-release key rotation:
+**After you rename a tool,** issue a list under the new name. The renamed tool ignores
+a list that names the old one, and starts an empty record.
 
-- **One bad build can't be revoked by itself.** Revoke the key that signed it,
-  and sign the good builds with a new one.
-- **A host version can't be revoked.** A plugin can refuse a host older than the
-  oldest it supports.
-- **A list counts only while it is unexpired and its epoch is higher than the
-  stored one.** Number each new plugin list above every list and rotation
-  manifest the authority has signed, for releases as well as plugins. Replace a
-  list before it expires.
-
-This version reads only the current format. When the new one arrives, expect to
-issue your revokes again in it, and to update the tool before it can read them.
+`plugin trust` prints how many revokes it learned, when it learned any. `doctor`
+reports how many keys, builds and versions are revoked.
 
 ## Running a plugin
 
@@ -485,6 +487,6 @@ If nothing else sets the value, the plugin uses its own default. With `log.forma
 | Plugin trust files | A trust file cannot be read. It warns when a plugin has a record in both files. |
 | Plugins | Any plugin would be refused, with each reason. |
 | Command names | A plugin was skipped because its name is taken. |
-| Plugin revocation | The stored revocation list cannot be read. It reports the stored list's epoch and the date it was saved, and warns when the tool embeds a list or names a keys site but has no rotation authority to verify either. |
+| Plugin revocation | The revocation record cannot be read. It reports how many keys, builds and versions of the tool are revoked and the date the record was saved, and warns when the tool embeds a list or names a keys site but has no rotation authority to verify either, or embeds a list made for another tool. |
 
 The errors are listed under [`pkg/pluginhost`](errors.md#pkgpluginhost).

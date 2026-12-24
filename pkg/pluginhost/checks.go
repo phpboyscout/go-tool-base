@@ -2,6 +2,7 @@ package pluginhost
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -124,7 +125,7 @@ func joinErrors(errs []error) string {
 	return strings.Join(lines, "\n")
 }
 
-// checkRevocation reports the stored plugin revocation list. A tool that
+// checkRevocation reports what the plugin revocation record revokes. A tool that
 // embeds a list or names a keys site but has no rotation authority is warned,
 // since it can verify neither (spec 0223 D76).
 func (h *Host) checkRevocation(ctx context.Context) setup.CheckResult {
@@ -143,14 +144,37 @@ func (h *Host) checkRevocation(ctx context.Context) setup.CheckResult {
 		return setup.CheckResult{Name: name, Status: checkFail, Message: err.Error()}
 	}
 
-	if record.Epoch == 0 {
+	if other := h.embeddedListTool(); other != "" && other != h.Tool.Name {
+		return setup.CheckResult{
+			Name: name, Status: checkWarn,
+			Message: fmt.Sprintf("the plugin revocation list built into %s is for %s, so it is ignored; issue one for %s",
+				h.Tool.Name, other, h.Tool.Name),
+		}
+	}
+
+	if record.Epoch() == 0 {
 		return setup.CheckResult{Name: name, Status: checkPass, Message: "no plugin revocation list has been applied yet"}
 	}
 
-	message := fmt.Sprintf("epoch %d applied", record.Epoch)
-	if info, err := os.Stat(filepath.Join(h.UserDir, setup.PluginRotationStoreFilename)); err == nil {
+	message := fmt.Sprintf("%d key(s), %d build(s) and %d version(s) of this tool revoked, epoch %d",
+		len(record.Keys()), len(record.Builds()), len(record.HostVersions()), record.Epoch())
+	if info, err := os.Stat(filepath.Join(h.UserDir, RevocationRecordFile)); err == nil {
 		message += ", stored " + info.ModTime().UTC().Format(time.DateOnly)
 	}
 
 	return setup.CheckResult{Name: name, Status: checkPass, Message: message}
+}
+
+// embeddedListTool is the tool the embedded list says it is for, "" when there
+// is no list to read. A renamed tool still carries its old name here.
+func (h *Host) embeddedListTool() string {
+	var list struct {
+		Tool string `json:"tool"`
+	}
+
+	if err := json.Unmarshal(h.Tool.Plugins.RevocationList, &list); err != nil {
+		return ""
+	}
+
+	return list.Tool
 }

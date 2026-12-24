@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"log/slog"
 	"sync"
 	"testing"
@@ -15,7 +16,7 @@ import (
 
 	minisign "gitlab.com/phpboyscout/go/signing-minisign"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
-	trust "gitlab.com/phpboyscout/go/signing-trust"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
@@ -41,25 +42,42 @@ func newAuthority(t *testing.T) authority {
 
 var revokedSince = time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 
-// list is a plugin revocation list at epoch revoking keys, valid around now.
-func (a authority) list(t *testing.T, from string, epoch uint64, now time.Time, revoke ...testKey) pluginhost.RevocationList {
+// list is a list for mytool at epoch revoking keys.
+func (a authority) list(t *testing.T, from string, epoch uint64, revoke ...testKey) pluginhost.RevocationList {
 	t.Helper()
 
-	m := trust.RotationManifest{
-		Schema:   trust.RotationSchema,
-		IssuedAt: now.Add(-time.Hour),
-		NotAfter: now.Add(24 * time.Hour),
-		Reason:   trust.RotationReasonCompromise,
-		Epoch:    epoch,
-	}
+	l := revocation.List{Tool: "mytool"}
 	for _, k := range revoke {
-		m.Revoke = append(m.Revoke, trust.RotationRevoke{Fingerprint: k.fingerprint(), Since: revokedSince})
+		l.Keys = append(l.Keys, revocation.Key{Fingerprint: k.fingerprint(), Since: revokedSince})
 	}
 
-	manifest, sig, err := trust.SignRotationManifest(a.signer, m)
+	return a.sign(t, from, epoch, l)
+}
+
+// sign issues l at every epoch up to epoch, as a list must follow the one
+// before it.
+func (a authority) sign(t *testing.T, from string, epoch uint64, l revocation.List) pluginhost.RevocationList {
+	t.Helper()
+
+	authority, err := revocation.NewAuthority(a.public)
 	require.NoError(t, err)
 
-	return pluginhost.RevocationList{From: from, Manifest: manifest, Signature: sig}
+	var (
+		previous        *revocation.List
+		list, signature []byte
+	)
+
+	for e := uint64(1); e <= epoch; e++ {
+		l.Schema, l.Epoch, l.IssuedAt = revocation.Schema, e, revokedSince
+
+		list, signature, err = revocation.Sign(a.signer, l, previous)
+		require.NoError(t, err)
+
+		previous, err = authority.Verify(l.Tool, list, signature)
+		require.NoError(t, err)
+	}
+
+	return pluginhost.RevocationList{From: from, List: list, Signature: signature}
 }
 
 type syncBuffer struct {
@@ -83,9 +101,8 @@ func (b *syncBuffer) String() string {
 
 type revocationFixture struct {
 	auth  authority
-	store *trust.MemoryRotationStore
+	store revocation.Store
 	log   *syncBuffer
-	now   time.Time
 	keys  *pluginhost.Keys
 }
 
@@ -100,26 +117,35 @@ func newRevocationFixture(t *testing.T) *revocationFixture {
 
 	return &revocationFixture{
 		auth:  newAuthority(t),
-		store: trust.NewMemoryRotationStore(),
+		store: revocation.NewMemoryStore(),
 		log:   &syncBuffer{},
-		now:   time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC),
 		keys:  hostKeys(t, acme),
 	}
 }
 
 func (f *revocationFixture) revocations(authorityKeys ...string) pluginhost.Revocations {
 	return pluginhost.Revocations{
+		Tool:          "mytool",
 		AuthorityKeys: authorityKeys,
 		Store:         f.store,
 		Logger:        slog.New(slog.NewTextHandler(f.log, nil)),
-		Now:           func() time.Time { return f.now },
 	}
 }
 
+// apply is the fixture's keys once the carried lists are learned.
 func (f *revocationFixture) apply(t *testing.T, carried ...pluginhost.RevocationList) *pluginhost.Keys {
 	t.Helper()
 
-	k, err := f.revocations(f.auth.public).Apply(t.Context(), f.keys, carried...)
+	return f.applyWith(t, f.revocations(f.auth.public), carried...)
+}
+
+func (f *revocationFixture) applyWith(t *testing.T, r pluginhost.Revocations, carried ...pluginhost.RevocationList) *pluginhost.Keys {
+	t.Helper()
+
+	record, err := r.Learn(t.Context(), carried...)
+	require.NoError(t, err)
+
+	k, err := pluginhost.RevokeKeys(f.keys, record)
 	require.NoError(t, err)
 
 	return k
@@ -138,7 +164,7 @@ func TestRevocations_ACarriedListRevokesAPartnerKey(t *testing.T) {
 	t.Parallel()
 
 	f := newRevocationFixture(t)
-	k := f.apply(t, f.auth.list(t, "embedded", 1, f.now, partnerKey))
+	k := f.apply(t, f.auth.list(t, "embedded", 1, partnerKey))
 
 	err := refusesPartner(t, k)
 	require.ErrorIs(t, err, verify.ErrSignerRevoked)
@@ -148,192 +174,139 @@ func TestRevocations_ACarriedListRevokesAPartnerKey(t *testing.T) {
 	_, err = k.Verify(binary, pluginKey.sign(t, binary))
 	require.NoError(t, err, "the plugin key is untouched")
 
-	stored, err := f.store.Load(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, uint64(1), stored.Epoch)
+	assert.ErrorIs(t, refusesPartner(t, f.apply(t)), verify.ErrSignerRevoked, "the stored record applies with nothing carried")
 }
 
-func TestRevocations_TheStoredListAppliesWithNothingCarried(t *testing.T) {
+func TestRevocations_NoOrderOrAgeStopsARevoke(t *testing.T) {
 	t.Parallel()
 
-	f := newRevocationFixture(t)
-	f.apply(t, f.auth.list(t, "keys site", 1, f.now, partnerKey))
+	for name, epochs := range map[string][2]uint64{
+		"a lower epoch arriving late": {5, 1},
+		"an equal epoch":              {2, 2},
+		"a later list without it":     {1, 5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	k := f.apply(t)
-	assert.ErrorIs(t, refusesPartner(t, k), verify.ErrSignerRevoked)
-}
+			f := newRevocationFixture(t)
+			with, without := f.auth.list(t, "with", epochs[1], partnerKey), f.auth.list(t, "without", epochs[0], strayKey)
 
-func TestRevocations_TheHighestEpochWinsWhicheverCarriesIt(t *testing.T) {
-	t.Parallel()
-
-	f := newRevocationFixture(t)
-	newer := f.auth.list(t, "beside the plugin", 2, f.now, partnerKey)
-	older := f.auth.list(t, "embedded", 1, f.now)
-
-	k := f.apply(t, newer, older)
-	require.ErrorIs(t, refusesPartner(t, k), verify.ErrSignerRevoked)
-
-	stored, err := f.store.Load(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, uint64(2), stored.Epoch)
-	assert.Contains(t, f.log.String(), "embedded", "the older list is logged")
+			f.apply(t, without)
+			require.ErrorIs(t, refusesPartner(t, f.apply(t, with)), verify.ErrSignerRevoked, "learned after")
+			require.ErrorIs(t, refusesPartner(t, f.apply(t, without)), verify.ErrSignerRevoked, "and never forgotten")
+		})
+	}
 }
 
 func TestRevocations_ABadCarriedListIsLoggedAndIgnored(t *testing.T) {
 	t.Parallel()
 
 	for name, build := range map[string]func(f *revocationFixture, t *testing.T) pluginhost.RevocationList{
-		"older than the stored list": func(f *revocationFixture, t *testing.T) pluginhost.RevocationList {
-			f.apply(t, f.auth.list(t, "earlier", 3, f.now))
-
-			return f.auth.list(t, "the plugin", 2, f.now, partnerKey)
+		"for another tool": func(f *revocationFixture, t *testing.T) pluginhost.RevocationList {
+			return f.auth.sign(t, "the plugin", 1, revocation.List{
+				Tool: "othertool", Keys: []revocation.Key{{Fingerprint: partnerKey.fingerprint(), Since: revokedSince}},
+			})
 		},
-		"expired": func(f *revocationFixture, t *testing.T) pluginhost.RevocationList {
-			return f.auth.list(t, "the plugin", 1, f.now.Add(-72*time.Hour), partnerKey)
-		},
-		"signed by another authority": func(f *revocationFixture, t *testing.T) pluginhost.RevocationList {
-			return newAuthority(t).list(t, "the plugin", 1, f.now, partnerKey)
+		"signed by another authority": func(_ *revocationFixture, t *testing.T) pluginhost.RevocationList {
+			return newAuthority(t).list(t, "the plugin", 1, partnerKey)
 		},
 		"not a list": func(_ *revocationFixture, _ *testing.T) pluginhost.RevocationList {
-			return pluginhost.RevocationList{From: "the plugin", Manifest: []byte("{"), Signature: []byte("junk")}
+			return pluginhost.RevocationList{From: "the plugin", List: []byte("{"), Signature: []byte("junk")}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			f := newRevocationFixture(t)
-			k := f.apply(t, build(f, t))
+			k := f.apply(t, build(f, t), f.auth.list(t, "embedded", 1, strayKey))
 
 			require.NoError(t, refusesPartner(t, k), "an ignored list revokes nothing")
 			assert.Contains(t, f.log.String(), "the plugin")
+
+			record, err := f.store.Load(t.Context())
+			require.NoError(t, err)
+			assert.Len(t, record.Keys(), 1, "the good list beside it still counts")
 		})
 	}
 }
 
-func TestRevocations_WithoutAnAuthorityOnlyTheStoredListApplies(t *testing.T) {
+func TestRevocations_WithoutAnAuthorityOnlyTheStoredRecordApplies(t *testing.T) {
 	t.Parallel()
 
 	f := newRevocationFixture(t)
-	f.apply(t, f.auth.list(t, "earlier", 1, f.now, partnerKey))
+	f.apply(t, f.auth.list(t, "earlier", 1, partnerKey))
 
-	k, err := f.revocations().Apply(t.Context(), f.keys, f.auth.list(t, "the plugin", 2, f.now))
-	require.NoError(t, err)
+	k := f.applyWith(t, f.revocations(), f.auth.list(t, "the plugin", 2, pluginKey))
 	require.ErrorIs(t, refusesPartner(t, k), verify.ErrSignerRevoked)
 
-	stored, err := f.store.Load(t.Context())
+	record, err := f.store.Load(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, uint64(1), stored.Epoch, "a list nobody can verify is not applied")
+	assert.Len(t, record.Keys(), 1, "a list nobody can verify is not learned")
 }
 
-func TestRevocations_AListThatAddsAKeyIsIgnoredWhole(t *testing.T) {
-	t.Parallel()
+type brokenStore struct {
+	revocation.Store
 
-	f := newRevocationFixture(t)
+	load, add error
+}
 
-	m := trust.RotationManifest{
-		Schema:   trust.RotationSchema,
-		IssuedAt: f.now.Add(-time.Hour),
-		NotAfter: f.now.Add(24 * time.Hour),
-		Reason:   trust.RotationReasonScheduled,
-		Add:      []trust.RotationAdd{{Fingerprint: strayKey.fingerprint(), Armored: string(strayKey.pub)}},
-		Epoch:    5,
+func (s brokenStore) Load(ctx context.Context) (revocation.Record, error) {
+	if s.load != nil {
+		return revocation.Record{}, s.load
 	}
-	manifest, sig, err := trust.SignRotationManifest(f.auth.signer, m)
-	require.NoError(t, err)
 
-	list := pluginhost.RevocationList{From: "the plugin", Manifest: manifest, Signature: sig}
-	k := f.apply(t, list)
-	assert.Contains(t, f.log.String(), "may only revoke")
-
-	epoch, err := f.revocations(f.auth.public).Refresh(t.Context(), list)
-	require.NoError(t, err)
-	assert.Zero(t, epoch)
-
-	stored, err := f.store.Load(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, trust.RotationRecord{}, stored, "nothing of it is stored")
-
-	binary := []byte("stray plugin")
-	_, err = k.Verify(binary, strayKey.sign(t, binary))
-	require.ErrorIs(t, err, pluginhost.ErrPluginSignature, "only a host release adds a signer (D67)")
-
-	k = f.apply(t, f.auth.list(t, "embedded", 1, f.now, partnerKey))
-	require.ErrorIs(t, refusesPartner(t, k), verify.ErrSignerRevoked, "a list with a lower epoch still applies")
+	return s.Store.Load(ctx)
 }
 
-type failingStore struct{ trust.RotationStore }
-
-func (failingStore) Load(_ context.Context) (trust.RotationRecord, error) {
-	return trust.RotationRecord{}, assert.AnError
+func (s brokenStore) Add(_ context.Context, revokes revocation.Record) (revocation.Record, error) {
+	return revokes, s.add
 }
 
-func TestRevocations_AnUnreadableStoredListRefuses(t *testing.T) {
+func TestRevocations_AnUnreadableRecordRefuses(t *testing.T) {
 	t.Parallel()
 
 	f := newRevocationFixture(t)
 	r := f.revocations(f.auth.public)
-	r.Store = failingStore{}
+	r.Store = brokenStore{Store: f.store, load: assert.AnError}
 
-	_, err := r.Apply(t.Context(), f.keys)
+	_, err := r.Learn(t.Context(), f.auth.list(t, "embedded", 1, partnerKey))
 	require.ErrorIs(t, err, assert.AnError, "forgetting a revoke is never the fallback")
 }
 
-func TestRevocations_RefreshStoresANewerListWithoutThePluginKeys(t *testing.T) {
-	t.Parallel()
-
-	f := newRevocationFixture(t)
-
-	epoch, err := f.revocations(f.auth.public).Refresh(t.Context(), f.auth.list(t, "the keys site", 2, f.now, partnerKey))
-	require.NoError(t, err)
-	assert.Equal(t, uint64(2), epoch)
-
-	stored, err := f.store.Load(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, uint64(2), stored.Epoch)
-
-	require.ErrorIs(t, refusesPartner(t, f.apply(t)), verify.ErrSignerRevoked, "the next launch applies the stored list")
-}
-
-func TestRevocations_RefreshReportsNothingNewForAnOlderList(t *testing.T) {
+func TestRevocations_AFailedSaveStillRevokes(t *testing.T) {
 	t.Parallel()
 
 	f := newRevocationFixture(t)
 	r := f.revocations(f.auth.public)
+	r.Store = brokenStore{Store: f.store, add: assert.AnError}
 
-	_, err := r.Refresh(t.Context(), f.auth.list(t, "the keys site", 3, f.now, partnerKey))
-	require.NoError(t, err)
-
-	epoch, err := r.Refresh(t.Context(), f.auth.list(t, "the keys site", 2, f.now, partnerKey))
-	require.NoError(t, err)
-	assert.Zero(t, epoch, "nothing newer was applied")
-	assert.Contains(t, f.log.String(), "ignoring a plugin revocation list")
+	k := f.applyWith(t, r, f.auth.list(t, "embedded", 1, partnerKey))
+	require.ErrorIs(t, refusesPartner(t, k), verify.ErrSignerRevoked)
+	assert.Contains(t, f.log.String(), "not stored")
 }
 
-// replayingStore loses every save to another process.
-type replayingStore struct{ *trust.MemoryRotationStore }
-
-func (replayingStore) Save(context.Context, trust.RotationRecord) error {
-	return trust.ErrRotationReplayed
-}
-
-func TestRevocations_RefreshTreatsALostRaceAsNothingToReport(t *testing.T) {
+func TestRevocations_WarnsWhenAPluginMayMissAVersion(t *testing.T) {
 	t.Parallel()
 
 	f := newRevocationFixture(t)
-	r := f.revocations(f.auth.public)
-	r.Store = replayingStore{trust.NewMemoryRotationStore()}
-	r.Logger = slog.New(slog.NewTextHandler(f.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
-	epoch, err := r.Refresh(t.Context(), f.auth.list(t, "the keys site", 2, f.now, partnerKey))
-	require.NoError(t, err)
-	assert.Zero(t, epoch)
-	assert.Contains(t, f.log.String(), "level=DEBUG")
-	assert.NotContains(t, f.log.String(), "level=WARN")
+	var lists []pluginhost.RevocationList
+	for i := range revocation.MaxSignedLists {
+		lists = append(lists, f.auth.sign(t, "carrier", 1, revocation.List{
+			Tool: "mytool", HostVersions: []revocation.HostVersion{{Version: fmt.Sprintf("0.%d.0", i+1), Since: revokedSince}},
+		}))
+	}
+
+	f.apply(t, lists[:revocation.MaxSignedLists-1]...)
+	require.NotContains(t, f.log.String(), "may miss")
+
+	f.apply(t, lists...)
+	assert.Contains(t, f.log.String(), "a plugin may miss a revoked version of this tool")
 }
 
-func TestRevocationFileNamesMatchTheRotationFiles(t *testing.T) {
+func TestRevocationFileNamesMatchTheModules(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, trust.RotationManifestFile, feature.RevocationListFile)
-	assert.Equal(t, trust.RotationSignatureFile, feature.RevocationSignatureFile)
+	assert.Equal(t, revocation.ListFile, feature.RevocationListFile)
+	assert.Equal(t, revocation.SignatureFile, feature.RevocationSignatureFile)
 }

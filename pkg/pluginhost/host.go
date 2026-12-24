@@ -10,9 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"time"
 
-	"github.com/spf13/afero"
 	"github.com/spf13/pflag"
 
 	"gitlab.com/phpboyscout/go/config"
@@ -20,7 +18,7 @@ import (
 	"gitlab.com/phpboyscout/go/httpclient"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
 	"gitlab.com/phpboyscout/go/signing-openpgp/verify"
-	trust "gitlab.com/phpboyscout/go/signing-trust"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/feature"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost/pluginkeys"
@@ -54,7 +52,6 @@ type Host struct {
 	Tool       props.Tool
 	Logger     *slog.Logger
 	HTTPClient *http.Client
-	Now        func() time.Time
 	// UserDir is the tool's config directory, holding the plugin directory
 	// and the user's trust file.
 	UserDir string
@@ -102,7 +99,6 @@ func NewHost(p *props.Props) *Host {
 		Tool:            p.Tool,
 		Logger:          props.SlogLogger(p),
 		HTTPClient:      httpclient.NewClient(),
-		Now:             time.Now,
 		UserDir:         setup.ConfigDir(p.Tool),
 		SystemDir:       systemDir(p.Tool.Name),
 		Euid:            os.Geteuid,
@@ -344,8 +340,16 @@ func (h *Host) verify(ctx context.Context, plugin Plugin, binary []byte, carried
 		h.Logger.Warn("an embedded partner key is ignored", slog.String("reason", refused.Error()))
 	}
 
-	carried = append(h.carriedLists(plugin), carried...)
-	if keys, err = h.revocations().Apply(ctx, keys, carried...); err != nil {
+	record, err := h.revocations().Learn(ctx, append(h.carriedLists(plugin), carried...)...)
+	if err != nil {
+		return Signer{}, err
+	}
+
+	if err := h.refuseRevokedBuild(plugin.Name, Digest(binary), record); err != nil {
+		return Signer{}, err
+	}
+
+	if keys, err = revokeKeys(keys, record); err != nil {
 		return Signer{}, err
 	}
 
@@ -364,10 +368,10 @@ func (h *Host) verify(ctx context.Context, plugin Plugin, binary []byte, carried
 
 func (h *Host) revocations() Revocations {
 	return Revocations{
+		Tool:          h.Tool.Name,
 		AuthorityKeys: h.Tool.Signing.RotationAuthorityKeys,
-		Store:         setup.PluginRotationStore(afero.NewOsFs(), h.UserDir),
+		Store:         revocationStore(h.Tool.Name, h.UserDir, h.Logger),
 		Logger:        h.Logger,
-		Now:           h.Now,
 	}
 }
 
@@ -379,14 +383,14 @@ func (h *Host) carriedLists(plugin Plugin) []RevocationList {
 	if len(h.Tool.Plugins.RevocationList) > 0 {
 		lists = append(lists, RevocationList{
 			From:      "the list " + h.Tool.Name + " was built with",
-			Manifest:  h.Tool.Plugins.RevocationList,
+			List:      h.Tool.Plugins.RevocationList,
 			Signature: h.Tool.Plugins.RevocationListSignature,
 		})
 	}
 
-	manifestPath, signaturePath := RevocationFiles(plugin.Target)
+	listPath, signaturePath := RevocationFiles(plugin.Target)
 
-	manifest, err := readBounded(manifestPath, trust.MaxRotationManifestSize)
+	list, err := readBounded(listPath, revocation.MaxListSize)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			h.Logger.Warn("ignoring the plugin revocation list beside the plugin", slog.String("reason", err.Error()))
@@ -395,14 +399,14 @@ func (h *Host) carriedLists(plugin Plugin) []RevocationList {
 		return lists
 	}
 
-	signature, err := readBounded(signaturePath, verify.MaxSignatureSize)
+	signature, err := readBounded(signaturePath, revocation.MaxSignatureSize)
 	if err != nil {
 		h.Logger.Warn("ignoring the plugin revocation list beside the plugin", slog.String("reason", err.Error()))
 
 		return lists
 	}
 
-	return append(lists, RevocationList{From: manifestPath, Manifest: manifest, Signature: signature})
+	return append(lists, RevocationList{From: listPath, List: list, Signature: signature})
 }
 
 func readSignature(path string) ([]byte, error) {
@@ -682,15 +686,15 @@ func (h *Host) checkKeySource(ctx context.Context, signer Signer) error {
 	return nil
 }
 
-// storedRevocationEpoch is the stored plugin revocation list's epoch, zero
-// when none is stored or it cannot be read.
-func (h *Host) storedRevocationEpoch(ctx context.Context) uint64 {
+// knownRevokes is how many revokes the record holds, zero when it cannot be
+// read.
+func (h *Host) knownRevokes(ctx context.Context) int {
 	record, err := h.revocations().Store.Load(ctx)
 	if err != nil {
 		return 0
 	}
 
-	return record.Epoch
+	return revokeCount(record)
 }
 
 // RefreshRevocations fetches the keys site's plugin revocation list and
@@ -702,8 +706,8 @@ func (h *Host) RefreshRevocations(ctx context.Context) {
 		return
 	}
 
-	if _, err := h.revocations().Refresh(ctx, lists...); err != nil {
-		h.Logger.Warn("the keys site's plugin revocation list was not stored", slog.String("reason", err.Error()))
+	if _, err := h.revocations().Learn(ctx, lists...); err != nil {
+		h.Logger.Warn("the keys site's plugin revocation list was not read", slog.String("reason", err.Error()))
 	}
 }
 
@@ -728,21 +732,21 @@ func (h *Host) fetchRevocationList(ctx context.Context) []RevocationList {
 		return nil
 	}
 
-	manifest, err := h.fetch(ctx, url, trust.MaxRotationManifestSize)
+	list, err := h.fetch(ctx, url, revocation.MaxListSize)
 	if err != nil {
 		h.Logger.Warn("the keys site's plugin revocation list could not be fetched", slog.String("reason", err.Error()))
 
 		return nil
 	}
 
-	signature, err := h.fetch(ctx, url+".minisig", verify.MaxSignatureSize)
+	signature, err := h.fetch(ctx, url+".minisig", revocation.MaxSignatureSize)
 	if err != nil {
 		h.Logger.Warn("the keys site's plugin revocation list could not be fetched", slog.String("reason", err.Error()))
 
 		return nil
 	}
 
-	return []RevocationList{{From: url, Manifest: manifest, Signature: signature}}
+	return []RevocationList{{From: url, List: list, Signature: signature}}
 }
 
 func (h *Host) fetch(ctx context.Context, url string, limit int64) ([]byte, error) {
@@ -802,6 +806,12 @@ func writeTrustFile(path string, f *TrustFile, scope Scope) error {
 		return err
 	}
 
+	return replaceFile(path, data, filePerm)
+}
+
+// replaceFile writes data to path through a rename, so a crash leaves the old
+// file or the new one.
+func replaceFile(path string, data []byte, filePerm os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return errors.Wrapf(err, "writing beside %s", path)
