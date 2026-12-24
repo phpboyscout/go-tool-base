@@ -318,6 +318,11 @@ Trust sets hold multiple keys, and verification passes if **any** key validates 
 
 ### Emergency rotation: the rotation manifest
 
+!!! warning "Not in a release yet"
+    Don't embed a rotation authority key in a release yet. That is the minisign
+    key in `internal/trustkeys/rotation/`. The OpenPGP key in
+    `internal/trustkeys/authority/` isn't affected.
+
 When a release key is stolen, waiting for every installed binary to ship a new trust set is too slow. An emergency rotation is a **rotation manifest**: a signed instruction that adds replacement release keys and revokes compromised ones, carried as two files on a release, `rotate-keys.json` and its minisign signature `rotate-keys.json.minisig`. The format and the verification belong to go/signing; the updater's side is described here, and the whole design is in [spec 0101](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0101-signing-key-rotation).
 
 A tool takes part by naming the minisign public keys allowed to sign a manifest, in `props.Tool.Signing.RotationAuthorityKeys`. These are a separate power from `AnchorOnlyKeys`: an anchor-only key may not sign a release, and a rotation authority may rewrite the trust set. With no authority keys, the updater never reads a manifest and behaves exactly as before.

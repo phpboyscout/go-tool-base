@@ -171,9 +171,10 @@ sigillum keys mint \
 ```
 
 The end state: `release.asc` is ready to drop into
-`internal/trustkeys/keys/` and to publish via WKD, and `rotation.pub`
-into `internal/trustkeys/rotation/`. Nothing else is
-needed for verification to work.
+`internal/trustkeys/keys/` and to publish via WKD. Nothing else is
+needed for verification to work. `rotation.pub` belongs in
+`internal/trustkeys/rotation/`, but don't embed a rotation authority
+key in a release yet.
 
 For production, step 2 swaps out: instead of generating a local PEM,
 you apply the [`terraform-aws-signing-kms`](https://gitlab.com/phpboyscout/terraform-aws-signing-kms)

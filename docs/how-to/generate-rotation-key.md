@@ -8,6 +8,11 @@ authors: [Matt Cockayne <matt@phpboyscout.com>]
 
 # Generate the rotation-authority key
 
+!!! warning "Not in a release yet"
+    Don't embed a rotation authority key in a release yet. That is the minisign
+    key in `internal/trustkeys/rotation/`. The OpenPGP key in
+    `internal/trustkeys/authority/` isn't affected.
+
 The rotation-authority key is your **break-glass key**. It's never
 used in normal operation. It exists so that, if a release signing key
 is ever lost or compromised, you can sign a rotation manifest that
@@ -16,8 +21,8 @@ without asking anyone to reinstall. That works on
 [the channels that carry the manifest](#which-channels-carry-the-manifest);
 GitLab releases don't yet.
 
-This is a 5-minute one-off operation. Do it now, store the private
-half offline, and forget about it (until you don't have to). A copy
+This is a 5-minute one-off operation. Store the private half offline,
+and forget about it (until you don't have to). A copy
 of your tool can only follow a manifest if it was built with this
 key embedded, so the key has to exist well before the day you need it.
 
@@ -84,7 +89,8 @@ key.
 
 ## Embed the public key
 
-Commit `manifest-authority.pub` to your tool's
+Don't embed a rotation authority key in a release yet. When you do,
+commit `manifest-authority.pub` to your tool's
 `internal/trustkeys/rotation/` directory:
 
 ```

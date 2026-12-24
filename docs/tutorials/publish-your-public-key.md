@@ -140,8 +140,8 @@ rm manifest-authority.asc
 
 `--private-format pem` writes the private half as `manifest-authority.pem`,
 the form `sigillum keys rotate` signs with. `manifest-authority.pub` is the
-one-line minisign public key your tool embeds in the next part. The OpenPGP
-`.asc` isn't used, so it goes. This key is never published on WKD and never
+one-line minisign public key your tool will embed later. Keep it safe, but
+don't embed it in a release yet. The OpenPGP `.asc` isn't used, so it goes. This key is never published on WKD and never
 joins the trust set, so its email doesn't matter the way the other one's does.
 
 Move `manifest-authority.pem` offline beside the other private half.
