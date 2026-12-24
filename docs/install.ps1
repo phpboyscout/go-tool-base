@@ -10,8 +10,7 @@
 .NOTES
     Author: Matt Cockayne <matt@phpboyscout.com>
     Version: 1.1
-    GITLAB_TOKEN is optional; only needed behind a private mirror or to
-    avoid anonymous rate limits.
+    GITLAB_TOKEN is optional; only needed to avoid anonymous rate limits.
 #>
 
 # Strict mode and error handling
@@ -30,8 +29,9 @@ try {
 
     # --- 1. GITLAB_TOKEN Check (optional) ---
     # GITLAB_TOKEN is OPTIONAL for this public project. When absent, the script
-    # fetches anonymously. When present (handy behind a private mirror, or to
-    # avoid anonymous rate limits), it is sent as a PRIVATE-TOKEN header.
+    # fetches anonymously. When present (handy for avoiding anonymous rate
+    # limits), it is sent as a PRIVATE-TOKEN header to gitlab.com's API only.
+    # The assets are on another host, which must never receive it.
     $authHeader = $null
     if (-not [string]::IsNullOrEmpty($env:GITLAB_TOKEN)) {
         $authHeader = @{ "PRIVATE-TOKEN" = $env:GITLAB_TOKEN }
@@ -139,7 +139,9 @@ try {
     }
 
     # Determine the asset to download. GitLab exposes release assets under
-    # .assets.links[], each with a .name and a .direct_asset_url.
+    # .assets.links[]. Each .url is the file itself. Its .direct_asset_url is a
+    # gitlab.com route that answers 200 with an HTML page when the file is on
+    # another host.
     $assetLinks = $releaseInfo.assets.links
     $downloadAsset = $null
     $packageName = ""
@@ -178,19 +180,15 @@ try {
         exit 1
     }
 
-    $downloadUrl = $downloadAsset.direct_asset_url
+    $downloadUrl = $downloadAsset.url
     Write-Host "Selected package for download: $packageName"
     Write-Host "Download URL: $downloadUrl"
 
     # --- 7. Download the Package ---
     $downloadPath = Join-Path $script:tempDir.FullName $packageName
     Write-Host "Downloading $packageName to $downloadPath..."
-    $downloadHeaders = @{}
-    if ($authHeader) {
-        $downloadHeaders["PRIVATE-TOKEN"] = $env:GITLAB_TOKEN
-    }
     try {
-        Invoke-WebRequest -Uri $downloadUrl -Headers $downloadHeaders -OutFile $downloadPath -UseBasicParsing
+        Invoke-WebRequest -Uri $downloadUrl -OutFile $downloadPath -UseBasicParsing
     }
     catch {
         Write-Error "Error: Failed to download '$packageName' from '$downloadUrl'."
@@ -198,6 +196,33 @@ try {
         exit 1
     }
     Write-Host "Download complete."
+
+    Write-Host "Checking $packageName against the release's checksums..."
+    $checksumsAsset = $assetLinks | Where-Object { $_.name -eq "checksums.txt" } | Select-Object -First 1
+    if ($null -eq $checksumsAsset) {
+        Write-Error "Error: The release has no checksums.txt, so the download cannot be checked."
+        exit 1
+    }
+    $checksumsPath = Join-Path $script:tempDir.FullName "checksums.txt"
+    Invoke-WebRequest -Uri $checksumsAsset.url -OutFile $checksumsPath -UseBasicParsing
+
+    $expectedHash = $null
+    foreach ($line in Get-Content $checksumsPath) {
+        $fields = $line -split '\s+'
+        if ($fields.Count -ge 2 -and $fields[1] -ceq $packageName) {
+            $expectedHash = $fields[0]
+            break
+        }
+    }
+    if ([string]::IsNullOrEmpty($expectedHash)) {
+        Write-Error "Error: The release's checksums do not list '$packageName'."
+        exit 1
+    }
+    $actualHash = (Get-FileHash -Path $downloadPath -Algorithm SHA256).Hash
+    if ($actualHash -ne $expectedHash) {
+        Write-Error "Error: The file from '$downloadUrl' is not the released '$packageName'. Expected sha256 $expectedHash, received $actualHash. Nothing was installed."
+        exit 1
+    }
 
     # --- 8. Prepare Binary (Extract if .tar.gz, or use directly if .exe) ---
     Write-Host "Preparing '$executableName' binary..."

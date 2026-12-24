@@ -16,6 +16,9 @@ cleanup() {
   if [ -n "${package_name_to_clean}" ] && [ -f "${package_name_to_clean}" ]; then
     rm -f -- "${package_name_to_clean}"
   fi
+  if [ -n "${checksums_to_clean}" ]; then
+    rm -f -- "${checksums_to_clean}"
+  fi
 }
 
 # Trap to call cleanup function on script exit or interruption
@@ -23,8 +26,9 @@ trap cleanup EXIT HUP INT QUIT TERM
 
 # gtb releases are published to GitLab (gitlab.com/phpboyscout/go-tool-base).
 # GITLAB_TOKEN is OPTIONAL for installing from this public project. When
-# absent, we fetch anonymously. When present (handy behind a private mirror,
-# or to avoid anonymous rate limits), it is sent as a PRIVATE-TOKEN header.
+# absent, we fetch anonymously. When present (handy for avoiding anonymous
+# rate limits), it is sent as a PRIVATE-TOKEN header to gitlab.com's API only.
+# The assets are on another host, which must never receive it.
 AUTH_HEADER=""
 if [ -n "${GITLAB_TOKEN:-}" ]; then
   AUTH_HEADER="PRIVATE-TOKEN: ${GITLAB_TOKEN}"
@@ -40,6 +44,16 @@ for tool in curl jq uname tar mkdir mv; do
     exit 1
   fi
 done
+
+# Linux has sha256sum and macOS has shasum.
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256=(sha256sum)
+elif command -v shasum >/dev/null 2>&1; then
+  sha256=(shasum -a 256)
+else
+  echo "Error: Neither 'sha256sum' nor 'shasum' is installed, so the download cannot be checked."
+  exit 1
+fi
 
 local_bin_dir="$HOME/.local/bin"
 executable_path="${local_bin_dir}/gtb"
@@ -82,7 +96,7 @@ api_url="https://gitlab.com/api/v4/projects/${project_path}/releases/permalink/l
 
 # The status goes on a line of its own after the body, so an error page is
 # reported as one rather than handed to jq.
-curl_args=(-sSL -w '\n%{http_code}')
+curl_args=(-sSL --proto-redir '=https' -w '\n%{http_code}')
 if [ -n "${AUTH_HEADER}" ]; then
   curl_args+=(-H "${AUTH_HEADER}")
 fi
@@ -117,11 +131,15 @@ if [ -z "${release_json//[[:space:]]/}" ]; then
   exit 1
 fi
 
-# Each release asset is an entry under .assets.links[]; match ours by name and
-# take its direct_asset_url (a stable …/-/releases/<tag>/downloads/<name> route).
-if ! download_url=$(printf '%s' "${release_json}" \
-  | jq -r --arg name "${package_name}" \
-       '.assets.links[]? | select(.name == $name) | .direct_asset_url' 2>/dev/null); then
+# Each release asset is an entry under .assets.links[]. Its url is the file
+# itself. Its direct_asset_url is a gitlab.com route that answers 200 with an
+# HTML page when the file is on another host.
+asset_url() {
+  printf '%s' "${release_json}" \
+    | jq -r --arg name "$1" '.assets.links[]? | select(.name == $name) | .url' 2>/dev/null
+}
+
+if ! download_url=$(asset_url "${package_name}"); then
   echo "Error: The latest release information from GitLab was not JSON."
   exit 1
 fi
@@ -132,21 +150,43 @@ if [[ -z "${download_url}" || "${download_url}" == "null" ]]; then
   exit 1
 fi
 
-echo "Downloading ${package_name}..."
-if [ -n "${AUTH_HEADER}" ]; then
-  curl -fL -H "${AUTH_HEADER}" -o "${package_name}" "${download_url}"
-else
-  curl -fL -o "${package_name}" "${download_url}"
+checksums_url=$(asset_url "checksums.txt")
+if [[ -z "${checksums_url}" || "${checksums_url}" == "null" ]]; then
+  echo "Error: The release has no checksums.txt, so the download cannot be checked."
+  exit 1
 fi
-if [ $? -ne 0 ]; then
+
+echo "Downloading ${package_name}..."
+if ! curl -fL --proto-redir '=https' -o "${package_name}" "${download_url}"; then
   echo "Error: Failed to download '${package_name}' from '${download_url}'."
+  exit 1
+fi
+
+echo "Checking ${package_name} against the release's checksums..."
+checksums_to_clean=$(mktemp)
+if ! curl -fsSL --proto-redir '=https' -o "${checksums_to_clean}" "${checksums_url}"; then
+  echo "Error: Failed to download the checksums from '${checksums_url}'."
+  exit 1
+fi
+
+expected=$(awk -v name="${package_name}" '$2 == name { print $1; exit }' "${checksums_to_clean}")
+if [ -z "${expected}" ]; then
+  echo "Error: The release's checksums do not list '${package_name}'."
+  exit 1
+fi
+
+actual=$("${sha256[@]}" "${package_name}" | awk '{ print $1 }')
+if [ "${actual}" != "${expected}" ]; then
+  echo "Error: The file from '${download_url}' is not the released '${package_name}'."
+  echo "  expected sha256 ${expected}"
+  echo "  received sha256 ${actual}"
+  echo "Nothing was installed."
   exit 1
 fi
 
 echo "Extracting gtb binary..."
 # Extract the gtb binary
-tar -xzf "${package_name}" gtb
-if [ $? -ne 0 ]; then
+if ! tar -xzf "${package_name}" gtb; then
   echo "Error: Failed to extract 'gtb' from '${package_name}'."
   exit 1
 fi

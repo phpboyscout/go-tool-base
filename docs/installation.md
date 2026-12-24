@@ -66,10 +66,16 @@ and this one) ships the two from one commit. Ensure `$GOPATH/bin` is on your
 No. Releases are published to `gitlab.com/phpboyscout/go-tool-base`, and the
 install scripts resolve the latest release from the GitLab API anonymously.
 
-Both scripts accept an optional `GITLAB_TOKEN`, useful behind a private mirror or
-to avoid anonymous rate limits in CI. When set it is sent as a `PRIVATE-TOKEN`
-header. A token with the `read_api` scope, or a project access token with the
-Reporter role, is enough; nothing broader is needed to download a release asset.
+Both scripts accept an optional `GITLAB_TOKEN`, useful to avoid anonymous rate
+limits in CI. When set it is sent as a `PRIVATE-TOKEN` header to the GitLab API
+only, never with a download. A token with the `read_api` scope, or a project
+access token with the Reporter role, is enough.
+
+### What does the installer check?
+
+Both scripts check the archive's SHA-256 against the release's `checksums.txt`
+before installing anything, and stop if it doesn't match. They don't check the
+signature over `checksums.txt`. `gtb update` checks both.
 
 ## Add the library to a project
 
