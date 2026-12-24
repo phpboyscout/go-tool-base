@@ -4,8 +4,9 @@ import "github.com/spf13/cobra"
 
 // MCPExposure is a command's own decision about the MCP tool surface. It
 // mirrors the generator manifest's mcp_enabled *bool: nil↔Inherit,
-// true↔Exposed, false↔Excluded. Only Exposed puts a command on the surface,
-// and no command inherits a parent's decision (spec 0232 D1).
+// true↔Exposed, false↔Excluded. Only Exposed puts a command on the surface.
+// A subcommand never inherits a parent's Exposed. A parent's Excluded keeps off
+// only the framework's defaults beneath it (spec 0232 D1, D7).
 //
 // Exposure is build-time only: the decision is baked into the binary as a
 // command annotation, so the surface is fixed and auditable in the shipped
