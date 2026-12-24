@@ -294,5 +294,5 @@ you sign it and trust it again, which is how an upgrade works.
   including trusting a plugin for every user.
 - [Plugins explanation](../explanation/components/plugins.md): how the host
   finds, verifies and runs a plugin.
-- [The go/plugin SDK](https://pkg.go.dev/gitlab.com/phpboyscout/go/plugin):
+- [The go/plugin SDK](https://plugin.go.phpboyscout.uk):
   commands, flags, config and secrets from the plugin's side.

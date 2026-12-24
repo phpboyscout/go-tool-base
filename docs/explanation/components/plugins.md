@@ -13,7 +13,7 @@ revoked key is refused, and the error names the fix.
 
 The design is [spec 0223](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0223-a-tool-can-ship-heavyweight-commands-as-a-plugin).
 A plugin is written with the
-[go/plugin SDK](https://pkg.go.dev/gitlab.com/phpboyscout/go/plugin), which
+[go/plugin SDK](https://plugin.go.phpboyscout.uk), which
 needs nothing from gtb. To build one from nothing, follow
 [Ship your first plugin](../../tutorials/ship-your-first-plugin.md). To release
 and upgrade one, see [Ship a plugin](../../how-to/ship-a-plugin.md), and for

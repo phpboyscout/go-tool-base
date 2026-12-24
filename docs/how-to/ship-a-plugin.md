@@ -15,7 +15,7 @@ Your users put both in the tool's plugin directory and run
 the trust.
 
 This guide assumes a plugin written with the
-[go/plugin SDK](https://pkg.go.dev/gitlab.com/phpboyscout/go/plugin) and a tool
+[go/plugin SDK](https://plugin.go.phpboyscout.uk) and a tool
 with the plugin host enabled. [Ship your first plugin](../tutorials/ship-your-first-plugin.md)
 builds both from nothing.
 
@@ -297,5 +297,5 @@ your other builds keep running. See
 
 - [plugin reference](../reference/cli/plugin.md)
 - [Plugins explanation](../explanation/components/plugins.md)
-- [The go/plugin SDK on pkg.go.dev](https://pkg.go.dev/gitlab.com/phpboyscout/go/plugin)
+- [The go/plugin SDK docs](https://plugin.go.phpboyscout.uk), and its [API on pkg.go.dev](https://pkg.go.dev/gitlab.com/phpboyscout/go/plugin)
   and [its repository](https://gitlab.com/phpboyscout/go/plugin)
