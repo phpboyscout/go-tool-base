@@ -244,6 +244,45 @@ func TestRevocations_WithoutAnAuthorityNoListIsLearned(t *testing.T) {
 	assert.Len(t, record.Keys(), 1, "a list nobody can verify is not learned")
 }
 
+func TestCheckEmbeddedRevocationList(t *testing.T) {
+	t.Parallel()
+	keys(t)
+
+	auth := newAuthority(t)
+	list := auth.list(t, "", 1, pluginKey)
+	later := auth.list(t, "", 2, pluginKey)
+
+	for name, tc := range map[string]struct {
+		authority       string
+		list, signature []byte
+		refused         bool
+	}{
+		"nothing embedded":            {},
+		"an authority and no list":    {authority: auth.public},
+		"a matching pair":             {authority: auth.public, list: list.List, signature: list.Signature},
+		"another key's list":          {authority: newAuthority(t).public, list: list.List, signature: list.Signature, refused: true},
+		"another list's signature":    {authority: auth.public, list: list.List, signature: later.Signature, refused: true},
+		"a list with no authority":    {list: list.List, signature: list.Signature, refused: true},
+		"a signature with no list":    {authority: auth.public, signature: list.Signature, refused: true},
+		"a list with no signature":    {authority: auth.public, list: list.List, refused: true},
+		"a file that is not any list": {authority: auth.public, list: []byte("x"), signature: list.Signature, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			err := pluginhost.CheckEmbeddedRevocationList(tc.authority, tc.list, tc.signature)
+			if !tc.refused {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.ErrorIs(t, err, pluginhost.ErrEmbeddedRevocationList)
+			assert.Contains(t, err.Error(), "from version control")
+		})
+	}
+}
+
 type brokenStore struct {
 	revocation.Store
 

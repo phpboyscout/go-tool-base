@@ -29,6 +29,7 @@ Feature: A generated tool can host plugins
     And the generated "pkg/cmd/root/cmd.go" file contains 'const pluginKeySource = "embedded"'
     And the generated "pkg/cmd/root/cmd.go" file contains "trustkeys.PluginKeys()"
     And the generated "internal/trustkeys/plugin-revocation/.gitkeep" file exists
+    And the generated "pkg/cmd/root/cmd.go" file contains "trustkeys.PluginRevocationAuthority()"
     And the generated "pkg/cmd/root/cmd.go" file contains "trustkeys.PluginRevocationList()"
     And the generated "pkg/cmd/root/cmd.go" file contains "trustkeys.PluginRevocationListURL()"
 
@@ -87,6 +88,19 @@ Feature: A generated tool can host plugins
     And the project output contains "gtb enable signing"
     And the generated "cmd/feattool/plugins.go" file does not exist
     And the generated "internal/trustkeys/plugin-revocation/url" file does not exist
+
+  Scenario: A project keeps its plugin revocation authority, and one key does not replace another without a list
+    Given I generate a gtb project with the flags "--signing --signing-key-id alias/acme-release-signing-v1"
+    And the project has a file "first.pub" holding 'RWRWR1qnVGNHTAOhB7/zzhC+HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4'
+    When I run gtb in the project with "enable plugins --no-key --allow-unverified --revocation-authority first.pub --revocation-url https://keys.phpboyscout.uk/feattool/plugin-revocations.json"
+    Then the project exit code is 0
+    And the generated "internal/trustkeys/plugin-revocation/authority.pub" file contains "RWRWR1qnVGNHTAOhB7"
+    And the generated "internal/trustkeys/plugins_test.go" file contains "pluginhost.CheckEmbeddedRevocationList("
+    Given the project has a file "second.pub" holding 'RWQAAAAAAAAAAAOhB7/zzhC+HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4'
+    When I run gtb in the project with "enable plugins --revocation-authority second.pub"
+    Then the project exit code is not zero
+    And the project output contains "--revocation-list"
+    And the generated "internal/trustkeys/plugin-revocation/authority.pub" file contains "RWRWR1qnVGNHTAOhB7"
 
   Scenario: Generating a host with no key warns and says how to make one
     When I generate a gtb project with features "init,update,docs,plugins"

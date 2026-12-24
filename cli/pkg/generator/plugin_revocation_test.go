@@ -24,12 +24,12 @@ import (
 
 var revocationNow = time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 
-type rotationSigner struct {
+type listSigner struct {
 	key    ed25519.PrivateKey
 	public string
 }
 
-func newRotationSigner(t *testing.T) rotationSigner {
+func newListSigner(t *testing.T) listSigner {
 	t.Helper()
 
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -38,11 +38,11 @@ func newRotationSigner(t *testing.T) rotationSigner {
 	key, err := minisign.NewPublicKey(pub)
 	require.NoError(t, err)
 
-	return rotationSigner{key: priv, public: key.Encode()}
+	return listSigner{key: priv, public: key.Encode()}
 }
 
 // list signs a list for the tool "tool" at epoch, with every list before it.
-func (s rotationSigner) list(t *testing.T, epoch uint64, edit ...func(*revocation.List)) (list, signature []byte) {
+func (s listSigner) list(t *testing.T, epoch uint64, edit ...func(*revocation.List)) (list, signature []byte) {
 	t.Helper()
 
 	l := revocation.List{
@@ -72,8 +72,8 @@ func (s rotationSigner) list(t *testing.T, epoch uint64, edit ...func(*revocatio
 }
 
 // revocationProject is a project whose manifest has release signing on and
-// whose rotation directory holds the authority's key.
-func revocationProject(t *testing.T, authority rotationSigner, signing bool) (*Generator, afero.Fs) {
+// that embeds the authority's key.
+func revocationProject(t *testing.T, authority listSigner, signing bool) (*Generator, afero.Fs) {
 	t.Helper()
 
 	fs := afero.NewMemMapFs()
@@ -83,7 +83,7 @@ func revocationProject(t *testing.T, authority rotationSigner, signing bool) (*G
 	}
 
 	require.NoError(t, afero.WriteFile(fs, ManifestPathFor("/proj"), []byte(manifest), 0o600))
-	require.NoError(t, afero.WriteFile(fs, "/proj/"+signingRotationDir+"/authority.pub", []byte(authority.public+"\n"), 0o600))
+	require.NoError(t, afero.WriteFile(fs, revocationFile(pluginfeature.RevocationAuthorityFile), []byte(authority.public+"\n"), 0o600))
 
 	return New(&props.Props{FS: fs, Logger: logger.NewNoop()}, &Config{Path: "/proj"}), fs
 }
@@ -99,7 +99,7 @@ func planList(manifest, signature []byte) PluginRevocationChange {
 func TestPlanPluginRevocation_EmbedsASignedList(t *testing.T) {
 	t.Parallel()
 
-	authority := newRotationSigner(t)
+	authority := newListSigner(t)
 	g, fs := revocationProject(t, authority, true)
 	manifest, signature := authority.list(t, 2)
 
@@ -128,7 +128,7 @@ func TestPlanPluginRevocation_RefusesASealedFile(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{pluginfeature.RevocationListFile, pluginfeature.RevocationSignatureFile} {
-		authority := newRotationSigner(t)
+		authority := newListSigner(t)
 		g, fs := revocationProject(t, authority, true)
 		rule := pluginfeature.RevocationDir + "/" + name
 		require.NoError(t, afero.WriteFile(fs, filepath.Join(g.config.Path, ".gtb", "ignore"), []byte(rule+" sealed\n"), DefaultFileMode))
@@ -140,34 +140,34 @@ func TestPlanPluginRevocation_RefusesASealedFile(t *testing.T) {
 	}
 }
 
-func TestPlanPluginRevocation_RefusesWithoutARotationAuthority(t *testing.T) {
+func TestPlanPluginRevocation_RefusesWithoutARevocationAuthority(t *testing.T) {
 	t.Parallel()
 
-	authority := newRotationSigner(t)
+	authority := newListSigner(t)
 	manifest, signature := authority.list(t, 1)
 	url := "https://keys.phpboyscout.uk/tool/plugin-rotate-keys.json"
 
-	for name, project := range map[string]func(*testing.T) *Generator{
-		"release signing off": func(t *testing.T) *Generator {
+	for hint, project := range map[string]func(*testing.T) *Generator{
+		"gtb enable signing": func(t *testing.T) *Generator {
 			g, _ := revocationProject(t, authority, false)
 
 			return g
 		},
-		"no rotation key": func(t *testing.T) *Generator {
+		"--revocation-authority": func(t *testing.T) *Generator {
 			g, fs := revocationProject(t, authority, true)
-			require.NoError(t, fs.Remove("/proj/"+signingRotationDir+"/authority.pub"))
+			require.NoError(t, fs.Remove(revocationFile(pluginfeature.RevocationAuthorityFile)))
 
 			return g
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(hint, func(t *testing.T) {
 			t.Parallel()
 
 			g := project(t)
 
 			_, err := g.PlanPluginRevocation(planList(manifest, signature))
 			require.ErrorIs(t, err, ErrPluginRevocationAuthority)
-			assert.Contains(t, errors.FlattenHints(err), "gtb enable signing")
+			assert.Contains(t, errors.FlattenHints(err), hint)
 
 			_, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &url})
 			require.ErrorIs(t, err, ErrPluginRevocationAuthority)
@@ -178,8 +178,8 @@ func TestPlanPluginRevocation_RefusesWithoutARotationAuthority(t *testing.T) {
 func TestPlanPluginRevocation_RefusesAListTheHostShouldNotCarry(t *testing.T) {
 	t.Parallel()
 
-	authority := newRotationSigner(t)
-	stranger := newRotationSigner(t)
+	authority := newListSigner(t)
+	stranger := newListSigner(t)
 
 	for name, list := range map[string]func(t *testing.T) ([]byte, []byte, string){
 		"signed by another key": func(t *testing.T) ([]byte, []byte, string) {
@@ -213,7 +213,7 @@ func TestPlanPluginRevocation_RefusesAListTheHostShouldNotCarry(t *testing.T) {
 			assert.Contains(t, err.Error(), reason)
 			assert.Contains(t, err.Error(), "revoke.json")
 
-			exists, _ := afero.DirExists(fs, "/proj/"+pluginfeature.RevocationDir)
+			exists, _ := afero.Exists(fs, revocationFile(pluginfeature.RevocationListFile))
 			assert.False(t, exists, "nothing is written")
 		})
 	}
@@ -222,7 +222,7 @@ func TestPlanPluginRevocation_RefusesAListTheHostShouldNotCarry(t *testing.T) {
 func TestPlanPluginRevocation_AReRunReplacesOnlyAnOlderList(t *testing.T) {
 	t.Parallel()
 
-	authority := newRotationSigner(t)
+	authority := newListSigner(t)
 	g, fs := revocationProject(t, authority, true)
 
 	embed := func(epoch uint64) error {
@@ -260,7 +260,7 @@ func TestPlanPluginRevocation_ANewListCarriesEveryOldRevoke(t *testing.T) {
 
 	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-	authority := newRotationSigner(t)
+	authority := newListSigner(t)
 	build := func(l *revocation.List) { l.Builds = []revocation.Build{{Digest: digest, Since: revocationNow}} }
 	version := func(l *revocation.List) {
 		l.HostVersions = []revocation.HostVersion{{Version: "0.61.0", Since: revocationNow}}
@@ -305,7 +305,7 @@ func TestPlanPluginRevocation_ANewListCarriesEveryOldRevoke(t *testing.T) {
 func TestPlanPluginRevocation_RefusesAnEmbeddedPairItCannotRead(t *testing.T) {
 	t.Parallel()
 
-	authority := newRotationSigner(t)
+	authority := newListSigner(t)
 	manifest, signature := authority.list(t, 2)
 	_, otherSignature := authority.list(t, 1)
 
@@ -335,7 +335,8 @@ func TestPlanPluginRevocation_RefusesAnEmbeddedPairItCannotRead(t *testing.T) {
 			_, err := g.PlanPluginRevocation(planList(next, nextSignature))
 			require.ErrorIs(t, err, ErrPluginRevocationEmbedded)
 			assert.Contains(t, err.Error(), tc.names)
-			assert.Contains(t, errors.FlattenHints(err), "Delete both")
+			assert.Contains(t, errors.FlattenHints(err), "from version control")
+			assert.NotContains(t, errors.FlattenHints(err), "elete", "deleting the list would skip the check on what it revokes")
 		})
 	}
 }
@@ -358,7 +359,7 @@ func (f renameFailing) Rename(oldname, newname string) error {
 func TestPluginRevocationPlan_PutsTheOldSignatureBackWhenTheListCannotBeWritten(t *testing.T) {
 	t.Parallel()
 
-	authority := newRotationSigner(t)
+	authority := newListSigner(t)
 	g, fs := revocationProject(t, authority, true)
 
 	oldList, oldSignature := authority.list(t, 1)
@@ -386,7 +387,7 @@ func TestPluginRevocationPlan_PutsTheOldSignatureBackWhenTheListCannotBeWritten(
 func TestPlanPluginRevocation_RecordsTheKeysSite(t *testing.T) {
 	t.Parallel()
 
-	authority := newRotationSigner(t)
+	authority := newListSigner(t)
 	g, fs := revocationProject(t, authority, true)
 	url := "https://keys.phpboyscout.uk/tool/plugin-rotate-keys.json"
 	urlPath := revocationFile(pluginfeature.RevocationURLFile)
@@ -412,4 +413,181 @@ func TestPlanPluginRevocation_RecordsTheKeysSite(t *testing.T) {
 		_, err = g.PlanPluginRevocation(PluginRevocationChange{URL: &bad})
 		require.ErrorIs(t, err, pluginfeature.ErrRevocationURL, bad)
 	}
+}
+
+func revokeBuild(digest string) func(*revocation.List) {
+	return func(l *revocation.List) {
+		l.Builds = append(l.Builds, revocation.Build{Digest: digest, Since: revocationNow})
+	}
+}
+
+// Changing the key checks the old list with the old key and the new list with
+// the new one, because users who update keep only what the new list says.
+func TestPlanPluginRevocation_ANewAuthorityNeedsAListThatKeepsEveryRevoke(t *testing.T) {
+	t.Parallel()
+
+	const digest = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+
+	old, next := newListSigner(t), newListSigner(t)
+	oldList, oldSignature := old.list(t, 2, revokeBuild(digest))
+
+	for name, tc := range map[string]struct {
+		change func(t *testing.T) PluginRevocationChange
+		is     error
+		want   string
+	}{
+		"no list": {
+			change: func(*testing.T) PluginRevocationChange { return PluginRevocationChange{} },
+			is:     ErrPluginRevocationNewKey, want: pluginfeature.RevocationListFile,
+		},
+		"a list the old key signed": {
+			change: func(t *testing.T) PluginRevocationChange { return planList(old.list(t, 3, revokeBuild(digest))) },
+			is:     ErrPluginRevocationList, want: "signature",
+		},
+		"a list that drops a revoke": {
+			change: func(t *testing.T) PluginRevocationChange { return planList(next.list(t, 3)) },
+			is:     ErrPluginRevocationList, want: "build " + digest,
+		},
+		"an equal epoch": {
+			change: func(t *testing.T) PluginRevocationChange { return planList(next.list(t, 2, revokeBuild(digest))) },
+			is:     ErrPluginRevocationEpoch, want: "epoch 2",
+		},
+		"a full list": {
+			change: func(t *testing.T) PluginRevocationChange { return planList(next.list(t, 3, revokeBuild(digest))) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			g, fs := revocationProject(t, old, true)
+			require.NoError(t, afero.WriteFile(fs, revocationFile(pluginfeature.RevocationListFile), oldList, 0o600))
+			require.NoError(t, afero.WriteFile(fs, revocationFile(pluginfeature.RevocationSignatureFile), oldSignature, 0o600))
+
+			change := tc.change(t)
+			change.Authority = []byte(next.public + "\n")
+
+			plan, err := g.PlanPluginRevocation(change)
+			if tc.is != nil {
+				require.ErrorIs(t, err, tc.is)
+				assert.Contains(t, err.Error(), tc.want)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.NoError(t, plan.Write())
+
+			got, err := afero.ReadFile(fs, revocationFile(pluginfeature.RevocationAuthorityFile))
+			require.NoError(t, err)
+			assert.Equal(t, next.public+"\n", string(got))
+		})
+	}
+}
+
+func TestPlanPluginRevocation_ANewAuthorityAndNameStartAgainAtEpochOne(t *testing.T) {
+	t.Parallel()
+
+	old, next := newListSigner(t), newListSigner(t)
+	g, fs := revocationProject(t, old, true)
+	list, signature := old.list(t, 4, func(l *revocation.List) { l.Tool = "oldname" })
+	require.NoError(t, afero.WriteFile(fs, revocationFile(pluginfeature.RevocationListFile), list, 0o600))
+	require.NoError(t, afero.WriteFile(fs, revocationFile(pluginfeature.RevocationSignatureFile), signature, 0o600))
+
+	change := planList(next.list(t, 1))
+	change.Authority = []byte(next.public)
+
+	_, err := g.PlanPluginRevocation(change)
+	require.NoError(t, err)
+}
+
+func TestPlanPluginRevocation_TheAuthorityOnItsOwn(t *testing.T) {
+	t.Parallel()
+
+	authority, other := newListSigner(t), newListSigner(t)
+
+	project := func(t *testing.T, embedded bool, files map[string]string) *Generator {
+		t.Helper()
+
+		g, fs := revocationProject(t, authority, true)
+		if !embedded {
+			require.NoError(t, fs.Remove(revocationFile(pluginfeature.RevocationAuthorityFile)))
+		}
+
+		for name, body := range files {
+			require.NoError(t, afero.WriteFile(fs, revocationFile(name), []byte(body), 0o600))
+		}
+
+		return g
+	}
+
+	change := func(key string) PluginRevocationChange { return PluginRevocationChange{Authority: []byte(key)} }
+
+	plan, err := project(t, false, nil).PlanPluginRevocation(change(authority.public))
+	require.NoError(t, err, "a project that never had one")
+	require.NoError(t, plan.Write())
+	assert.Equal(t, []string{pluginfeature.RevocationDir + "/" + pluginfeature.RevocationAuthorityFile}, plan.Added)
+
+	plan, err = project(t, true, nil).PlanPluginRevocation(change(other.public))
+	require.NoError(t, err, "nothing was ever revoked, so there is nothing to carry over")
+	require.NoError(t, plan.Write())
+
+	site := map[string]string{pluginfeature.RevocationURLFile: "https://keys.phpboyscout.uk/x\n"}
+
+	plan, err = project(t, true, site).PlanPluginRevocation(change("untrusted comment: the same key\n" + authority.public + "\n"))
+	require.NoError(t, err, "the same key again is no change")
+	require.NoError(t, plan.Write())
+	assert.Empty(t, plan.Added)
+
+	_, err = project(t, true, site).PlanPluginRevocation(change(other.public))
+	require.ErrorIs(t, err, ErrPluginRevocationNewKey, "the keys site may revoke what the project has no copy of")
+	assert.Contains(t, errors.FlattenHints(err), "--revocation-list")
+
+	_, err = project(t, true, nil).PlanPluginRevocation(change("not a key"))
+	require.ErrorIs(t, err, ErrPluginRevocationKey)
+
+	_, err = project(t, true, map[string]string{pluginfeature.RevocationAuthorityFile: "junk"}).PlanPluginRevocation(change(other.public))
+	require.ErrorIs(t, err, ErrPluginRevocationEmbedded)
+	assert.Contains(t, errors.FlattenHints(err), "from version control")
+}
+
+// An embedded list whose key has gone cannot be checked for what it revokes.
+func TestPlanPluginRevocation_RefusesANewKeyWhenTheOldOneIsMissing(t *testing.T) {
+	t.Parallel()
+
+	old, next := newListSigner(t), newListSigner(t)
+	g, fs := revocationProject(t, old, true)
+	list, signature := old.list(t, 1)
+	require.NoError(t, afero.WriteFile(fs, revocationFile(pluginfeature.RevocationListFile), list, 0o600))
+	require.NoError(t, afero.WriteFile(fs, revocationFile(pluginfeature.RevocationSignatureFile), signature, 0o600))
+	require.NoError(t, fs.Remove(revocationFile(pluginfeature.RevocationAuthorityFile)))
+
+	change := planList(next.list(t, 2))
+	change.Authority = []byte(next.public)
+
+	_, err := g.PlanPluginRevocation(change)
+	require.ErrorIs(t, err, ErrPluginRevocationEmbedded)
+	assert.Contains(t, err.Error(), pluginfeature.RevocationAuthorityFile)
+}
+
+func TestPluginRevocationPlan_PutsTheOldAuthorityBackWhenTheListCannotBeWritten(t *testing.T) {
+	t.Parallel()
+
+	old, next := newListSigner(t), newListSigner(t)
+	g, fs := revocationProject(t, old, true)
+
+	plan, err := g.PlanPluginRevocation(planList(old.list(t, 1)))
+	require.NoError(t, err)
+	require.NoError(t, plan.Write())
+
+	g.props.FS = renameFailing{Fs: fs, target: filepath.Clean(revocationFile(pluginfeature.RevocationListFile))}
+
+	change := planList(next.list(t, 2))
+	change.Authority = []byte(next.public)
+	plan, err = g.PlanPluginRevocation(change)
+	require.NoError(t, err)
+	require.Error(t, plan.Write())
+
+	got, err := afero.ReadFile(fs, revocationFile(pluginfeature.RevocationAuthorityFile))
+	require.NoError(t, err)
+	assert.Equal(t, old.public+"\n", string(got))
 }

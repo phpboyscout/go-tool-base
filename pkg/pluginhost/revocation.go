@@ -2,6 +2,7 @@ package pluginhost
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"time"
 
@@ -100,6 +101,52 @@ func (r Revocations) merge(record revocation.Record, carried []RevocationList) (
 	}
 
 	return record, learned
+}
+
+// ErrEmbeddedRevocationList is a plugin revocation list built into a tool that
+// the tool's own revocation authority did not sign.
+var ErrEmbeddedRevocationList = errors.NewSentinel("gtb.pluginhost.embedded_revocation_list",
+	"the embedded plugin revocation list is not signed by the embedded revocation authority")
+
+// CheckEmbeddedRevocationList is the check a generated project's own test runs
+// on the list it embeds. It passes when there is no list, and says nothing
+// about one made for another tool, which is how a renamed tool starts out.
+func CheckEmbeddedRevocationList(authority string, list, signature []byte) error {
+	if len(list) == 0 && len(signature) == 0 {
+		return nil
+	}
+
+	refuse := func(err error) error {
+		return errors.Wrap(errors.Join(ErrEmbeddedRevocationList, err),
+			"restore the plugin-revocation directory from version control, then run gtb enable plugins again")
+	}
+
+	key, err := revocation.NewAuthority(authority)
+	if err != nil {
+		return refuse(err)
+	}
+
+	tool, err := listTool(list)
+	if err != nil {
+		return refuse(err)
+	}
+
+	if _, err := key.Verify(tool, list, signature); err != nil {
+		return refuse(err)
+	}
+
+	return nil
+}
+
+// listTool is the tool an unverified list says it is for.
+func listTool(list []byte) (string, error) {
+	var named struct {
+		Tool string `json:"tool"`
+	}
+
+	err := json.Unmarshal(list, &named)
+
+	return named.Tool, err
 }
 
 func mergeOne(authority *revocation.Authority, tool string, record revocation.Record, list RevocationList) (revocation.Record, bool, error) {

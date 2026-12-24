@@ -47,13 +47,15 @@ const (
 const TrustKeysDir = "internal/trustkeys/plugins"
 
 // RevocationDir is the trust-keys package's plugin revocation directory,
-// relative to the project root. gtb enable plugins writes the list, its
-// signature and the keys-site URL into it (spec 0223 D74, D75).
+// relative to the project root. gtb enable plugins writes the key that signs the
+// tool's lists, the list, its signature and the keys-site URL into it (spec 0223
+// D74, D75).
 const RevocationDir = "internal/trustkeys/plugin-revocation"
 
 // The revocation directory's files. The names match signing-trust's
-// rotation files, which this package may not import (spec 0227 D3).
+// revocation files, which this package may not import (spec 0227 D3).
 const (
+	RevocationAuthorityFile = "authority.pub"
 	RevocationListFile      = "revocations.json"
 	RevocationSignatureFile = RevocationListFile + ".minisig"
 	RevocationURLFile       = "url"
@@ -68,6 +70,9 @@ const (
 
 //go:embed plugins.go.tmpl
 var trustKeysPlugins string
+
+//go:embed plugins_test.go.tmpl
+var trustKeysPluginsTest string
 
 // Feature is the plugin host as a scaffold.Feature.
 type Feature struct{}
@@ -112,6 +117,7 @@ func (f Feature) Spec(values map[string]string) (scaffold.Spec, error) {
 		Commands: []string{"plugin", "plugins"},
 		Files: []scaffold.File{
 			{Path: "internal/trustkeys/plugins.go", Body: trustKeysPlugins},
+			{Path: "internal/trustkeys/plugins_test.go", Body: trustKeysPluginsTest},
 			{Path: TrustKeysDir + "/.gitkeep"},
 			{Path: TrustKeysDir + "/partners/.gitkeep"},
 			{Path: RevocationDir + "/.gitkeep"},
@@ -136,6 +142,7 @@ func (f Feature) Spec(values map[string]string) (scaffold.Spec, error) {
 				{Name: "KeySource", Const: constKeySource},
 				{Name: "Keys", Call: &scaffold.Call{Package: trustKeys, Func: "PluginKeys"}},
 				{Name: "Partners", Call: &scaffold.Call{Package: trustKeys, Func: "PluginPartners"}},
+				{Name: "RevocationAuthority", Call: &scaffold.Call{Package: trustKeys, Func: "PluginRevocationAuthority"}},
 				{Name: "RevocationList", Call: &scaffold.Call{Package: trustKeys, Func: "PluginRevocationList"}},
 				{Name: "RevocationListSignature", Call: &scaffold.Call{Package: trustKeys, Func: "PluginRevocationListSignature"}},
 				{Name: "RevocationListURL", Call: &scaffold.Call{Package: trustKeys, Func: "PluginRevocationListURL"}},

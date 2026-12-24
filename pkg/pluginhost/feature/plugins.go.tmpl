@@ -49,11 +49,20 @@ func PluginPartners() []props.PluginPartner {
 	return out
 }
 
-// revocationFS embeds the plugin revocation list, its signature and the keys
-// site's URL. Each is optional, so the directory may hold only its .gitkeep.
+// revocationFS embeds the plugin revocation authority, the list it signed, the
+// signature and the keys site's URL. Each is optional, so the directory may hold only its .gitkeep.
 //
 //go:embed all:plugin-revocation
 var revocationFS embed.FS
+
+// PluginRevocationAuthority is the minisign public key that signs the tool's
+// plugin revocation lists, empty when there is none. Set it with gtb enable
+// plugins --revocation-authority.
+func PluginRevocationAuthority() string {
+	b, _ := revocationFS.ReadFile("plugin-revocation/authority.pub")
+
+	return string(b)
+}
 
 // PluginRevocationList is the plugin revocation list the tool was built with,
 // nil when there is none. Set it with gtb enable plugins --revocation-list.
@@ -63,7 +72,7 @@ func PluginRevocationList() []byte {
 	return b
 }
 
-// PluginRevocationListSignature is the rotation authority's signature over
+// PluginRevocationListSignature is the revocation authority's signature over
 // PluginRevocationList.
 func PluginRevocationListSignature() []byte {
 	b, _ := revocationFS.ReadFile("plugin-revocation/revocations.json.minisig")

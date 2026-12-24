@@ -26,7 +26,7 @@ func TestPluginRevocationAccessorsAsBuilt(t *testing.T) {
 		t.Skipf("`go` not on PATH: %v", err)
 	}
 
-	authority := newRotationSigner(t)
+	authority := newListSigner(t)
 	g, memFS := revocationProject(t, authority, true)
 	manifest, signature := authority.list(t, 3)
 	url := "https://keys.phpboyscout.uk/tool/plugin-revocations.json"
@@ -44,7 +44,10 @@ func TestPluginRevocationAccessorsAsBuilt(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, body, 0o600))
 	}
 
-	for _, name := range []string{pluginfeature.RevocationListFile, pluginfeature.RevocationSignatureFile, pluginfeature.RevocationURLFile} {
+	for _, name := range []string{
+		pluginfeature.RevocationAuthorityFile, pluginfeature.RevocationListFile,
+		pluginfeature.RevocationSignatureFile, pluginfeature.RevocationURLFile,
+	} {
 		body, err := afero.ReadFile(memFS, revocationFile(name))
 		require.NoError(t, err)
 		write(filepath.Join(filepath.Base(pluginfeature.RevocationDir), name), body)
@@ -78,6 +81,9 @@ func TestAccessors(t *testing.T) {
 	if err := pluginfeature.CheckRevocationURL(PluginRevocationListURL()); err != nil {
 		t.Fatalf("the host refuses the URL gtb wrote: %%v", err)
 	}
+	if got := PluginRevocationAuthority(); got != %q {
+		t.Fatalf("authority: got %%q", got)
+	}
 	if !bytes.Equal(PluginRevocationList(), []byte(%q)) {
 		t.Fatal("the list is not the one gtb wrote")
 	}
@@ -85,7 +91,7 @@ func TestAccessors(t *testing.T) {
 		t.Fatal("the signature is not the one gtb wrote")
 	}
 }
-`, url, manifest, signature)))
+`, url, authority.public+"\n", manifest, signature)))
 
 	cmd := exec.CommandContext(t.Context(), "go", "test", "./...")
 	cmd.Dir = dir

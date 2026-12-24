@@ -2,7 +2,6 @@ package pluginhost
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -201,13 +200,10 @@ func (h *Host) checkRevocation(ctx context.Context) setup.CheckResult {
 // embeddedListTool is the tool the embedded list says it is for, "" when there
 // is no list to read. A renamed tool still carries its old name here.
 func (h *Host) embeddedListTool() string {
-	var list struct {
-		Tool string `json:"tool"`
-	}
-
-	if err := json.Unmarshal(h.Tool.Plugins.RevocationList, &list); err != nil {
+	tool, err := listTool(h.Tool.Plugins.RevocationList)
+	if err != nil {
 		return ""
 	}
 
-	return list.Tool
+	return tool
 }

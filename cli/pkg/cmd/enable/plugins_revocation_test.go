@@ -30,9 +30,8 @@ const (
 
 var revokedSince = time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 
-// writeRevocationList writes a list at epoch signed by a new rotation key,
-// with its signature beside it, and puts the key in the project's rotation
-// directory.
+// writeRevocationList writes a list at epoch signed by a new authority
+// key, with its signature beside it, and embeds the key in the project.
 func writeRevocationList(t *testing.T, fs afero.Fs, src string, epoch uint64) {
 	t.Helper()
 
@@ -41,7 +40,7 @@ func writeRevocationList(t *testing.T, fs afero.Fs, src string, epoch uint64) {
 
 	key, err := minisign.NewPublicKey(pub)
 	require.NoError(t, err)
-	require.NoError(t, afero.WriteFile(fs, "/work/internal/trustkeys/rotation/authority.pub", []byte(key.Encode()+"\n"), 0o600))
+	require.NoError(t, afero.WriteFile(fs, "/work/"+pluginfeature.RevocationDir+"/"+pluginfeature.RevocationAuthorityFile, []byte(key.Encode()+"\n"), 0o600))
 
 	authority, err := revocation.NewAuthority(key.Encode())
 	require.NoError(t, err)
@@ -84,7 +83,7 @@ func TestEnablePlugins_EmbedsARevocationList(t *testing.T) {
 	assert.True(t, featureEnabled(t, p, "plugins"))
 
 	root := readFile(t, fs, "/work/pkg/cmd/root/cmd.go")
-	for _, accessor := range []string{"PluginRevocationList()", "PluginRevocationListSignature()", "PluginRevocationListURL()"} {
+	for _, accessor := range []string{"PluginRevocationAuthority()", "PluginRevocationList()", "PluginRevocationListSignature()", "PluginRevocationListURL()"} {
 		assert.Contains(t, root, accessor, "the root always wires the revocation accessors")
 	}
 
@@ -170,6 +169,14 @@ func TestEnablePlugins_RefusesRevocationFlags(t *testing.T) {
 			manifest: hostManifest, args: []string{"--revocation-url", keysSite},
 			want: generator.ErrPluginRevocationAuthority, hint: "gtb enable signing",
 		},
+		"an authority without release signing": {
+			manifest: hostManifest, args: []string{"--revocation-authority", "/work/" + pluginfeature.RevocationDir + "/" + pluginfeature.RevocationAuthorityFile},
+			want: generator.ErrPluginRevocationAuthority, hint: "gtb enable signing",
+		},
+		"an authority file that is not there": {
+			manifest: signedHostManifest, args: []string{"--revocation-authority", "/nowhere.pub"},
+			want: afero.ErrFileNotFound,
+		},
 		"an empty keys site": {
 			manifest: signedHostManifest, args: []string{"--revocation-url", ""},
 			want: ErrPluginFlags, hint: pluginfeature.RevocationDir,
@@ -192,8 +199,10 @@ func TestEnablePlugins_RefusesRevocationFlags(t *testing.T) {
 			assert.Contains(t, errors.FlattenHints(err), tc.hint)
 			assert.False(t, featureEnabled(t, p, "plugins"), "nothing is enabled")
 
-			exists, _ := afero.DirExists(fs, "/work/"+pluginfeature.RevocationDir)
-			assert.False(t, exists, "nothing is written")
+			for _, name := range []string{pluginfeature.RevocationListFile, pluginfeature.RevocationURLFile} {
+				exists, _ := afero.Exists(fs, "/work/"+pluginfeature.RevocationDir+"/"+name)
+				assert.False(t, exists, "nothing is written")
+			}
 		})
 	}
 }

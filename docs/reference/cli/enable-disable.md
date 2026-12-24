@@ -224,6 +224,7 @@ the host's link and keeps its keys and options for the next `enable`.
 | `--email` | — | The plugin key's email. Checked against the keys, and printed into the `sigillum` commands. |
 | `--backend` | `aws-kms` | `aws-kms` or `local`, printed into the `sigillum keys mint` command. |
 | `--key-id` | — | The key id, ARN or PEM path printed into the `sigillum keys mint` command. |
+| `--revocation-authority` | — | The minisign public key that signs the tool's plugin revocation lists, as a `.pub` file. Copied to `internal/trustkeys/plugin-revocation/authority.pub`. |
 | `--revocation-list` | — | A plugin revocation list to embed, with its signature beside it as `<file>.minisig`. Copied to `internal/trustkeys/plugin-revocation/`. |
 | `--revocation-url` | — | Where the keys site publishes the current plugin revocation list. Written to `internal/trustkeys/plugin-revocation/url`. |
 
@@ -238,11 +239,15 @@ What it checks, all before writing anything:
 - With `external` or `both`, every plugin key carries the same one email, which
   is where the host looks the key up over WKD. `--email` must match it.
 - `--no-key` with verification on, or with a key, is refused.
-- `--revocation-list` and `--revocation-url` need a rotation authority: release
-  signing on and a minisign key in `internal/trustkeys/rotation/`. Without one,
-  both are refused and the error points at `gtb enable signing`.
-- With verification off, both are accepted with a warning: that tool reads no list.
-- The list is signed by a rotation authority key and names this tool.
+- The three `--revocation` flags need release signing. Without it they are refused
+  and the error points at `gtb enable signing`.
+- `--revocation-list` and `--revocation-url` need a revocation authority, embedded
+  already or given in the same run.
+- A different `--revocation-authority` needs a `--revocation-list` in the same run
+  when the project embeds a list or names a keys site.
+- With verification off, all three are accepted with a warning: that tool reads no list.
+- The list is signed by the revocation authority and names this tool. With a new
+  authority, the new list is checked with the new key and the embedded one with the old.
 - The list revokes everything the embedded one does. The refusal names each key,
   build or version it leaves out.
 - The list's epoch is higher than the one already embedded, unless the tool was
@@ -263,15 +268,17 @@ already embedded with other content is refused. Removing a key is a deliberate
 edit of `internal/trustkeys/plugins/`.
 
 A newer `--revocation-list` is the one exception to that rule: it replaces the
-embedded list. gtb writes the signature first and the list last, and puts the
-old signature back if the list cannot be written. If the two files ever stop
+embedded list. If one of the files
+cannot be written, gtb puts the earlier ones back. If the files ever stop
 matching, for example after a crash between them, the next run refuses them and
-names the file; delete both and run it again. A re-run without the flag keeps
+names the file. Restore the directory from version control and run it again.
+Don't delete the list: the next one is checked against what it revokes. The
+project also gets a test, `internal/trustkeys/plugins_test.go`, that fails when
+the embedded list and key don't belong together. A re-run without the flag keeps
 the list. A different `--revocation-url` is refused like any other changed file.
 
-To withdraw the embedded list or the keys site, delete its files under
-`internal/trustkeys/plugin-revocation/`. `disable plugins` keeps them, and they
-do nothing until the next `enable`. If the tool has no update feature, the
+To stop using the keys site, delete `internal/trustkeys/plugin-revocation/url`. `disable plugins` keeps the
+files in that directory, and they do nothing until the next `enable`. If the tool has no update feature, the
 command says that the keys site is then fetched only by `plugin trust`. See
 [Revoking a key, a build or a version](../../explanation/components/plugins.md#revoking-a-key-a-build-or-a-version).
 `gtb generate` takes neither flag: a new tool has no plugin key to revoke yet.

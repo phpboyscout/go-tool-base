@@ -39,6 +39,7 @@ type pluginsOptions struct {
 	Email           string
 	Backend         string
 	KeyID           string
+	RevocationKey   string
 	RevocationList  string
 	RevocationURL   string
 }
@@ -72,18 +73,21 @@ key, which needs --allow-unverified.
 gtb mints nothing. With no plugin key it prints the sigillum commands that
 make one; --backend, --key-id and --email fill them in.
 
---revocation-list embeds a plugin revocation list, with its signature beside
-it as <file>.minisig. It must be signed by the tool's rotation authority,
-name the tool, be newer than the list already embedded and carry everything
-that list revokes.
---revocation-url records where the keys site publishes the current list. Both
-need release signing (gtb enable signing), whose rotation key verifies the
-list. Delete the files under internal/trustkeys/plugin-revocation/ to
-withdraw either.`,
+--revocation-authority embeds the minisign public key that signs the tool's
+plugin revocation lists. It needs release signing (gtb enable signing).
+--revocation-list embeds a list, with its signature beside it as
+<file>.minisig. It must be signed by the revocation authority, name the tool,
+be newer than the list already embedded and carry everything that list
+revokes.
+--revocation-url records where the keys site publishes the current list.
+
+To change the revocation authority, give the new key and a list signed with it
+in one command. gtb checks that list against the one the old key signed.`,
 		Example: `  gtb enable plugins --public-key plugin-key.asc
   gtb enable plugins --public-key plugin-key.asc --key-source both
   gtb enable plugins --partner acme.asc --endorsement acme.asc.endorsement
   gtb enable plugins --allow-unverified --no-key
+  gtb enable plugins --revocation-authority authority.pub
   gtb enable plugins --revocation-list revocations.json --revocation-url https://keys.acme.test/tool/plugin-revocations.json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -103,7 +107,8 @@ withdraw either.`,
 	f.StringVar(&opts.Email, "email", "", "The plugin key's email, checked against the keys and printed into the sigillum commands")
 	f.StringVar(&opts.Backend, "backend", "", "sigillum backend for the printed mint command: "+strings.Join(generator.SigningBackends(), " or "))
 	f.StringVar(&opts.KeyID, "key-id", "", "Key id, ARN or PEM path for the printed mint command")
-	f.StringVar(&opts.RevocationList, "revocation-list", "", "A plugin revocation list to embed, signed by the rotation authority, with its signature at <file>.minisig")
+	f.StringVar(&opts.RevocationKey, "revocation-authority", "", "The minisign public key that signs the tool's plugin revocation lists, as a .pub file; needs release signing")
+	f.StringVar(&opts.RevocationList, "revocation-list", "", "A plugin revocation list to embed, signed by the revocation authority, with its signature at <file>.minisig")
 	f.StringVar(&opts.RevocationURL, "revocation-url", "", "Where the keys site publishes the plugin revocation list, fetched by plugin trust and the update check")
 
 	return setup.Wrap("", cmd)
@@ -306,10 +311,19 @@ func (p pluginPlans) write() error {
 	return p.revocation.Write()
 }
 
-// planPluginRevocation checks --revocation-list and --revocation-url
+// planPluginRevocation checks the --revocation flags
 // (spec 0223 D74, D75) before anything is written.
 func planPluginRevocation(cmd *cobra.Command, fs afero.Fs, gen *generator.Generator, opts *pluginsOptions) (*generator.PluginRevocationPlan, error) {
 	change := generator.PluginRevocationChange{ListName: opts.RevocationList}
+
+	if opts.RevocationKey != "" {
+		key, err := afero.ReadFile(fs, opts.RevocationKey)
+		if err != nil {
+			return nil, errors.Wrapf(err, "reading revocation authority %s", opts.RevocationKey)
+		}
+
+		change.Authority = key
+	}
 
 	if opts.RevocationList != "" {
 		list, signature, err := generator.ReadPluginRevocationList(fs, opts.RevocationList)
