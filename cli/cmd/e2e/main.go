@@ -41,7 +41,6 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/cmd/regenerate"
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/cmd/remove"
 	tmplcmd "gitlab.com/phpboyscout/go-tool-base/cli/pkg/cmd/template"
-	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/version"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/cmd/root"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -136,7 +135,7 @@ func newTestRoot() (*setup.Command, *props.Props, error) {
 
 	p, err := props.New(tool, l, afero.NewOsFs(),
 		props.WithAssets(props.NewAssets(props.AssetMap{"root": &assets})),
-		props.WithVersion(version.Get()),
+		props.WithVersion(toolVersion()),
 	)
 	if err != nil {
 		return nil, nil, err

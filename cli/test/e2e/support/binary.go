@@ -22,6 +22,10 @@ var (
 	pluginBuildOnce  sync.Once
 	pluginBuildErr   error
 
+	checkingPluginPath     string
+	checkingPluginOnce     sync.Once
+	checkingPluginBuildErr error
+
 	unverifiedBinaryPath string
 	unverifiedBuildOnce  sync.Once
 	unverifiedBuildErr   error
@@ -80,6 +84,18 @@ func PluginBinaryPath() (string, error) {
 	return pluginBinaryPath, pluginBuildErr
 }
 
+// CheckingPluginBinaryPath returns the path to noddy built to refuse a revoked
+// version of its host, by the lists authority signs. It is built on first
+// call, so every caller passes the same authority.
+func CheckingPluginBinaryPath(authority string) (string, error) {
+	checkingPluginOnce.Do(func() {
+		checkingPluginPath, checkingPluginBuildErr = buildBinary("noddy", "./cmd/e2e/noddy",
+			"-ldflags", "-X main.revocationAuthority="+authority)
+	})
+
+	return checkingPluginPath, checkingPluginBuildErr
+}
+
 // buildBinary compiles target into a fresh temp directory and returns the
 // resulting executable path.
 func buildBinary(name, target string, flags ...string) (string, error) {
@@ -108,7 +124,7 @@ func CleanupBinary() {
 		_ = os.RemoveAll(filepath.Dir(binaryPath))
 	}
 
-	for _, path := range []string{generatorBinaryPath, pluginBinaryPath, unverifiedBinaryPath} {
+	for _, path := range []string{generatorBinaryPath, pluginBinaryPath, checkingPluginPath, unverifiedBinaryPath} {
 		if path != "" {
 			_ = os.RemoveAll(filepath.Dir(path))
 		}

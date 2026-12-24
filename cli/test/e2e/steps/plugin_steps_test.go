@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
@@ -48,6 +49,8 @@ func initPluginSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a new build of the plugin "([^"]*)" signed by the plugin key$`, aNewBuildOfThePlugin)
 	ctx.Step(`^a revocation list beside the plugin "([^"]*)" revokes the plugin key$`, aRevocationListBesideThePlugin)
 	ctx.Step(`^a revocation list beside the plugin "([^"]*)" revokes its build$`, aRevocationListRevokesTheBuild)
+	ctx.Step(`^a revocation list beside the plugin "([^"]*)" revokes version "([^"]*)" of the tool$`, aRevocationListRevokesTheVersion)
+	ctx.Step(`^the noddy plugin is installed, built to refuse a revoked version of the tool$`, theCheckingNoddyPluginIsInstalled)
 	ctx.Step(`^the noddy plugin is installed signed by the plugin key$`, theNoddyPluginIsInstalled)
 	ctx.Step(`^the noddy plugin is installed unsigned$`, theNoddyPluginIsInstalledUnsigned)
 	ctx.Step(`^the gtb binary is built with plugin verification off$`, theBinaryIsBuiltUnverified)
@@ -157,12 +160,35 @@ func installBuild(path, marker string, key *openpgp.Entity) error {
 // theNoddyPluginIsInstalled puts the real test plugin (cli/cmd/e2e/noddy) in
 // the plugin directory, signed by the scenario's plugin key.
 func theNoddyPluginIsInstalled(ctx context.Context) error {
-	pw, err := getPluginWorld(ctx)
+	built, err := support.PluginBinaryPath()
 	if err != nil {
 		return err
 	}
 
-	built, err := support.PluginBinaryPath()
+	return installNoddy(ctx, built)
+}
+
+// checkingNoddy is noddy with the run's authority built in.
+var checkingNoddy = sync.OnceValues(func() (string, error) {
+	authority, err := revocationAuthority()
+	if err != nil {
+		return "", err
+	}
+
+	return support.CheckingPluginBinaryPath(authority.public)
+})
+
+func theCheckingNoddyPluginIsInstalled(ctx context.Context) error {
+	built, err := checkingNoddy()
+	if err != nil {
+		return err
+	}
+
+	return installNoddy(ctx, built)
+}
+
+func installNoddy(ctx context.Context, built string) error {
+	pw, err := getPluginWorld(ctx)
 	if err != nil {
 		return err
 	}
@@ -264,30 +290,54 @@ func aRevocationListRevokesTheBuild(ctx context.Context, name string) error {
 	})
 }
 
+// aRevocationListRevokesTheVersion revokes a version of the tool, which only a
+// plugin's own check acts on (spec 0223 D84).
+func aRevocationListRevokesTheVersion(ctx context.Context, name, version string) error {
+	return putRevocationList(ctx, name, revocation.List{
+		HostVersions: []revocation.HostVersion{{Version: version, Since: revokedAt()}},
+	})
+}
+
 func revokedAt() time.Time { return time.Now().Add(-time.Hour).UTC().Truncate(time.Second) }
 
-// putRevocationList signs list with a fresh rotation authority, which the
-// binary is then built to trust, and puts it beside the plugin, where an
-// offline host finds it (spec 0223 D65).
-func putRevocationList(ctx context.Context, name string, list revocation.List) error {
+type listAuthority struct {
+	public  string
+	private ed25519.PrivateKey
+}
+
+// revocationAuthority is the run's one authority, since a plugin that checks
+// its host has the public half built in.
+var revocationAuthority = sync.OnceValues(func() (listAuthority, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		return err
+		return listAuthority{}, err
 	}
 
-	authority, err := minisign.NewPublicKey(pub)
+	key, err := minisign.NewPublicKey(pub)
+	if err != nil {
+		return listAuthority{}, err
+	}
+
+	return listAuthority{public: key.Encode(), private: priv}, nil
+})
+
+// putRevocationList signs list with the run's authority, which the binary is
+// then built to trust, and puts it beside the plugin, where an offline host
+// finds it (spec 0223 D65).
+func putRevocationList(ctx context.Context, name string, list revocation.List) error {
+	authority, err := revocationAuthority()
 	if err != nil {
 		return err
 	}
 
 	list.Schema, list.Tool, list.Epoch, list.IssuedAt = revocation.Schema, "gtb", 1, time.Now()
 
-	signed, sig, err := revocation.Sign(priv, list, nil)
+	signed, sig, err := revocation.Sign(authority.private, list, nil)
 	if err != nil {
 		return err
 	}
 
-	getCLIWorld(ctx).envVars[pluginAuthorityEnv] = authority.Encode()
+	getCLIWorld(ctx).envVars[pluginAuthorityEnv] = authority.public
 
 	listPath, sigPath := pluginhost.RevocationFiles(pluginPath(ctx, name))
 	if err := os.WriteFile(listPath, signed, 0o600); err != nil {

@@ -71,6 +71,26 @@ Feature: Plugin trust
     And stderr contains "sha256:"
     When I run gtb with "plugin trust heavy"
     Then the exit code is not 0
+    Given a new build of the plugin "heavy" signed by the plugin key
+    And I run gtb with "plugin trust heavy"
+    When I run gtb with "heavy echo hello"
+    Then the exit code is 0
+    And stdout contains "hello"
+
+  Scenario: A plugin built to check its host refuses a revoked version of the tool, and runs on another
+    Given the noddy plugin is installed, built to refuse a revoked version of the tool
+    And a revocation list beside the plugin "noddy" revokes version "1.2.3" of the tool
+    And I set environment variable "GTB_E2E_VERSION" to "1.2.4"
+    And I run gtb with "plugin trust noddy"
+    When I run gtb with "noddy echo hello"
+    Then the exit code is 0
+    And stdout contains "hello"
+    Given I set environment variable "GTB_E2E_VERSION" to "1.2.3"
+    When I run gtb with "noddy echo hello"
+    Then the exit code is not 0
+    And stdout does not contain "hello"
+    And stderr contains "noddy does not run on gtb v1.2.3: that version has been revoked"
+    And stderr contains "gtb update"
 
   Scenario: A plugin cannot take the name of a command cobra adds
     Given a plugin "help" signed by the plugin key

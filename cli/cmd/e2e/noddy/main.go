@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"gitlab.com/phpboyscout/go/plugin"
+	"gitlab.com/phpboyscout/go/plugin/hostrevocation"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -34,13 +35,28 @@ const (
 	filePerm     = 0o600
 )
 
+// revocationAuthority is the public key that signs the host's revocation
+// lists. Only the build of noddy that checks its host has one, set by the
+// linker.
+var revocationAuthority string
+
+// hostCheck is the check a plugin author builds in (spec 0223 D84).
+func hostCheck() func(plugin.HostInfo) error {
+	if revocationAuthority == "" {
+		return nil
+	}
+
+	return hostrevocation.Check{Plugin: installedName(), Tool: "gtb", AuthorityKey: revocationAuthority}.CheckHost
+}
+
 func main() {
 	plugin.Main(&plugin.Plugin{
-		Name:    installedName(),
-		Host:    "gtb",
-		Version: "1.0.0",
-		Secrets: []string{listedKey},
-		Config:  newConfig(),
+		CheckHost: hostCheck(),
+		Name:      installedName(),
+		Host:      "gtb",
+		Version:   "1.0.0",
+		Secrets:   []string{listedKey},
+		Config:    newConfig(),
 		// Host config noddy reads field by field: a section, and each entry
 		// of a list (spec 0233).
 		ConfigKeys: []plugin.ConfigKey{
