@@ -711,6 +711,10 @@ func (h *Host) knownRevokes(ctx context.Context) int {
 // stores it, so a later launch has it offline. The update check runs it beside
 // its version probe (spec 0223 D76). It only logs.
 func (h *Host) RefreshRevocations(ctx context.Context) {
+	if h.Tool.Plugins.Unverified {
+		return
+	}
+
 	lists := h.fetchRevocationList(ctx)
 	if len(lists) == 0 {
 		return

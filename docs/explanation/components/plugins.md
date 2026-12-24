@@ -209,6 +209,9 @@ undone only by a new key, a new build or a new version.
 Revoking the only plugin key is allowed: every plugin is then refused until a new
 build of the tool ships a new key. The tool itself keeps working.
 
+**A tool built with verification off reads no list.** It checks no signer, so a build
+you have revoked still runs in it.
+
 **After you rename a tool,** issue a list under the new name. The renamed tool ignores
 a list that names the old one, and starts an empty record.
 
@@ -487,6 +490,6 @@ If nothing else sets the value, the plugin uses its own default. With `log.forma
 | Plugin trust files | A trust file cannot be read. It warns when a plugin has a record in both files. |
 | Plugins | Any plugin would be refused, with each reason. |
 | Command names | A plugin was skipped because its name is taken. |
-| Plugin revocation | The revocation record cannot be read. It reports how many keys, builds and versions of the tool are revoked and the date the record was saved, and warns when the tool embeds a list or names a keys site but has no rotation authority to verify either, or embeds a list made for another tool. |
+| Plugin revocation | The revocation record cannot be read. It reports how many keys, builds and versions of the tool are revoked and the date the record was saved, and warns when the tool embeds a list or names a keys site but has no rotation authority to verify either, or embeds a list made for another tool. With verification off the tool reads no list, and the check says so. |
 
 The errors are listed under [`pkg/pluginhost`](errors.md#pkgpluginhost).

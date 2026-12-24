@@ -153,7 +153,7 @@ func runEnablePlugins(cmd *cobra.Command, p *props.Props, opts *pluginsOptions) 
 		keys: len(plans.keys.Keys), email: plans.email,
 	})
 
-	return reportRevocationURL(cmd, p, gen)
+	return reportRevocation(cmd, p, gen, merged)
 }
 
 // pluginOptionFlags are the feature options the flags given set.
@@ -332,9 +332,17 @@ func planPluginRevocation(cmd *cobra.Command, fs afero.Fs, gen *generator.Genera
 	return gen.PlanPluginRevocation(change)
 }
 
-// reportRevocationURL says where the list is fetched when the tool has no
-// update check to fetch it.
-func reportRevocationURL(cmd *cobra.Command, p *props.Props, gen *generator.Generator) error {
+// reportRevocation says when the host reads no list, and when only plugin
+// trust fetches one because the tool has no update check.
+func reportRevocation(cmd *cobra.Command, p *props.Props, gen *generator.Generator, options map[string]string) error {
+	if options[pluginfeature.OptionVerification] == pluginfeature.VerificationOff {
+		if cmd.Flags().Changed("revocation-list") || cmd.Flags().Changed("revocation-url") {
+			p.Logger.Warn("A host with verification off reads no plugin revocation list, so a revoked plugin build still runs in this tool.")
+		}
+
+		return nil
+	}
+
 	if !cmd.Flags().Changed("revocation-url") {
 		return nil
 	}

@@ -260,6 +260,32 @@ func TestHost_UnverifiedRunsAnythingAndSaysSo(t *testing.T) {
 	assert.Equal(t, pluginhost.Digest([]byte("unsigned plugin")), record.Digest)
 }
 
+// Spec 0223 OQ50: a tool that checks no signer has nothing a list could revoke.
+func TestHost_UnverifiedReadsNoRevocationList(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	f.host.Tool.Plugins.Unverified = true
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
+
+	var requests atomic.Int32
+	f.host.HTTPClient = &http.Client{Transport: countRequests{&requests}}
+
+	f.carry(t, f.auth.sign(t, "", 1, revocation.List{
+		Tool: "mytool", Builds: []revocation.Build{{Digest: pluginhost.Digest([]byte("plugin v1")), Since: revokedSince}},
+	}))
+
+	_, err := f.host.Trust(t.Context(), "heavy", pluginhost.TrustOptions{Scope: pluginhost.ScopeUser})
+	require.NoError(t, err)
+
+	f.host.RefreshRevocations(t.Context())
+
+	_, err = f.host.Prepare(t.Context(), "heavy")
+	require.NoError(t, err, "a revoked build runs")
+	assert.Zero(t, requests.Load(), "no list is fetched")
+	assert.NoFileExists(t, filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile))
+}
+
 func TestHost_TrustKeepsThePinnedTransport(t *testing.T) {
 	t.Parallel()
 

@@ -241,6 +241,7 @@ What it checks, all before writing anything:
 - `--revocation-list` and `--revocation-url` need a rotation authority: release
   signing on and a minisign key in `internal/trustkeys/rotation/`. Without one,
   both are refused and the error points at `gtb enable signing`.
+- With verification off, both are accepted with a warning: that tool reads no list.
 - The list is signed by a rotation authority key and names this tool.
 - The list revokes everything the embedded one does. The refusal names each key,
   build or version it leaves out.

@@ -125,6 +125,18 @@ func joinErrors(errs []error) string {
 	return strings.Join(lines, "\n")
 }
 
+func unverifiedRevocation(name string, configured bool) setup.CheckResult {
+	status := checkPass
+	if configured {
+		status = checkWarn
+	}
+
+	return setup.CheckResult{
+		Name: name, Status: status,
+		Message: "plugin verification is off, so this tool reads no plugin revocation list",
+	}
+}
+
 // checkRevocation reports what the plugin revocation record revokes. A tool that
 // embeds a list or names a keys site but has no rotation authority is warned,
 // since it can verify neither (spec 0223 D76).
@@ -132,6 +144,10 @@ func (h *Host) checkRevocation(ctx context.Context) setup.CheckResult {
 	const name = "Plugin revocation"
 
 	configured := len(h.Tool.Plugins.RevocationList) > 0 || h.Tool.Plugins.RevocationListURL != ""
+	if h.Tool.Plugins.Unverified {
+		return unverifiedRevocation(name, configured)
+	}
+
 	if configured && len(h.Tool.Signing.RotationAuthorityKeys) == 0 {
 		return setup.CheckResult{
 			Name: name, Status: checkWarn,

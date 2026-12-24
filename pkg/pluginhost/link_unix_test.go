@@ -602,6 +602,21 @@ func TestChecks_Revocation(t *testing.T) {
 		})
 	}
 
+	t.Run("verification off", func(t *testing.T) {
+		t.Parallel()
+
+		f := newHostFixture(t)
+		f.host.Tool.Plugins.Unverified = true
+		require.NoError(t, os.WriteFile(filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile), []byte("not json"), 0o600))
+
+		got := f.check(t, revocationCheck)
+		assert.Equal(t, "pass", got.Status)
+		assert.Contains(t, got.Message, "reads no plugin revocation list")
+
+		f.host.Tool.Plugins.RevocationListURL = url
+		assert.Equal(t, "warn", f.check(t, revocationCheck).Status, "a tool that names a list ignores it")
+	})
+
 	t.Run("a stored list", func(t *testing.T) {
 		t.Parallel()
 

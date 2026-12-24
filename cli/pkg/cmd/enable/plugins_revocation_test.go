@@ -113,10 +113,42 @@ func TestEnablePlugins_RecordsTheKeysSite(t *testing.T) {
 			writeProject(t, fs, tc.manifest)
 			writeRevocationList(t, fs, "/lists/revoke.json", 1)
 
-			_, err := runPlugins(t, p, "--allow-unverified", "--no-key", "--revocation-url", keysSite)
+			_, err := runPlugins(t, p, "--revocation-url", keysSite)
 			require.NoError(t, err)
 			assert.Equal(t, keysSite+"\n", readFile(t, fs, "/work/"+pluginfeature.RevocationDir+"/"+pluginfeature.RevocationURLFile))
 			assert.Equal(t, tc.notice, log.Contains("only by plugin trust"))
+		})
+	}
+}
+
+func TestEnablePlugins_WarnsThatAnUnverifiedHostReadsNoList(t *testing.T) {
+	t.Parallel()
+
+	const warning = "reads no plugin revocation list"
+
+	for name, tc := range map[string]struct {
+		args  []string
+		warns bool
+	}{
+		"a list":                    {[]string{"--allow-unverified", "--no-key", "--revocation-list", "/lists/revoke.json"}, true},
+		"a keys site":               {[]string{"--allow-unverified", "--no-key", "--revocation-url", keysSite}, true},
+		"no list":                   {[]string{"--allow-unverified", "--no-key"}, false},
+		"a list, verification kept": {[]string{"--revocation-list", "/lists/revoke.json"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fs := afero.NewMemMapFs()
+			p := newTestProps(fs)
+			log := logger.NewBuffer()
+			p.Logger = log
+			writeProject(t, fs, signedNoUpdateManifest)
+			writeRevocationList(t, fs, "/lists/revoke.json", 1)
+
+			_, err := runPlugins(t, p, tc.args...)
+			require.NoError(t, err)
+			assert.Equal(t, tc.warns, log.Contains(warning))
+			assert.False(t, tc.warns && log.Contains("only by plugin trust"), "nothing fetches it")
 		})
 	}
 }
