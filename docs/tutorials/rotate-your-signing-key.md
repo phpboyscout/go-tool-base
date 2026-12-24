@@ -371,6 +371,9 @@ Keep v1's public half embedded, and keep the frozen bucket published, for as
 long as anything v1 signed should verify. For released software that's
 indefinitely.
 
+Don't publish an OpenPGP revocation for v1 just because you've retired it. Whatever
+reason it gives, tools then refuse every release v1 ever signed.
+
 Expect your own tests to complain during the rotation. A test that pins your
 embedded fingerprints should fail when v2 arrives; updating it in the same
 change is the deliberate acknowledgement it exists to force.
