@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -275,6 +276,19 @@ func (g *Generator) DisableSigning(ctx context.Context) error {
 	return g.applySigningPosture(ctx, signing)
 }
 
+// warnPublicKeyNotEmbedded says when the release key named in the manifest sits
+// where the tool does not embed it, so the tool may be unable to verify its own
+// updates.
+func (g *Generator) warnPublicKeyNotEmbedded(s ManifestSigning) {
+	publicKey := strings.TrimPrefix(s.PublicKey, "./")
+	if publicKey == "" || s.KeySource == "external" || path.Dir(publicKey) == signingKeysDir {
+		return
+	}
+
+	g.props.Logger.Warn("the tool only embeds release keys from "+signingKeysDir+"/. Put a copy of this key there, or the tool can't verify its own updates.",
+		"public_key", s.PublicKey)
+}
+
 // applySigningPosture persists the given signing block to the manifest
 // and selectively regenerates the signing-affected files plus the root
 // command. Shared by EnableSigning and DisableSigning.
@@ -297,6 +311,7 @@ func (g *Generator) applySigningPosture(ctx context.Context, signing ManifestSig
 
 	if signing.Enabled {
 		g.warnRotationAuthority()
+		g.warnPublicKeyNotEmbedded(signing)
 	}
 
 	// The shared sync re-renders the root (the Signing: field is added or

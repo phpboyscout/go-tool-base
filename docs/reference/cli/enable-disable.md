@@ -85,7 +85,8 @@ template source is left as it is with a warning (see
 updated if it's gtb's own and the file is unedited; otherwise you get the block to
 paste.
 
-With `--key-id` on a forge channel, it also adds the lines that put a committed
+For a project that already holds a release-rotation key, `--key-id` on a forge
+channel also adds the lines that put a committed
 key-rotation manifest on each release, and `disable signing` takes them out. On
 GitHub, Gitea and Codeberg they are a `before` hook and `release.extra_files` in
 `.goreleaser.yaml`. On GitLab they are the hook, an `extra_files` glob on the
@@ -103,7 +104,7 @@ the GitLab lines only for a colophon that reads `optional_assets` (cicd
 | `--key-id` | — | Signing key id/ARN/alias (or PEM path) the release pipeline signs with. |
 | `--backend` | *(aws-kms when `--key-id` set)* | Signing backend for the release pipeline: `aws-kms` or `local`, the two `sigillum` links. |
 | `--kms-region` | `eu-west-2` | AWS region for the `aws-kms` backend. |
-| `--public-key` | *(embedded signing-key)* | Path to the embedded public key the signature identifies. |
+| `--public-key` | *(embedded signing-key)* | Path to the embedded public key the signature identifies. gtb warns when it isn't in `internal/trustkeys/keys/`, the only release keys the tool embeds. |
 | `--overlap-key-id` | — | Opens a rotation overlap: the new key each release is also signed with, on the same backend. |
 | `--overlap-public-key` | — | The new key's public key. It must be in `internal/trustkeys/keys/`, and a released version should already embed it. |
 | `--overlap-kms-region` | *(the primary's)* | AWS region of the new key, when it differs from the primary's. |
@@ -281,7 +282,7 @@ To stop using the keys site, delete `internal/trustkeys/plugin-revocation/url`. 
 files in that directory, and they do nothing until the next `enable`. If the tool has no update feature, the
 command says that the keys site is then fetched only by `plugin trust`. See
 [Revoking a key, a build or a version](../../explanation/components/plugins.md#revoking-a-key-a-build-or-a-version).
-`gtb generate` takes neither flag: a new tool has no plugin key to revoke yet.
+`gtb generate` takes none of these flags: a new tool has no plugin key to revoke yet.
 
 The key source and verification are the `plugins` feature's options, so `gtb set
 features.plugins.key-source` changes them too. Both are fixed when the tool is
