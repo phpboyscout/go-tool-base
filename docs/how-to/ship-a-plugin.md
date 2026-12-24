@@ -288,9 +288,9 @@ lists every rule.
 
 ## If a key leaks, or a build is bad
 
-The tool's author revokes it with a signed list, and the tool refuses it from then
-on. Revoke the key if it leaked. Revoke only the build if one release is bad, and
-your other builds keep running. See
+The tool's author revokes it with a list signed by `sigillum revoke`, and the tool
+refuses it from then on. Revoke the key if it leaked. Revoke only the build if one
+release is bad, and your other builds keep running. The commands are in
 [Revoking a key, a build or a version](../explanation/components/plugins.md#revoking-a-key-a-build-or-a-version).
 
 ## Related
