@@ -1,6 +1,8 @@
 package pluginhost
 
 import (
+	"context"
+	"log/slog"
 	"net/url"
 	"os"
 	"strings"
@@ -102,6 +104,27 @@ func (h *Host) launchRequest() *pluginv1.LaunchRequest {
 
 	if ca := settingString(view, settingCAFile); ca != "" {
 		req.SslCertFile = ca
+	}
+
+	return req
+}
+
+// withRevocationLists adds the signed lists this host holds, so a plugin can
+// refuse a revoked version of the tool (spec 0223 D84).
+func (h *Host) withRevocationLists(ctx context.Context, req *pluginv1.LaunchRequest) *pluginv1.LaunchRequest {
+	if h.Tool.Plugins.Unverified {
+		return req
+	}
+
+	record, err := h.revocations().Store.Load(ctx)
+	if err != nil {
+		h.Logger.Warn("the plugin is not sent the revocation lists", slog.String("reason", err.Error()))
+
+		return req
+	}
+
+	for _, l := range record.SignedLists() {
+		req.RevocationLists = append(req.RevocationLists, &pluginv1.SignedList{List: l.List, Signature: l.Signature})
 	}
 
 	return req

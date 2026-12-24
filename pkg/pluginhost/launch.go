@@ -11,8 +11,12 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/plugin"
@@ -33,6 +37,9 @@ const stderrLimit = 64 << 10
 var (
 	// ErrPluginStart is a plugin that did not start and connect.
 	ErrPluginStart = errors.NewSentinel("gtb.pluginhost.plugin_start", "the plugin did not start")
+	// ErrHostRefused is a plugin that will not run on this version of the
+	// tool, or with its settings, by the plugin's own check.
+	ErrHostRefused = errors.NewSentinel("gtb.pluginhost.host_refused", "the plugin refused to start")
 	// ErrProtocolMajor is a plugin speaking another major of the protocol
 	// (spec 0223 D20).
 	ErrProtocolMajor = errors.NewSentinel("gtb.pluginhost.protocol_major",
@@ -93,8 +100,7 @@ func (h *Host) launch(ctx context.Context, p Prepared, folder startFolder) (*run
 			return r, nil
 		}
 
-		// Every other transport would reach the same plugin and hear the same.
-		if errors.Is(err, ErrProtocolMajor) {
+		if saidNo(err) {
 			_ = dir.Close()
 
 			return nil, errors.Wrapf(err, "%s", p.Plugin.Name)
@@ -120,6 +126,12 @@ func (h *Host) launch(ctx context.Context, p Prepared, folder startFolder) (*run
 	}
 
 	return nil, err
+}
+
+// saidNo reports an answer from the plugin itself, which it would repeat on
+// every other transport.
+func saidNo(err error) bool {
+	return errors.Is(err, ErrProtocolMajor) || errors.Is(err, ErrHostRefused)
 }
 
 // transportOrder is the pinned transport alone, or D7's order.
@@ -159,7 +171,7 @@ func (h *Host) startOn(ctx context.Context, p Prepared, dir runDir, t Transport,
 		return nil, h.failed(ctx, r, err)
 	}
 
-	conn, err := host.Connect(ctx, raw, token, h.launchRequest())
+	conn, err := host.Connect(ctx, raw, token, h.withRevocationLists(ctx, h.launchRequest()))
 	if err != nil {
 		_ = raw.Close()
 
@@ -187,7 +199,29 @@ func (h *Host) failed(ctx context.Context, r *running, err error) error {
 			"Update whichever is older, the plugin or %s.", h.Tool.Name)
 	}
 
+	if why, ok := launchRefusal(err); ok {
+		err = why
+	}
+
 	return r.withStderr(err)
+}
+
+// launchRefusal is what the plugin said when it refused the launch message,
+// which gRPC wraps in a status. A plugin puts its hint on a line of its own.
+func launchRefusal(err error) (error, bool) {
+	var refused interface{ GRPCStatus() *status.Status }
+	if !errors.As(err, &refused) || refused.GRPCStatus().Code() != codes.FailedPrecondition {
+		return nil, false
+	}
+
+	reason, hint, _ := strings.Cut(refused.GRPCStatus().Message(), "\nhint: ")
+	err = errors.Wrap(ErrHostRefused, reason)
+
+	if hint != "" {
+		err = errors.WithHint(err, hint)
+	}
+
+	return err, true
 }
 
 // waitBriefly gives a plugin that is ending time to exit by itself, so its

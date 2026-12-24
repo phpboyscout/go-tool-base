@@ -5,6 +5,7 @@ package pluginhost
 import (
 	"bufio"
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,8 @@ import (
 	hinterrors "gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/plugin"
 	"gitlab.com/phpboyscout/go/plugin/pluginv1"
+	minisign "gitlab.com/phpboyscout/go/signing-minisign"
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
@@ -39,6 +42,7 @@ const childLinger = "linger"
 const (
 	refusedHostVersion  = "0.0.1-refused"
 	crashingHostVersion = "0.0.1-crash"
+	revokedHostVersion  = "0.0.1-revoked"
 )
 
 // futurePlugin is the plugin name that makes the test plugin refuse the host's
@@ -192,6 +196,8 @@ func testPlugin() *plugin.Plugin {
 			switch info.Version {
 			case refusedHostVersion:
 				return errors.New("this plugin needs a newer host")
+			case revokedHostVersion:
+				return fmt.Errorf("revoked by %d list(s)\nhint: update mytool", len(info.RevocationLists))
 			case crashingHostVersion:
 				_, _ = fmt.Fprintln(os.Stderr, "noddy fell over")
 				os.Exit(5)
@@ -437,15 +443,42 @@ func TestLaunch_APluginThatRefusesTheHostDoesNotStart(t *testing.T) {
 	t.Parallel()
 
 	h, p := testLaunchHost(t, refusedHostVersion)
-	p.Selection.Record.Transport = TransportUnix
 
 	_, err := h.launch(t.Context(), p, inRunDir)
-	require.ErrorIs(t, err, ErrPluginStart)
-	assert.Contains(t, err.Error(), "this plugin needs a newer host", "the launch message reached the plugin (D66)")
+	require.ErrorIs(t, err, ErrHostRefused)
+	assert.Contains(t, err.Error(), "this plugin needs a newer host: the plugin refused to start", "the launch message reached the plugin (D66)")
+	assert.NotContains(t, err.Error(), "rpc error")
 
 	entries, err := os.ReadDir(h.RunRoot)
 	require.NoError(t, err)
 	assert.Empty(t, entries, "a failed launch leaves no run directory")
+}
+
+func TestLaunch_PassesOnTheSignedListsAndShowsThePluginsHint(t *testing.T) {
+	t.Parallel()
+
+	h, p := testLaunchHost(t, revokedHostVersion)
+	h.Tool.Name, h.UserDir = "mytool", t.TempDir()
+
+	public, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	key, err := minisign.NewPublicKey(public)
+	require.NoError(t, err)
+
+	h.Tool.Signing.RotationAuthorityKeys = []string{key.Encode()}
+	list, signature, err := revocation.Sign(private, revocation.List{
+		Schema: revocation.Schema, Tool: "mytool", Epoch: 1, IssuedAt: time.Now(),
+		HostVersions: []revocation.HostVersion{{Version: revokedHostVersion, Since: time.Now()}},
+	}, nil)
+	require.NoError(t, err)
+
+	_, err = h.revocations().Learn(t.Context(), RevocationList{From: "a test", List: list, Signature: signature})
+	require.NoError(t, err)
+
+	_, err = h.launch(t.Context(), p, inRunDir)
+	require.ErrorIs(t, err, ErrHostRefused)
+	assert.Contains(t, err.Error(), "revoked by 1 list(s)")
+	assert.Equal(t, "update mytool", hinterrors.FlattenHints(err))
 }
 
 func TestLaunch_ShowsTheStderrOfAPluginThatCrashes(t *testing.T) {

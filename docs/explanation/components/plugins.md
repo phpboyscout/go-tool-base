@@ -162,7 +162,7 @@ A signed plugin revocation list withdraws trust from three things:
 |---|---|
 | A plugin key | Every plugin signed by it is refused. The refusal names the key and the date. |
 | One build of a plugin | That build is refused, and the refusal gives its digest and the date. Other builds signed by the same key still run. |
-| A version of the tool | A plugin whose author built in the check refuses to run on that version. |
+| A version of the tool | A plugin whose author built in [the check](https://plugin.go.phpboyscout.uk/how-to/refuse-a-revoked-host/) refuses to run on that version. The host passes it every signed list it holds. |
 
 The list is signed by the tool's rotation authority
 (`props.Tool.Signing.RotationAuthorityKeys`) and names the tool it is for. It only
