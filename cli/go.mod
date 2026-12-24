@@ -20,23 +20,23 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
 	gitlab.com/phpboyscout/go-tool-base v0.58.0
-	gitlab.com/phpboyscout/go/chat v0.42.2
+	gitlab.com/phpboyscout/go/chat v0.44.0
 	gitlab.com/phpboyscout/go/chat-anthropic v0.24.7
-	gitlab.com/phpboyscout/go/chat-bedrock v0.9.7
-	gitlab.com/phpboyscout/go/chat-gemini v0.21.5
+	gitlab.com/phpboyscout/go/chat-bedrock v0.9.8
+	gitlab.com/phpboyscout/go/chat-gemini v0.21.6
 	gitlab.com/phpboyscout/go/chat-mcptools v0.3.5
-	gitlab.com/phpboyscout/go/chat-openai v0.22.9
+	gitlab.com/phpboyscout/go/chat-openai v0.22.10
 	gitlab.com/phpboyscout/go/chat-openai-azure v0.3.11
 	gitlab.com/phpboyscout/go/config v0.22.2
 	gitlab.com/phpboyscout/go/controls v0.9.3
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
 	gitlab.com/phpboyscout/go/errors v0.4.1
 	gitlab.com/phpboyscout/go/features v0.1.2
-	gitlab.com/phpboyscout/go/forge v0.40.6
+	gitlab.com/phpboyscout/go/forge v0.41.0
 	gitlab.com/phpboyscout/go/forge-bitbucket v0.20.7
-	gitlab.com/phpboyscout/go/forge-gitea v0.33.9
-	gitlab.com/phpboyscout/go/forge-github v0.32.9
-	gitlab.com/phpboyscout/go/forge-gitlab v0.33.11
+	gitlab.com/phpboyscout/go/forge-gitea v0.34.0
+	gitlab.com/phpboyscout/go/forge-github v0.32.10
+	gitlab.com/phpboyscout/go/forge-gitlab v0.34.0
 	gitlab.com/phpboyscout/go/plugin v0.1.0
 	gitlab.com/phpboyscout/go/redact v0.3.7
 	gitlab.com/phpboyscout/go/repo v0.9.9
@@ -45,7 +45,7 @@ require (
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.0
 	gitlab.com/phpboyscout/go/signing-trust v0.2.3
 	gitlab.com/phpboyscout/go/transit v0.3.6
-	gitlab.com/phpboyscout/go/transport v0.6.11
+	gitlab.com/phpboyscout/go/transport v0.6.12
 	gitlab.com/phpboyscout/go/workspace v0.2.4
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
@@ -186,7 +186,7 @@ require (
 	github.com/yuin/goldmark v1.8.6 // indirect
 	github.com/yuin/goldmark-emoji v1.0.6 // indirect
 	github.com/zalando/go-keyring v0.2.9 // indirect
-	gitlab.com/gitlab-org/api/client-go/v3 v3.69.0 // indirect
+	gitlab.com/gitlab-org/api/client-go/v3 v3.70.0 // indirect
 	gitlab.com/phpboyscout/go/aferobilly v0.2.5 // indirect
 	gitlab.com/phpboyscout/go/authn v0.3.2 // indirect
 	gitlab.com/phpboyscout/go/awsclient v0.1.11 // indirect
@@ -196,11 +196,11 @@ require (
 	gitlab.com/phpboyscout/go/config-afero v0.1.19 // indirect
 	gitlab.com/phpboyscout/go/config-toml v0.3.15 // indirect
 	gitlab.com/phpboyscout/go/credentials v0.4.2 // indirect
-	gitlab.com/phpboyscout/go/grpcclient v0.2.9 // indirect
+	gitlab.com/phpboyscout/go/grpcclient v0.2.10 // indirect
 	gitlab.com/phpboyscout/go/httpclient v0.2.11 // indirect
 	gitlab.com/phpboyscout/go/mcp v0.2.12 // indirect
 	gitlab.com/phpboyscout/go/observability v0.6.4 // indirect
-	gitlab.com/phpboyscout/go/output v0.3.3 // indirect
+	gitlab.com/phpboyscout/go/output v0.3.4 // indirect
 	gitlab.com/phpboyscout/go/regexutil v0.2.4 // indirect
 	gitlab.com/phpboyscout/go/tls v0.2.4 // indirect
 	gitlab.com/phpboyscout/go/yamldoc v0.10.1 // indirect
