@@ -43,6 +43,6 @@ func applyPluginTrust(p *props.Props) {
 	p.Tool.Plugins.Unverified = pluginsUnverified
 
 	if authority := os.Getenv(pluginAuthorityEnv); authority != "" {
-		p.Tool.Signing.RotationAuthorityKeys = append(p.Tool.Signing.RotationAuthorityKeys, authority)
+		p.Tool.Plugins.RevocationAuthority = authority
 	}
 }

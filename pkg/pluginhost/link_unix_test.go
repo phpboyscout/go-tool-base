@@ -581,7 +581,7 @@ func TestChecks_Revocation(t *testing.T) {
 		t.Parallel()
 
 		f := newHostFixture(t)
-		f.host.Tool.Signing.RotationAuthorityKeys = nil
+		f.host.Tool.Plugins.RevocationAuthority = ""
 		assert.Equal(t, "pass", f.check(t, revocationCheck).Status, "a host that never asked for revocation is not warned")
 	})
 
@@ -593,21 +593,32 @@ func TestChecks_Revocation(t *testing.T) {
 			t.Parallel()
 
 			f := newHostFixture(t)
-			f.host.Tool.Signing.RotationAuthorityKeys = nil
+			f.host.Tool.Plugins.RevocationAuthority = ""
 			configure(f.host)
 
 			got := f.check(t, revocationCheck)
 			assert.Equal(t, "warn", got.Status)
-			assert.Contains(t, got.Message, "no rotation authority")
+			assert.Contains(t, got.Message, "no revocation authority")
 		})
 	}
+
+	t.Run("an authority that is not a key", func(t *testing.T) {
+		t.Parallel()
+
+		f := newHostFixture(t)
+		f.host.Tool.Plugins.RevocationAuthority = "not a key"
+
+		got := f.check(t, revocationCheck)
+		assert.Equal(t, "fail", got.Status)
+		assert.Contains(t, got.Message, "reading the plugin revocation authority")
+	})
 
 	t.Run("verification off", func(t *testing.T) {
 		t.Parallel()
 
 		f := newHostFixture(t)
 		f.host.Tool.Plugins.Unverified = true
-		require.NoError(t, os.WriteFile(filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile), []byte("not json"), 0o600))
+		require.NoError(t, os.WriteFile(f.recordPath(t), []byte("not json"), 0o600))
 
 		got := f.check(t, revocationCheck)
 		assert.Equal(t, "pass", got.Status)
@@ -639,7 +650,7 @@ func TestChecks_Revocation(t *testing.T) {
 		t.Parallel()
 
 		f := newHostFixture(t)
-		require.NoError(t, os.WriteFile(filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile), []byte("not json"), 0o600))
+		require.NoError(t, os.WriteFile(f.recordPath(t), []byte("not json"), 0o600))
 
 		assert.Equal(t, "fail", f.check(t, revocationCheck).Status)
 	})
@@ -654,7 +665,7 @@ func TestChecks_AnEmbeddedListForAnotherToolWarns(t *testing.T) {
 
 	f := newHostFixture(t)
 	auth := newAuthority(t)
-	f.host.Tool.Signing.RotationAuthorityKeys = []string{auth.public}
+	f.host.Tool.Plugins.RevocationAuthority = auth.public
 	f.host.Tool.Plugins.RevocationList = auth.list(t, "", 1, strayKey).List
 	assert.Equal(t, "pass", f.check(t, revocationCheck).Status)
 

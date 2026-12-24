@@ -39,24 +39,94 @@ func recordOf(t *testing.T, auth authority, list pluginhost.RevocationList) revo
 func TestRevocationStore_MeetsTheSharedContract(t *testing.T) {
 	t.Parallel()
 
+	file, err := pluginhost.RevocationRecordFile(authorityPub)
+	require.NoError(t, err)
+
 	open := func(_ *testing.T, dir string) revocation.Store {
-		return pluginhost.NewRunStore(dir, slog.New(slog.DiscardHandler))
+		return pluginhost.NewRunStore(dir, authorityPub, slog.New(slog.DiscardHandler))
 	}
 
 	revocationtest.Run(t, revocationtest.Subject{
 		Open:       open,
-		RecordFile: pluginhost.RevocationRecordFile,
+		RecordFile: file,
 		// A directory where the lock goes stops a save even for root.
 		FailSaves: func(t *testing.T, dir string) revocation.Store {
 			t.Helper()
 
-			lock := filepath.Join(dir, pluginhost.RevocationRecordFile+".lock")
+			lock := filepath.Join(dir, file+".lock")
 			require.NoError(t, os.Remove(lock))
 			require.NoError(t, os.Mkdir(lock, 0o700))
 
 			return open(t, dir)
 		},
 	})
+}
+
+// authorityPub is fixed because the shared contract runs this binary again, and
+// both processes must open the same record.
+const authorityPub = `untrusted comment: minisign public key 56475AA75463474C
+RWRWR1qnVGNHTAOhB7/zzhC+HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4
+`
+
+// The comment sigillum writes in a .pub file names the key by the same ID.
+func TestRevocationRecordFile_IsNamedByTheKeyID(t *testing.T) {
+	t.Parallel()
+
+	name, err := pluginhost.RevocationRecordFile(authorityPub)
+	require.NoError(t, err)
+	assert.Equal(t, "plugin-revocations-56475AA75463474C.json", name)
+
+	_, err = pluginhost.RevocationRecordFile("not a key")
+	require.Error(t, err)
+}
+
+// Spec 0223 D82: a tool that replaces its authority key starts a new record,
+// and going back to the old key finds the old one.
+func TestHost_ANewAuthorityKeyStartsANewRecord(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	f.trust(t)
+
+	heavy := []revocation.Build{{Digest: pluginhost.Digest([]byte("plugin v1")), Since: revokedSince}}
+	f.carry(t, f.auth.sign(t, "", 1, revocation.List{Tool: "mytool", Builds: heavy}))
+
+	_, err := f.host.Prepare(t.Context(), "heavy")
+	require.ErrorIs(t, err, pluginhost.ErrPluginRevoked)
+	require.FileExists(t, f.recordPath(t))
+
+	old := f.auth
+	f.auth = newAuthority(t)
+	f.host.Tool.Plugins.RevocationAuthority = f.auth.public
+
+	_, err = f.host.Prepare(t.Context(), "heavy")
+	require.NoError(t, err, "only the old key had revoked it")
+
+	f.carry(t, f.auth.sign(t, "", 2, revocation.List{Tool: "mytool", Builds: heavy}))
+	_, err = f.host.Prepare(t.Context(), "heavy")
+	require.ErrorIs(t, err, pluginhost.ErrPluginRevoked, "the new key's list applies")
+
+	f.carry(t, f.auth.sign(t, "", 3, revocation.List{Tool: "mytool"}))
+
+	f.host.Tool.Plugins.RevocationAuthority = old.public
+	_, err = f.host.Prepare(t.Context(), "heavy")
+	require.ErrorIs(t, err, pluginhost.ErrPluginRevoked, "the old key's record is still there")
+}
+
+// A key that signs plugin lists and a key that rotates release keys are
+// separate settings, and neither does the other's work.
+func TestHost_ARotationAuthorityDoesNotSignPluginLists(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	f.trust(t)
+	f.host.Tool.Plugins.RevocationAuthority = ""
+	f.host.Tool.Signing.RotationAuthorityKeys = []string{f.auth.public}
+	f.carry(t, f.auth.list(t, "", 1, pluginKey))
+
+	_, err := f.host.Prepare(t.Context(), "heavy")
+	require.NoError(t, err)
+	assert.NoFileExists(t, f.recordPath(t))
 }
 
 func TestRevocationStore_KeepsWhatEveryWriterAdded(t *testing.T) {
@@ -73,14 +143,14 @@ func TestRevocationStore_KeepsWhatEveryWriterAdded(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, record := range records {
 		wg.Go(func() {
-			_, err := pluginhost.NewRevocationStore(dir, slog.New(slog.DiscardHandler)).Add(t.Context(), record)
+			_, err := pluginhost.NewRevocationStore(dir, auth.public, slog.New(slog.DiscardHandler)).Add(t.Context(), record)
 			assert.NoError(t, err)
 		})
 	}
 
 	wg.Wait()
 
-	stored, err := pluginhost.NewRevocationStore(dir, slog.New(slog.DiscardHandler)).Load(t.Context())
+	stored, err := pluginhost.NewRevocationStore(dir, auth.public, slog.New(slog.DiscardHandler)).Load(t.Context())
 	require.NoError(t, err)
 	assert.Len(t, stored.Keys(), len(records))
 }
@@ -91,7 +161,7 @@ func TestHost_AnUnreadableRevocationRecordStopsEveryPlugin(t *testing.T) {
 	f := newHostFixture(t)
 	f.trust(t)
 
-	path := filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile)
+	path := f.recordPath(t)
 	require.NoError(t, os.WriteFile(path, []byte("{"), 0o600))
 	f.carry(t, f.auth.list(t, "", 1, strayKey))
 
@@ -103,6 +173,30 @@ func TestHost_AnUnreadableRevocationRecordStopsEveryPlugin(t *testing.T) {
 	left, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, "{", string(left), "a damaged record is left for a person to look at")
+}
+
+// A directory at the record's path fails the read itself, for root too.
+func TestHost_ARecordThatCannotBeReadIsNotAnEmptyOne(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	f.trust(t)
+
+	path := f.recordPath(t)
+	require.NoError(t, os.RemoveAll(path))
+	require.NoError(t, os.Mkdir(path, 0o700))
+
+	_, err := f.host.Prepare(t.Context(), "heavy")
+	require.ErrorIs(t, err, pluginhost.ErrRevocationRecord)
+	assert.Contains(t, err.Error(), path)
+
+	store := pluginhost.NewRunStore(filepath.Dir(path), f.host.Tool.Plugins.RevocationAuthority, slog.New(slog.DiscardHandler))
+
+	_, err = store.Load(t.Context())
+	require.ErrorIs(t, err, pluginhost.ErrRevocationRecord)
+
+	_, err = store.Add(t.Context(), revocation.Record{})
+	require.ErrorIs(t, err, pluginhost.ErrRevocationRecord)
 }
 
 func TestHost_AReadOnlyDirectoryStillRevokesForTheRun(t *testing.T) {
@@ -145,7 +239,7 @@ func TestHost_InAGitCheckoutAnotherHostOfTheRunKnowsTheRevoke(t *testing.T) {
 
 	_, err := f.host.Prepare(t.Context(), "heavy")
 	require.ErrorIs(t, err, verify.ErrSignerRevoked)
-	assert.NoFileExists(t, filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile), "a repository could have supplied it")
+	assert.NoFileExists(t, f.recordPath(t), "a repository could have supplied it")
 }
 
 func TestHost_ARevokedBuildIsRefusedAndAnotherBuildRuns(t *testing.T) {

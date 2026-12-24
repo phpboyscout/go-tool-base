@@ -2,6 +2,7 @@ package pluginhost
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"path/filepath"
@@ -10,14 +11,23 @@ import (
 	"github.com/spf13/afero"
 
 	"gitlab.com/phpboyscout/go/errors"
+	minisign "gitlab.com/phpboyscout/go/signing-minisign"
 	"gitlab.com/phpboyscout/go/signing-trust/revocation"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
-// RevocationRecordFile is every plugin revoke the tool has learned, in its user
-// directory (spec 0223 D82).
-const RevocationRecordFile = "plugin-revocations.json"
+// revocationRecordFile is every plugin revoke the tool has learned from lists
+// authority signed, in its user directory. Each authority key has a record of
+// its own (spec 0223 D82), named by the key ID as sigillum prints it.
+func revocationRecordFile(authority string) (string, error) {
+	key, err := minisign.ParsePublicKey(authority)
+	if err != nil {
+		return "", errors.Wrap(err, "reading the plugin revocation authority")
+	}
+
+	return fmt.Sprintf("plugin-revocations-%X.json", key.KeyID), nil
+}
 
 const maxRevocationRecordSize = 16 << 20
 
@@ -25,7 +35,7 @@ const maxRevocationRecordSize = 16 << 20
 // runs while it is there.
 var ErrRevocationRecord = errors.NewSentinel("gtb.pluginhost.revocation_record", "the plugin revocation record cannot be read")
 
-// runStores holds one store for each tool and directory, because one run
+// runStores holds one store for each tool, directory and authority, because one run
 // builds several hosts and a revoke any of them learns applies to them all.
 var runStores = struct {
 	sync.Mutex
@@ -33,28 +43,30 @@ var runStores = struct {
 	byKey map[runStoreKey]*runStore
 }{byKey: map[runStoreKey]*runStore{}}
 
-type runStoreKey struct{ tool, dir string }
+type runStoreKey struct{ tool, dir, authority string }
 
-func revocationStore(tool, dir string, logger *slog.Logger) revocation.Store {
+func revocationStore(tool, dir, authority string, logger *slog.Logger) revocation.Store {
 	runStores.Lock()
 	defer runStores.Unlock()
 
-	key := runStoreKey{tool: tool, dir: dir}
+	key := runStoreKey{tool: tool, dir: dir, authority: authority}
 	if runStores.byKey[key] == nil {
-		runStores.byKey[key] = &runStore{Store: newRevocationStore(dir, logger)}
+		runStores.byKey[key] = &runStore{Store: newRevocationStore(dir, authority, logger)}
 	}
 
 	return runStores.byKey[key]
 }
 
-// newRevocationStore keeps the record in dir, or only in memory when dir is
+// newRevocationStore keeps the record in dir. It keeps it only in memory
+// without a readable authority, which could have learned nothing, or when dir is
 // inside a git checkout, whose repository could have supplied the file.
-func newRevocationStore(dir string, logger *slog.Logger) revocation.Store {
-	if dir == "" || setup.DirInCheckout(afero.NewOsFs(), dir) {
+func newRevocationStore(dir, authority string, logger *slog.Logger) revocation.Store {
+	file, err := revocationRecordFile(authority)
+	if err != nil || dir == "" || setup.DirInCheckout(afero.NewOsFs(), dir) {
 		return revocation.NewMemoryStore()
 	}
 
-	return &fileRevocationStore{path: filepath.Join(dir, RevocationRecordFile), logger: logger}
+	return &fileRevocationStore{path: filepath.Join(dir, file), logger: logger}
 }
 
 // runStore remembers what this run learned, so a failed save loses nothing

@@ -474,7 +474,7 @@ func TestLaunch_PassesOnTheSignedListsAndShowsThePluginsHint(t *testing.T) {
 	key, err := minisign.NewPublicKey(public)
 	require.NoError(t, err)
 
-	h.Tool.Signing.RotationAuthorityKeys = []string{key.Encode()}
+	h.Tool.Plugins.RevocationAuthority = key.Encode()
 	list, signature, err := revocation.Sign(private, revocation.List{
 		Schema: revocation.Schema, Tool: "mytool", Epoch: 1, IssuedAt: time.Now(),
 		HostVersions: []revocation.HostVersion{{Version: revokedHostVersion, Since: time.Now()}},

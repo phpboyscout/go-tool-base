@@ -33,11 +33,11 @@ func RevocationFiles(target string) (list, signature string) {
 type Revocations struct {
 	// Tool is the name a list must carry.
 	Tool string
-	// AuthorityKeys are the minisign keys that may sign a list. With none, no
-	// carried list is read and only the stored record applies.
-	AuthorityKeys []string
-	Store         revocation.Store
-	Logger        *slog.Logger
+	// Authority is the minisign key that signs a list. With none, no carried
+	// list is read.
+	Authority string
+	Store     revocation.Store
+	Logger    *slog.Logger
 }
 
 // Learn adds what the carried lists revoke to the stored record, and returns
@@ -72,15 +72,15 @@ func (r Revocations) merge(record revocation.Record, carried []RevocationList) (
 		return record, false
 	}
 
-	if len(r.AuthorityKeys) == 0 {
-		r.Logger.Debug("this tool has no rotation authority, so carried plugin revocation lists are not read")
+	if r.Authority == "" {
+		r.Logger.Debug("this tool has no revocation authority, so carried plugin revocation lists are not read")
 
 		return record, false
 	}
 
-	authority, err := revocation.NewAuthority(r.AuthorityKeys...)
+	authority, err := revocation.NewAuthority(r.Authority)
 	if err != nil {
-		r.Logger.Warn("the rotation authority keys cannot be read, so carried plugin revocation lists are ignored",
+		r.Logger.Warn("the revocation authority cannot be read, so carried plugin revocation lists are ignored",
 			slog.String("error", err.Error()))
 
 		return record, false

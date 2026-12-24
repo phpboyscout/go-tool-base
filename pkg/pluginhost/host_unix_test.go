@@ -70,8 +70,7 @@ func newHostFixture(t *testing.T) *hostFixture {
 	f.host = &pluginhost.Host{
 		Tool: props.Tool{
 			Name:    "mytool",
-			Plugins: props.PluginHostConfig{Keys: [][]byte{pluginKey.pub}},
-			Signing: props.SigningConfig{RotationAuthorityKeys: []string{f.auth.public}},
+			Plugins: props.PluginHostConfig{Keys: [][]byte{pluginKey.pub}, RevocationAuthority: f.auth.public},
 		},
 		Logger:     slog.New(slog.NewTextHandler(f.log, nil)),
 		HTTPClient: &http.Client{Transport: refuseNetwork{}},
@@ -84,6 +83,16 @@ func newHostFixture(t *testing.T) *hostFixture {
 	pluginhost.SkipDescribe(f.host)
 
 	return f
+}
+
+// recordPath is the revocation record of the fixture's authority.
+func (f *hostFixture) recordPath(t *testing.T) string {
+	t.Helper()
+
+	name, err := pluginhost.RevocationRecordFile(f.auth.public)
+	require.NoError(t, err)
+
+	return filepath.Join(f.host.UserDir, name)
 }
 
 // build writes the plugin's bytes, signed by signer when there is one.
@@ -283,7 +292,7 @@ func TestHost_UnverifiedReadsNoRevocationList(t *testing.T) {
 	_, err = f.host.Prepare(t.Context(), "heavy")
 	require.NoError(t, err, "a revoked build runs")
 	assert.Zero(t, requests.Load(), "no list is fetched")
-	assert.NoFileExists(t, filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile))
+	assert.NoFileExists(t, f.recordPath(t))
 }
 
 func TestHost_TrustKeepsThePinnedTransport(t *testing.T) {
@@ -534,19 +543,19 @@ func TestHost_TrustFetchesNothingFromAURLItRefuses(t *testing.T) {
 	assert.Contains(t, f.log.String(), "must use https")
 }
 
-func TestHost_TrustFetchesNothingWithoutARotationAuthority(t *testing.T) {
+func TestHost_TrustFetchesNothingWithoutARevocationAuthority(t *testing.T) {
 	t.Parallel()
 
 	f := newHostFixture(t)
 	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
-	f.host.Tool.Signing.RotationAuthorityKeys = nil
+	f.host.Tool.Plugins.RevocationAuthority = ""
 
 	var requests atomic.Int32
 	f.host.HTTPClient = &http.Client{Transport: countRequests{&requests}}
 
 	f.trust(t)
 	assert.Zero(t, requests.Load())
-	assert.Contains(t, f.log.String(), "no rotation authority")
+	assert.Contains(t, f.log.String(), "no revocation authority")
 }
 
 func wkdKey(t *testing.T, k testKey) []byte {
@@ -640,7 +649,7 @@ func TestHost_KeepsTheAppliedListInItsUserDirectory(t *testing.T) {
 
 	_, err := f.host.Prepare(t.Context(), "heavy")
 	require.ErrorIs(t, err, verify.ErrSignerRevoked)
-	require.FileExists(t, filepath.Join(f.host.UserDir, pluginhost.RevocationRecordFile))
+	require.FileExists(t, f.recordPath(t))
 
 	list, signature := pluginhost.RevocationFiles(f.plugin)
 	require.NoError(t, os.Remove(list))

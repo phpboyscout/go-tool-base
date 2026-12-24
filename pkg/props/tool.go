@@ -220,9 +220,14 @@ type PluginHostConfig struct {
 	// endorsed by a plugin key.
 	Partners []PluginPartner `json:"-" yaml:"-"`
 
+	// RevocationAuthority is the minisign public key that signs the tool's
+	// plugin revocation lists, as a whole .pub file or its bare "RW..." line.
+	// It signs nothing else. With none, the host reads and keeps no list.
+	RevocationAuthority string `json:"-" yaml:"-"`
+
 	// RevocationList and RevocationListSignature are the plugin revocation
-	// list known when the tool was built, and its minisign signature by the
-	// rotation authority in Signing.RotationAuthorityKeys.
+	// list known when the tool was built, and its minisign signature by
+	// RevocationAuthority.
 	RevocationList          []byte `json:"-" yaml:"-"`
 	RevocationListSignature []byte `json:"-" yaml:"-"`
 

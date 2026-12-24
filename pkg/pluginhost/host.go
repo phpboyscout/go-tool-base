@@ -369,10 +369,10 @@ func (h *Host) verify(ctx context.Context, plugin Plugin, binary []byte, carried
 
 func (h *Host) revocations() Revocations {
 	return Revocations{
-		Tool:          h.Tool.Name,
-		AuthorityKeys: h.Tool.Signing.RotationAuthorityKeys,
-		Store:         revocationStore(h.Tool.Name, h.UserDir, h.Logger),
-		Logger:        h.Logger,
+		Tool:      h.Tool.Name,
+		Authority: h.Tool.Plugins.RevocationAuthority,
+		Store:     revocationStore(h.Tool.Name, h.UserDir, h.Tool.Plugins.RevocationAuthority, h.Logger),
+		Logger:    h.Logger,
 	}
 }
 
@@ -734,8 +734,8 @@ func (h *Host) fetchRevocationList(ctx context.Context) []RevocationList {
 		return nil
 	}
 
-	if len(h.Tool.Signing.RotationAuthorityKeys) == 0 {
-		h.Logger.Warn("the keys site's plugin revocation list is not fetched: this tool has no rotation authority to verify it")
+	if h.Tool.Plugins.RevocationAuthority == "" {
+		h.Logger.Warn("the keys site's plugin revocation list is not fetched: this tool has no revocation authority to verify it")
 
 		return nil
 	}

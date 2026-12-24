@@ -51,10 +51,13 @@ func DescribedAs(h *Host) *[]*RunAs {
 // RevokeKeys is revokeKeys, for the external tests.
 var RevokeKeys = revokeKeys
 
+// RevocationRecordFile is revocationRecordFile, for the external tests.
+var RevocationRecordFile = revocationRecordFile
+
 // NewRevocationStore is newRevocationStore, for the external tests.
 var NewRevocationStore = newRevocationStore
 
 // NewRunStore is the store a new process opens over dir.
-func NewRunStore(dir string, logger *slog.Logger) revocation.Store {
-	return &runStore{Store: newRevocationStore(dir, logger)}
+func NewRunStore(dir, authority string, logger *slog.Logger) revocation.Store {
+	return &runStore{Store: newRevocationStore(dir, authority, logger)}
 }

@@ -123,12 +123,12 @@ func newRevocationFixture(t *testing.T) *revocationFixture {
 	}
 }
 
-func (f *revocationFixture) revocations(authorityKeys ...string) pluginhost.Revocations {
+func (f *revocationFixture) revocations(authority string) pluginhost.Revocations {
 	return pluginhost.Revocations{
-		Tool:          "mytool",
-		AuthorityKeys: authorityKeys,
-		Store:         f.store,
-		Logger:        slog.New(slog.NewTextHandler(f.log, nil)),
+		Tool:      "mytool",
+		Authority: authority,
+		Store:     f.store,
+		Logger:    slog.New(slog.NewTextHandler(f.log, nil)),
 	}
 }
 
@@ -230,13 +230,13 @@ func TestRevocations_ABadCarriedListIsLoggedAndIgnored(t *testing.T) {
 	}
 }
 
-func TestRevocations_WithoutAnAuthorityOnlyTheStoredRecordApplies(t *testing.T) {
+func TestRevocations_WithoutAnAuthorityNoListIsLearned(t *testing.T) {
 	t.Parallel()
 
 	f := newRevocationFixture(t)
 	f.apply(t, f.auth.list(t, "earlier", 1, partnerKey))
 
-	k := f.applyWith(t, f.revocations(), f.auth.list(t, "the plugin", 2, pluginKey))
+	k := f.applyWith(t, f.revocations(""), f.auth.list(t, "the plugin", 2, pluginKey))
 	require.ErrorIs(t, refusesPartner(t, k), verify.ErrSignerRevoked)
 
 	record, err := f.store.Load(t.Context())

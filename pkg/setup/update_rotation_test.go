@@ -668,6 +668,23 @@ func TestVerifyManifestSignature_NoAuthorityKeysIgnoresAManifest(t *testing.T) {
 	require.NoError(t, s.verifyManifestSignature(context.Background(), rel, checksums))
 }
 
+// The key that signs a tool's plugin revocation lists rotates no release key.
+func TestNewUpdater_APluginRevocationAuthorityTakesNoPartInRotation(t *testing.T) {
+	t.Parallel()
+
+	p := injectProps(t, props.Tool{
+		Name:            "testtool",
+		ReleaseProvider: forgetest.New(forgetest.WithRelease("v1.0.0")),
+		Signing:         props.SigningConfig{EmbeddedKeys: [][]byte{newReleaseKey(t, "Release").armoredPub}},
+		Plugins:         props.PluginHostConfig{RevocationAuthority: newRotationAuthority(t).public},
+	})
+	p.FS = afero.NewMemMapFs()
+
+	u, err := NewUpdater(t.Context(), p, "", false)
+	require.NoError(t, err)
+	assert.Empty(t, u.rotationAuthorityKeys)
+}
+
 func TestNewUpdater_RotationSettings(t *testing.T) {
 	t.Parallel()
 
