@@ -153,8 +153,9 @@ plugin is refused and the other file is never used in its place.
 
 A compromised plugin key is revoked by a list signed by the tool's rotation
 authority (`props.Tool.Signing.RotationAuthorityKeys`), in the same format as a
-release key rotation. A plugin revocation list only revokes. It never adds a
-key, because only a new build of the tool adds a plugin signer.
+release key rotation. A plugin revocation list may only revoke, because only a
+new build of the tool adds a plugin signer. The host ignores a list that adds a
+key, revokes included, and `gtb enable plugins` refuses to embed one.
 
 The host reads a list from three places:
 
@@ -188,6 +189,24 @@ names the revoked key and its revoke date.
 
 `plugin trust` prints `plugin revocation list: epoch N` when the list it fetched
 was newer than the stored one, and `doctor` reports the epoch in force.
+
+### What revocation doesn't cover yet
+
+Plugins are a preview, and a list revokes plugin and partner keys only. These
+limits stay until a list format made for plugins replaces the one shared with
+release key rotation:
+
+- **One bad build can't be revoked by itself.** Revoke the key that signed it,
+  and sign the good builds with a new one.
+- **A host version can't be revoked.** A plugin can refuse a host older than the
+  oldest it supports.
+- **A list counts only while it is unexpired and its epoch is higher than the
+  stored one.** Number each new plugin list above every list and rotation
+  manifest the authority has signed, for releases as well as plugins. Replace a
+  list before it expires.
+
+This version reads only the current format. When the new one arrives, expect to
+issue your revokes again in it, and to update the tool before it can read them.
 
 ## Running a plugin
 

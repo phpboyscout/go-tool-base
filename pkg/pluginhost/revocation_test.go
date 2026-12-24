@@ -225,7 +225,7 @@ func TestRevocations_WithoutAnAuthorityOnlyTheStoredListApplies(t *testing.T) {
 	assert.Equal(t, uint64(1), stored.Epoch, "a list nobody can verify is not applied")
 }
 
-func TestRevocations_AListNeverAddsAKey(t *testing.T) {
+func TestRevocations_AListThatAddsAKeyIsIgnoredWhole(t *testing.T) {
 	t.Parallel()
 
 	f := newRevocationFixture(t)
@@ -236,16 +236,29 @@ func TestRevocations_AListNeverAddsAKey(t *testing.T) {
 		NotAfter: f.now.Add(24 * time.Hour),
 		Reason:   trust.RotationReasonScheduled,
 		Add:      []trust.RotationAdd{{Fingerprint: strayKey.fingerprint(), Armored: string(strayKey.pub)}},
-		Epoch:    1,
+		Epoch:    5,
 	}
 	manifest, sig, err := trust.SignRotationManifest(f.auth.signer, m)
 	require.NoError(t, err)
 
-	k := f.apply(t, pluginhost.RevocationList{From: "the plugin", Manifest: manifest, Signature: sig})
+	list := pluginhost.RevocationList{From: "the plugin", Manifest: manifest, Signature: sig}
+	k := f.apply(t, list)
+	assert.Contains(t, f.log.String(), "may only revoke")
+
+	epoch, err := f.revocations(f.auth.public).Refresh(t.Context(), list)
+	require.NoError(t, err)
+	assert.Zero(t, epoch)
+
+	stored, err := f.store.Load(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, trust.RotationRecord{}, stored, "nothing of it is stored")
 
 	binary := []byte("stray plugin")
 	_, err = k.Verify(binary, strayKey.sign(t, binary))
 	require.ErrorIs(t, err, pluginhost.ErrPluginSignature, "only a host release adds a signer (D67)")
+
+	k = f.apply(t, f.auth.list(t, "embedded", 1, f.now, partnerKey))
+	require.ErrorIs(t, refusesPartner(t, k), verify.ErrSignerRevoked, "a list with a lower epoch still applies")
 }
 
 type failingStore struct{ trust.RotationStore }

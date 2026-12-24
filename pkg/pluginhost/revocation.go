@@ -45,10 +45,9 @@ type Revocations struct {
 
 // Apply returns keys less every key the newest valid list revokes. Each
 // carried list newer than the stored one is applied, and the result stored.
-// A carried list that is older, expired or badly signed is logged and
-// ignored, never fatal: the launch goes ahead on the stored record. A list
-// only ever revokes. Its adds are ignored, because only a host release adds a
-// signer (D67).
+// A carried list that is older, expired, badly signed or adds a key is logged
+// and ignored, never fatal: the launch goes ahead on the stored record. A list
+// may only revoke, because only a host release adds a signer (D67).
 func (r Revocations) Apply(ctx context.Context, keys *Keys, carried ...RevocationList) (*Keys, error) {
 	stored, err := r.Store.Load(ctx)
 	if err != nil {
@@ -137,19 +136,16 @@ func (r Revocations) applyOne(authority *trust.RotationAuthority, keys *Keys, st
 		return stored, err
 	}
 
+	if len(m.Add) > 0 {
+		return stored, errors.Newf("it adds %d key(s), and a plugin revocation list may only revoke", len(m.Add))
+	}
+
 	agreed, err := withPlaceholderKey(keys.set)
 	if err != nil {
 		return stored, err
 	}
 
-	next, err := trust.Apply(m, stored, agreed, r.Now())
-	if err != nil {
-		return stored, err
-	}
-
-	next.Added = nil
-
-	return next, nil
+	return trust.Apply(m, stored, agreed, r.Now())
 }
 
 // placeholderKey is a key nobody holds. trust.Apply refuses a list that would

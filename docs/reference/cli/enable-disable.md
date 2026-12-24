@@ -240,10 +240,12 @@ What it checks, all before writing anything:
 - `--no-key` with verification on, or with a key, is refused.
 - `--revocation-list` and `--revocation-url` need a rotation authority: release
   signing on and a minisign key in `internal/trustkeys/rotation/`. Without one,
-  both are refused and the error points at `gtb enable signing`.
+  both are refused and the error points at `gtb enable signing`. Don't embed a
+  rotation authority key in a release yet, so a release can't carry a list yet
+  either.
 - The list is signed by a rotation authority key, has not expired, and adds no
-  key. The host itself would drop an add and apply the rest; gtb refuses it,
-  because a list that adds a key is a mistake a release should not carry.
+  key. The host ignores a list that adds a key, so a release should not carry
+  one.
 - The list's epoch is higher than the one already embedded:
 
   ```text
