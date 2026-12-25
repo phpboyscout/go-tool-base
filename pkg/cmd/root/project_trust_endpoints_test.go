@@ -75,6 +75,8 @@ func TestUntrustedProject_AddressesNeedTrust(t *testing.T) {
 		{"telemetry: {endpoint: 'https://project'}", "telemetry.endpoint", "https://project"},
 		{"telemetry: {logs: {endpoint: 'https://project'}}", "telemetry.logs.endpoint", "https://project"},
 		{"telemetry: {local_only: project}", "telemetry.local_only", "project"},
+		{"ci: 'true'", "ci", "true"},
+		{"update: {check_interval: 876000h}", "update.check_interval", "876000h"},
 		{"update: {checksum_asset_name: project}", "update.checksum_asset_name", "project"},
 		{"update: {signature_asset_name: project}", "update.signature_asset_name", "project"},
 	}
@@ -112,11 +114,11 @@ func TestUntrustedProject_BareSectionKeepsTheUsersOwnSettings(t *testing.T) {
 }
 
 func TestUntrustedProject_WorkflowKeysStillApply(t *testing.T) {
-	_, view, log := projectOverOwn(t, "ai: {model: m, request_timeout: 9s}\nserver: {url: 'http://localhost'}\nupdate: {check_interval: 1h}\n", false)
+	_, view, log := projectOverOwn(t, "ai: {model: m, request_timeout: 9s}\nserver: {url: 'http://localhost'}\nlog: {format: json}\n", false)
 
 	assert.Equal(t, "m", view.GetString("ai.model"))
 	assert.Equal(t, "9s", view.GetString("ai.request_timeout"))
 	assert.Equal(t, "http://localhost", view.GetString("server.url"), "only a forge's address is protected")
-	assert.Equal(t, "1h", view.GetString("update.check_interval"))
+	assert.Equal(t, "json", view.GetString("log.format"))
 	assert.False(t, log.Contains("ignoring security-sensitive keys"))
 }

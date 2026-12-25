@@ -150,7 +150,8 @@ func TestStripProtectedKeys(t *testing.T) {
 		"update": map[string]any{
 			"require_signature": false,
 			"rotation":          map[string]any{"enabled": false},
-			"check_interval":    "24h", // NOT sensitive — kept
+			"check_interval":    "24h",
+			"channel":           "beta", // kept
 		},
 		"telemetry": map[string]any{"enabled": true},
 		"github":    map[string]any{"auth": map[string]any{"value": "x"}},
@@ -173,7 +174,7 @@ func TestStripProtectedKeys(t *testing.T) {
 
 	// Non-sensitive keys survive.
 	upd, _ := doc["update"].(map[string]any)
-	assert.Equal(t, "24h", upd["check_interval"])
+	assert.Equal(t, map[string]any{"rotation": map[string]any{}, "channel": "beta"}, upd)
 	lg, _ := doc["log"].(map[string]any)
 	assert.Equal(t, "debug", lg["level"])
 }
@@ -308,13 +309,13 @@ func TestStripProtectedKeys_FlatDottedKeys(t *testing.T) {
 		"UPDATE.REQUIRE_SIGNATURE": false,
 		"github.AUTH.value":        "x",
 		"gitlab":                   map[string]any{"auth.value": "x"},
-		"update.check_interval":    "24h",
+		"log.level":                "debug",
 	}
 
 	assert.Equal(t,
 		[]string{"UPDATE.REQUIRE_SIGNATURE", "github.AUTH.value", "gitlab.auth.value"},
 		stripProtectedKeys(doc))
-	assert.Contains(t, doc, "update.check_interval")
+	assert.Contains(t, doc, "log.level")
 }
 
 // Every trust filter answers whether edits keep comments as the codec it wraps
