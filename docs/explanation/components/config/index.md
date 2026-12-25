@@ -621,6 +621,17 @@ list` render secrets as `****<tail>` using three independent strategies:
 3. **Value-content matching**: the value against known token patterns (e.g. `ghp_…`,
    `github_pat_…`), whatever the key, so a token pasted into a pointer key is still hidden.
 
+Each value inside a section or a list is masked by its own full key, so `config get github`
+hides `github.auth.value` and shows `github.auth.env`. When the key you ask for, or a list, is
+itself sensitive, everything under it is masked. A section inside the one you ask for is not
+treated that way: with `tokens.laptop` set, `config get tokens` hides the value, and
+`config list` shows it, because `laptop` is not a sensitive name.
+
+Any other value goes through [`redact.String`](../redact.md), which hides a credential inside a
+URL. It can also change an ordinary value that looks like one: `--key=/etc/k.pem` prints as
+`--key=***`, and a 64-character SHA-256 as `<redacted-token>`. A script that needs the exact
+value should use `config get <key> --unmask`.
+
 Tool authors extend it via functional options:
 
 ```go

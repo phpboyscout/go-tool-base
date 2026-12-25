@@ -49,7 +49,7 @@ Steps 2 and 3 return empty silently when the referenced variable is unset or the
 
 Three redaction layers protect credential values from leaking into logs and telemetry:
 
-- **`go/config` sensitive masker** matches any dot-segment containing `token`, `password`, `secret`, `key`, `apikey`, `auth`, `username`, or `app_password`. Values are rendered as `****<last 4>` in `config get` / `config list` / every surface that goes through `Masker.MaskIfSensitive`. Tool authors extend with `WithKeyPattern` and `WithValuePattern`.
+- **The `config` command's masker** matches the last segment of a key against `token`, `password`, `secret`, `apikey`, `api_key`, `auth`, `app_password` and a bare `key`, plus every literal key the credential registry declares. Values are rendered as `****<last 4>` in `config get` and `config list`, including those inside a section or a list. Tool authors extend it with `WithKeyPattern` and `WithValuePattern`.
 - **`go/redact` credential stripper** removes URL userinfo, Authorization headers, common token query parameters, and well-known provider prefixes (`sk-`, `ghp_`, `AIza`, `AKIA`, Slack). Used automatically by `telemetry.TrackCommandExtended` for `args` and `errMsg`. Applies to free-form strings headed to telemetry or distributed-logging backends.
 - **Resolver-level contract**: no resolver in `pkg/chat`, `pkg/vcs`, or `pkg/setup` logs a credential value at any level. Errors from the credentials backend (keychain missing, Vault unreachable, permission denied) are wrapped without embedding the secret, per R2 of the hardening spec.
 

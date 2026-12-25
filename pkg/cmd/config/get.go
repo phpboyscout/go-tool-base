@@ -22,7 +22,8 @@ func NewCmdGet(props *p.Props, masker *Masker) *cobra.Command {
 		Long: `Read and display a single resolved configuration value by its dot-notation key.
 
 The value reflects the full resolution chain (flags, env vars, file, defaults).
-Sensitive values are masked unless --unmask is passed.`,
+Sensitive values are masked unless --unmask is passed, including those inside
+a section or a list.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
@@ -36,11 +37,13 @@ Sensitive values are masked unless --unmask is passed.`,
 				return errors.Newf("config key %q not found", key)
 			}
 
-			value := fmt.Sprintf("%v", view.Get(key))
+			raw := view.Get(key)
 
 			if !unmask {
-				value = masker.MaskIfSensitive(key, value)
+				raw = masker.MaskTree(key, raw)
 			}
+
+			value := fmt.Sprintf("%v", raw)
 
 			if ocobra.IsJSONOutput(cmd) {
 				return ocobra.Emit(cmd, output.Response{

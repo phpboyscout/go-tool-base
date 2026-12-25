@@ -1,8 +1,11 @@
 package config
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
+
+	"gitlab.com/phpboyscout/go/redact"
 )
 
 // defaultKeyPatterns are substrings that mark a config key as holding a
@@ -153,4 +156,45 @@ func (m *Masker) MaskIfSensitive(key, value string) string {
 	}
 
 	return value
+}
+
+// MaskTree returns value ready to print, with each leaf of a section or a list
+// masked by its own full key. Any other leaf goes through [redact.String], so a
+// credential inside a URL is hidden too. A sensitive key masks all it holds.
+func (m *Masker) MaskTree(key string, value any) any {
+	return m.maskTree(key, value, m.IsSensitive(key, ""))
+}
+
+func (m *Masker) maskTree(key string, value any, sensitive bool) any {
+	switch v := value.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for name, child := range v {
+			out[name] = m.maskTree(key+"."+name, child, sensitive)
+		}
+
+		return out
+	case []any:
+		return maskList(m, key, v, sensitive)
+	case []string:
+		return maskList(m, key, v, sensitive)
+	}
+
+	text := fmt.Sprintf("%v", value)
+	if sensitive || m.IsSensitive(key, text) {
+		return m.Mask(text)
+	}
+
+	return redact.String(text)
+}
+
+func maskList[T any](m *Masker, key string, list []T, sensitive bool) []any {
+	sensitive = sensitive || m.IsSensitive(key, "")
+
+	out := make([]any, len(list))
+	for i, item := range list {
+		out[i] = m.maskTree(key, item, sensitive)
+	}
+
+	return out
 }

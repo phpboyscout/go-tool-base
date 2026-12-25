@@ -56,9 +56,13 @@ props.SetFeatures(props.Enable(props.ConfigCmd))
 
 Read a single configuration value and emit it to stdout for shell script consumption.
 
-Sensitive values (tokens, passwords, secrets) are masked by default. Use `--unmask` to
+Sensitive values (tokens, passwords, secrets) are masked by default, including those inside
+a section or a list, and a credential inside a URL. Use `--unmask` to
 reveal the raw value. An MCP client never gets `--unmask`: `config get` is published
 to agents without it, so they see only the masked value.
+
+An ordinary value that looks like a credential, such as a SHA-256 checksum, can be redacted
+too. In a script, read it with `--unmask`.
 
 ```bash
 # Plain text output

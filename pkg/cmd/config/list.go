@@ -63,10 +63,9 @@ func flattenSettings(m map[string]any, prefix string, masker *Masker) []configEn
 		case map[string]any:
 			entries = append(entries, flattenSettings(val, key, masker)...)
 		default:
-			raw := fmt.Sprintf("%v", val)
 			entries = append(entries, configEntry{
 				Key:   key,
-				Value: masker.MaskIfSensitive(key, raw),
+				Value: fmt.Sprintf("%v", masker.MaskTree(key, val)),
 			})
 		}
 	}
