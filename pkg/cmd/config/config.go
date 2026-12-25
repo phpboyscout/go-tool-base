@@ -25,12 +25,26 @@ func registryLiteralKeys(props *p.Props) []string {
 	return keys
 }
 
+// newToolMasker knows the literal credential keys of props' enabled features.
+func newToolMasker(props *p.Props, opts ...MaskerOption) *Masker {
+	return NewMasker(append([]MaskerOption{WithLiteralKeys(registryLiteralKeys(props)...)}, opts...)...)
+}
+
+// orToolMasker is masker, or the config command's own when masker is nil.
+func orToolMasker(props *p.Props, masker *Masker) *Masker {
+	if masker == nil {
+		return newToolMasker(props)
+	}
+
+	return masker
+}
+
 // NewCmdConfig returns the top-level "config" command with all subcommands
 // attached. The masker knows the credential registry's literal keys for the
 // tool's enabled features; MaskerOptions extend the built-in sensitive key and
 // value patterns, allowing tool authors to register their own credential formats.
 func NewCmdConfig(props *p.Props, opts ...MaskerOption) *setup.Command {
-	masker := NewMasker(append([]MaskerOption{WithLiteralKeys(registryLiteralKeys(props)...)}, opts...)...)
+	masker := newToolMasker(props, opts...)
 
 	cmd := &cobra.Command{
 		Use:   "config",
@@ -49,7 +63,7 @@ authentication, etc.), use "init <subsystem>" instead.`,
 	configCmd.Register(
 		setup.IncludeInMCPByDefault(setup.AnnotateMCP(setup.Wrap(p.ConfigCmd, NewCmdGet(props, masker)), setup.MCPReadOnly())),
 		setup.IncludeInMCPByDefault(setup.AnnotateMCP(setup.Wrap(p.ConfigCmd, NewCmdList(props, masker)), setup.MCPReadOnly())),
-		setup.AnnotateMCP(setup.Wrap(p.ConfigCmd, NewCmdSet(props)), setup.MCPLocalWrite()),
+		setup.AnnotateMCP(setup.Wrap(p.ConfigCmd, NewCmdSet(props, masker)), setup.MCPLocalWrite()),
 		setup.AnnotateMCP(setup.Wrap(p.ConfigCmd, NewCmdUnset(props)), setup.MCPLocalWrite()),
 		setup.Wrap(p.ConfigCmd, NewCmdPath(props)),
 		setup.Wrap(p.ConfigCmd, NewCmdEdit(props)),

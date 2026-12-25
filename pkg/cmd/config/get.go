@@ -12,9 +12,12 @@ import (
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
-// NewCmdGet returns the "config get <key>" subcommand.
+// NewCmdGet returns the "config get <key>" subcommand. A nil masker
+// means the one the config command uses.
 func NewCmdGet(props *p.Props, masker *Masker) *cobra.Command {
 	var unmask bool
+
+	masker = orToolMasker(props, masker)
 
 	cmd := &cobra.Command{
 		Use:   "get <key>",

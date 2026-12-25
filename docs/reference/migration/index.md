@@ -70,6 +70,7 @@ provides before/after code examples with a clear migration path.
 | v0.x | v0.x | [`ConfigureSSHKey` returns an `SSHKeySelection`](v0.x-ssh-key-selection.md) |
 | v0.x | v0.x | [OTLP settings carry an Exporter](v0.x-otlp-settings-carry-an-exporter.md) |
 | v0.x | v0.x | [Rollback and pin: `update` asks before an attended downgrade](v0.x-update-rollback-and-pin.md) |
+| v0.x | v0.x | [`config set` hides the secret it was given](v0.x-config-set-hides-secrets.md) |
 | v0.x | v0.x | [`update` checks the version the binary was built as](v0.x-update-checks-the-binarys-version.md) |
 | v0.x | v0.x | [`gtb sign` and `gtb keys` moved to sigillum](v0.x-sign-and-keys-moved-to-sigillum.md) |
 | v0.x | v0.x | [The signing defaults move onto the tool's signing config](v0.x-signing-defaults-on-the-tool.md) |

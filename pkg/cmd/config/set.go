@@ -22,8 +22,12 @@ import (
 // setArgCount is the exact number of positional arguments required by "config set".
 const setArgCount = 2
 
-// NewCmdSet returns the "config set <key> <value>" subcommand.
-func NewCmdSet(props *p.Props) *cobra.Command {
+// NewCmdSet returns the "config set <key> <value>" subcommand. The masker hides
+// a credential in the line that confirms the write. A nil masker means the one
+// the config command uses.
+func NewCmdSet(props *p.Props, masker *Masker) *cobra.Command {
+	masker = orToolMasker(props, masker)
+
 	cmd := &cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set a configuration value",
@@ -70,7 +74,7 @@ their native types; everything else is stored as a string.`,
 				return persistError(err, setup.ConfigDir(props.Tool))
 			}
 
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "set %s = %s\n", key, rawVal)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "set %s = %v\n", key, masker.MaskTree(key, rawVal))
 
 			return nil
 		},
