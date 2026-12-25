@@ -284,7 +284,7 @@ package-publish:
 # goreleaser takes it as an artefact. Same image tag the Pages deploy uses.
 gtb-docs-site:
   stage: test
-  image: registry.gitlab.com/phpboyscout/images/docs-tools:v0.1.11
+  image: registry.gitlab.com/phpboyscout/images/docs-tools:v0.1.12
   needs: []
   interruptible: false
   rules:
