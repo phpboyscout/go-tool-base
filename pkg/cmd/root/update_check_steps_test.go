@@ -123,24 +123,53 @@ func TestCheckForUpdates_RunsTheStepsWhenTheUpdaterCannotStart(t *testing.T) {
 func TestCheckForUpdates_RunsNoStepWhenTheProbeDoesNotRun(t *testing.T) {
 	t.Setenv("CI", "")
 
-	tests := map[string]struct {
+	for name, tt := range map[string]struct {
 		running string
 		off     bool
+		env     string
+		owned   bool
+		prepare func(*testing.T, *p.Props)
 	}{
-		"a development build":  {running: "v0.0.0-dev"},
-		"the feature disabled": {running: "v1.0.0", off: true},
-	}
+		"a development build":                     {running: "v0.0.0-dev"},
+		"the feature disabled":                    {running: "v1.0.0", off: true},
+		"a package manager's":                     {running: "v1.0.0", owned: true},
+		"its environment names a package manager": {running: "v1.0.0", env: "mise"},
+		"pinned": {running: "v1.0.0", prepare: func(t *testing.T, props *p.Props) {
+			t.Helper()
+			require.NoError(t, setup.SetPinnedVersion(props.FS, props.Tool, "v1.0.0"))
+		}},
+		"checked recently": {running: "v1.0.0", prepare: func(t *testing.T, props *p.Props) {
+			t.Helper()
+			require.NoError(t, setup.SetCheckedVersion(props.FS, props.Tool, "v1.0.0"))
+		}},
+		"no terminal": {running: "v1.0.0", prepare: func(t *testing.T, props *p.Props) {
+			t.Helper()
 
-	for name, tt := range tests {
+			props.IO = nonInteractiveIO()
+		}},
+	} {
 		t.Run(name, func(t *testing.T) {
-			var ran atomic.Bool
+			t.Setenv(setup.InstallManagerEnvVariable, tt.env)
 
+			ran := make(chan struct{})
 			props := stepProps(t, tt.running, forgetest.New(forgetest.WithRelease("v1.0.0")),
-				func(context.Context, *p.Props) { ran.Store(true) }, tt.off)
+				func(context.Context, *p.Props) { close(ran) }, tt.off)
 
-			checkForUpdates(context.Background(), mkUpdateCmd(t), props, newRootState())
+			if tt.prepare != nil {
+				tt.prepare(t, props)
+			}
 
-			assert.False(t, ran.Load())
+			state := newRootState()
+			state.detector = &fakeDetector{owned: tt.owned}
+
+			checkForUpdates(context.Background(), mkUpdateCmd(t), props, state)
+
+			// A step started and not waited for would run after the return.
+			select {
+			case <-ran:
+				t.Fatal("a step ran")
+			case <-time.After(50 * time.Millisecond):
+			}
 		})
 	}
 }
