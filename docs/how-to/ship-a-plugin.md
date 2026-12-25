@@ -105,8 +105,9 @@ trusted deploy sha256:98485cbfd2a91fe5f3d03970f5d51094060996da548e71384eee847a37
 ```
 
 It lists every secret the plugin may ask for, and every config path it may read
-outside its own `plugins.deploy` section, so your users can
-check them before agreeing. After that, `mytool deploy <command>` runs it. An administrator can trust it
+outside its own `plugins.deploy` section. The trust is recorded by the time
+your users read this, so someone who doesn't like what they see runs
+`mytool plugin trust deploy --forget`. Otherwise `mytool deploy <command>` runs it. An administrator can trust it
 for every user on a machine with `plugin trust deploy --system --as <user>`;
 the [plugin reference](../reference/cli/plugin.md) covers the flags.
 
