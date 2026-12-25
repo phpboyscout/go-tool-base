@@ -227,7 +227,7 @@ the host's link and keeps its keys and options for the next `enable`.
 | `--key-id` | — | The key id, ARN or PEM path printed into the `sigillum keys mint` command. |
 | `--revocation-authority` | — | The minisign public key that signs the tool's plugin revocation lists, as a `.pub` file made with [`sigillum keys minisign`](https://sigillum.phpboyscout.uk/how-to/revoke-a-plugin/#before-you-ship-your-first-plugin). Copied to `internal/trustkeys/plugin-revocation/authority.pub`. |
 | `--revocation-list` | — | A plugin revocation list to embed, with its signature beside it as `<file>.minisig`. [`sigillum revoke`](https://sigillum.phpboyscout.uk/reference/cli/revoke/) makes both, and needs sigillum v0.9.0 or later. See [how to revoke a plugin](https://sigillum.phpboyscout.uk/how-to/revoke-a-plugin/). Copied to `internal/trustkeys/plugin-revocation/`. |
-| `--revocation-url` | — | Where the keys site publishes the current plugin revocation list. Written to `internal/trustkeys/plugin-revocation/url`. |
+| `--revocation-url` | — | Where the keys site publishes the current plugin revocation list. Written to `internal/trustkeys/plugin-revocation/url`. An `https` address with no query or fragment: the signature is read from the same address with `.minisig` added. |
 
 What it checks, all before writing anything:
 

@@ -187,6 +187,30 @@ func TestPluginTrust_DisclosesAProxyPassword(t *testing.T) {
 	assert.NotContains(t, out, "s3cret")
 }
 
+func TestPluginTrust_RefusesTheNameOfAToolCommand(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	root := &cobra.Command{Use: "mytool", SilenceErrors: true, SilenceUsage: true}
+	root.SetOut(io.Discard)
+	root.AddCommand(&cobra.Command{Use: "doctor", Aliases: []string{"check"}}, f.host.Command().Command)
+
+	for _, plugin := range f.host.PluginCommands() {
+		root.AddCommand(plugin.Command)
+	}
+
+	for _, name := range []string{"doctor", "check"} {
+		root.SetArgs([]string{"plugin", "trust", name})
+		require.ErrorIs(t, root.ExecuteContext(t.Context()), pluginhost.ErrReservedPluginName, name)
+	}
+
+	root.SetArgs([]string{"plugin", "trust", "heavy"})
+	require.NoError(t, root.ExecuteContext(t.Context()), "a plugin's own command does not take its name")
+
+	root.SetArgs([]string{"plugin", "trust", "doctor", "--forget"})
+	require.NoError(t, root.ExecuteContext(t.Context()), "a record under a taken name can still be removed")
+}
+
 func TestPluginTrust_Refuses(t *testing.T) {
 	t.Parallel()
 
@@ -583,6 +607,31 @@ func TestChecks_Revocation(t *testing.T) {
 		f := newHostFixture(t)
 		f.host.Tool.Plugins.RevocationAuthority = ""
 		assert.Equal(t, "pass", f.check(t, revocationCheck).Status, "a host that never asked for revocation is not warned")
+	})
+
+	t.Run("the running version is revoked", func(t *testing.T) {
+		t.Parallel()
+
+		f := newHostFixture(t)
+		list := f.auth.sign(t, "", 1, revocation.List{
+			Tool: "mytool", HostVersions: []revocation.HostVersion{{Version: "1.2.3", Since: revokedSince}},
+		})
+		f.host.Tool.Plugins.RevocationListURL = url
+		f.host.HTTPClient = &http.Client{Transport: serve{
+			"/mytool/plugin-" + revocation.ListFile:      list.List,
+			"/mytool/plugin-" + revocation.SignatureFile: list.Signature,
+		}}
+		f.host.RefreshRevocations(t.Context())
+
+		f.host.Version = "v1.2.3"
+		got := f.check(t, revocationCheck)
+		assert.Equal(t, "fail", got.Status)
+		assert.Contains(t, got.Message, "this version of mytool, v1.2.3, was revoked on 2026-11-30")
+
+		for _, other := range []string{"1.2.4", "dev"} {
+			f.host.Version = other
+			assert.Equal(t, "pass", f.check(t, revocationCheck).Status, other)
+		}
 	})
 
 	for name, configure := range map[string]func(*pluginhost.Host){
