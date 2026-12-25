@@ -224,9 +224,10 @@ Events are buffered in memory (capped at 1000) and flushed on process exit via C
 
 When the buffer is full, events are spilled to disk:
 
-- **Location**: config directory (if available and writable), otherwise `/tmp`
+- **Location**: the tool's own config directory (`~/.<tool>`, or `$XDG_CONFIG_HOME/<tool>`), whichever config file is
+  in use. When that directory can't be resolved, or is inside a git checkout, nothing is written and events stay in memory
 - **File size cap**: 1 MB per spill file
 - **File count cap**: 10 files (`maxSpillFiles`): the oldest un-sent files are deleted when the cap is reached, logged at WARN (see the spill-cap note under [Delivery Modes](#delivery-modes))
 - **Recovery**: every `Flush` checks for spill files first, sends them before the current buffer
 
-The shared `telemetry.ResolveDataDir(configFile)` helper determines the data directory for both spill files and local-only logs. GTB callers that already have `props` use `telemetry.ResolveDataDirFromProps(p)`.
+`setup.TelemetryDir(fs, tool)` returns that directory, or an empty string when there is none to use. The local-only log is kept there too. With nowhere to keep it, local-only mode records nothing and `telemetry status` says `noop (no folder for the local log)`.

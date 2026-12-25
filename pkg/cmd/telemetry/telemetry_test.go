@@ -18,6 +18,7 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/version"
 )
 
 // setupTestProps builds Props whose store is backed by a real temp config
@@ -184,4 +185,28 @@ func TestNewCmdTelemetry_ExcludingItTakesStatusOffMCP(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, !excluded, setup.IsExposedToMCP(status))
 	}
+}
+
+func TestResetCmd_RemovesTheLocalLog(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	p, cfgFile := setupTestProps(t)
+	p.Version = version.NewInfo("1.0.0", "", "")
+	dir := setup.TelemetryDir(p.FS, p.Tool)
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+
+	log := filepath.Join(dir, "telemetry.log")
+	beside := filepath.Join(filepath.Dir(cfgFile), "telemetry.log")
+	require.NoError(t, os.WriteFile(log, []byte("{}\n"), 0o600))
+	require.NoError(t, os.WriteFile(beside, []byte("{}\n"), 0o600))
+
+	cmd := cmdtelemetry.NewCmdTelemetry(p)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{"reset"})
+
+	require.NoError(t, cmd.Execute())
+	assert.NoFileExists(t, log)
+	assert.FileExists(t, beside, "a file beside another config file is not gtb's to remove")
 }

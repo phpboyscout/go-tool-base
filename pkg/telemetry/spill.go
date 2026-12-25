@@ -42,6 +42,13 @@ func (c *Collector) spillToDisk() {
 
 	c.pruneSpillFiles()
 
+	if err := os.MkdirAll(c.dataDir, dirPermissions); err != nil {
+		c.log.Debug("failed to create the telemetry directory", "error", err)
+		c.enforceBufferBound()
+
+		return
+	}
+
 	for i, chunk := range chunks {
 		filename := filepath.Join(c.dataDir, fmt.Sprintf("telemetry-spill-%d-%d.json", time.Now().UnixNano(), i))
 

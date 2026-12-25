@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -459,5 +461,31 @@ func bigEvent(name string) Event {
 		Type:     telemetrytypes.EventCommandInvocation,
 		Name:     name,
 		Metadata: map[string]string{"blob": strings.Repeat("x y ", 75*1024)},
+	}
+}
+
+func TestTelemetryFiles_CreateTheirDirectoryForTheUserOnly(t *testing.T) {
+	t.Parallel()
+
+	spill := filepath.Join(t.TempDir(), ".tool")
+	c := NewCollector(Config{Enabled: true}, &spyBackend{}, "tool", "1.0.0", nil, logger.ToSlog(logger.NewNoop()), spill, props.DeliveryAtLeastOnce, false)
+	c.maxBuffer = 1
+	c.Track(props.EventCommandInvocation, "a", nil)
+
+	files, err := filepath.Glob(filepath.Join(spill, spillPattern))
+	require.NoError(t, err)
+	assert.Len(t, files, 1)
+
+	local := filepath.Join(t.TempDir(), ".tool")
+	require.NoError(t, NewFileBackend(filepath.Join(local, "telemetry.log")).Send(t.Context(), []Event{{Name: "a"}}))
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+
+	for _, dir := range []string{spill, local} {
+		info, err := os.Stat(dir)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
 	}
 }

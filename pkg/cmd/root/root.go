@@ -1973,8 +1973,6 @@ func promptTelemetryConsent(ctx context.Context, props *p.Props) {
 // buildTelemetryCollector creates the appropriate telemetry collector based on
 // feature flags, user config, environment variables, and tool-author settings.
 func buildTelemetryCollector(ctx context.Context, props *p.Props) *telemetry.Collector {
-	dataDir := telemetry.ResolveDataDirFromProps(props)
-
 	// Version is an interface and may be nil on a hand-constructed Props (the
 	// scaffold always sets it, but downstream tools need not). Resolve it once
 	// with a nil guard, mirroring shouldSkipUpdateCheck and the doctor command.
@@ -1982,8 +1980,10 @@ func buildTelemetryCollector(ctx context.Context, props *p.Props) *telemetry.Col
 
 	if !props.GetFeatures().Enabled(p.TelemetryCmd) {
 		return telemetry.NewCollector(telemetry.Config{}, telemetry.NewNoopBackend(),
-			props.Tool.Name, version, nil, logger.ToSlog(props.Logger), dataDir, p.DeliveryAtLeastOnce, false)
+			props.Tool.Name, version, nil, logger.ToSlog(props.Logger), "", p.DeliveryAtLeastOnce, false)
 	}
+
+	dataDir := setup.TelemetryDir(props.FS, props.Tool)
 
 	view := props.Config.View()
 	cfg := telemetry.Config{
@@ -2039,7 +2039,7 @@ func selectTelemetryBackend(ctx context.Context, props *p.Props, cfg telemetry.C
 
 		return b, "custom"
 	case cfg.LocalOnly:
-		return telemetry.NewFileBackend(filepath.Join(dataDir, "telemetry.log")), "file (" + filepath.Join(dataDir, "telemetry.log") + ")"
+		return localTelemetryBackend(dataDir)
 	case props.Tool.Telemetry.OTelEndpoint != "":
 		opts := []telemetry.OTelOption{
 			telemetry.WithOTelLogger(logger.ToSlog(props.Logger)),
@@ -2067,6 +2067,16 @@ func selectTelemetryBackend(ctx context.Context, props *p.Props, cfg telemetry.C
 	default:
 		return telemetry.NewNoopBackend(), "noop (no endpoint configured)"
 	}
+}
+
+func localTelemetryBackend(dataDir string) (telemetry.Backend, string) {
+	if dataDir == "" {
+		return telemetry.NewNoopBackend(), "noop (no folder for the local log)"
+	}
+
+	log := filepath.Join(dataDir, "telemetry.log")
+
+	return telemetry.NewFileBackend(log), "file (" + log + ")"
 }
 
 // validateConfig warns about common misconfigurations.

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -18,6 +19,8 @@ import (
 const (
 	// filePermissions is the permission mode for telemetry data files.
 	filePermissions = 0o600
+	// dirPermissions keeps a created data directory to the user.
+	dirPermissions = 0o700
 	// httpTimeout is the timeout for telemetry HTTP requests.
 	httpTimeout = 5 * time.Second
 	// httpErrorThreshold is the HTTP status code threshold for error logging.
@@ -77,6 +80,10 @@ func NewFileBackend(path string) Backend { return &fileBackend{path: path} }
 func (f *fileBackend) Send(_ context.Context, events []Event) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	if err := os.MkdirAll(filepath.Dir(f.path), dirPermissions); err != nil {
+		return errors.Wrap(err, "creating the telemetry log directory")
+	}
 
 	file, err := os.OpenFile(f.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, filePermissions)
 	if err != nil {

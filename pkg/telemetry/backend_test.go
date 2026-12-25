@@ -194,17 +194,11 @@ func TestBackend_CloseIsNoop(t *testing.T) {
 func TestFileBackend_Send_OpenError(t *testing.T) {
 	t.Parallel()
 
-	// Point the backend at a path whose parent is a regular file, so OpenFile
-	// fails. This exercises the "opening telemetry log" error branch.
-	dir := t.TempDir()
-	notADir := filepath.Join(dir, "regular")
-	require.NoError(t, os.WriteFile(notADir, []byte("x"), 0o600))
-
-	b := NewFileBackend(filepath.Join(notADir, "child.log"))
+	b := NewFileBackend(t.TempDir())
 
 	err := b.Send(context.Background(), []Event{{Name: "e"}})
 	if err == nil {
-		t.Fatal("expected error opening telemetry log under a non-directory path")
+		t.Fatal("expected an error opening a directory as the telemetry log")
 	}
 
 	if !strings.Contains(err.Error(), "opening telemetry log") {
@@ -226,4 +220,14 @@ func TestHTTPBackend_Send_DrainsLargeResponse(t *testing.T) {
 	if err := b.Send(context.Background(), []Event{{Name: "x"}}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
+}
+
+func TestFileBackend_Send_DirectoryError(t *testing.T) {
+	t.Parallel()
+
+	notADir := filepath.Join(t.TempDir(), "regular")
+	require.NoError(t, os.WriteFile(notADir, []byte("x"), 0o600))
+
+	err := NewFileBackend(filepath.Join(notADir, "child.log")).Send(t.Context(), []Event{{Name: "e"}})
+	require.ErrorContains(t, err, "creating the telemetry log directory")
 }

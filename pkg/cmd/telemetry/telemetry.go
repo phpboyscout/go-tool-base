@@ -161,11 +161,8 @@ func newResetCmd(p *props.Props) *cobra.Command {
 			_ = p.Collector.Drop()
 
 			// Clear local-only log if it exists
-			dataDir := telemetry.ResolveDataDirFromProps(p)
-			logFile := filepath.Join(dataDir, "telemetry.log")
-
-			if _, err := os.Stat(logFile); err == nil {
-				_ = os.Remove(logFile)
+			if dataDir := setup.TelemetryDir(p.FS, p.Tool); dataDir != "" {
+				_ = os.Remove(filepath.Join(dataDir, "telemetry.log"))
 			}
 
 			// 2. Send deletion request via configured requestor

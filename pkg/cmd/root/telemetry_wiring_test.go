@@ -2,12 +2,18 @@ package root
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"gitlab.com/phpboyscout/go/errors"
+
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/telemetry"
 )
 
@@ -56,6 +62,32 @@ func TestBuildTelemetryCollector_EnvOverrideEnablesLocalFile(t *testing.T) {
 	require.NotNil(t, c)
 	assert.True(t, c.Enabled())
 	assert.Contains(t, c.BackendInfo(), "file")
+}
+
+type refusingBackend struct{}
+
+func (refusingBackend) Send(context.Context, []telemetry.Event) error {
+	return errors.New("the backend refused the batch")
+}
+
+func (refusingBackend) Close() error { return nil }
+
+func TestBuildTelemetryCollector_KeepsUnsentEventsInTheToolsConfigFolder(t *testing.T) {
+	// Not parallel: sets HOME.
+	t.Setenv("HOME", t.TempDir())
+
+	props := telemetryProps(t, p.TelemetryConfig{
+		ForceEnabled: true,
+		Backend:      func(*p.Props) any { return refusingBackend{} },
+	}, true)
+
+	c := buildTelemetryCollector(t.Context(), props)
+	c.Track(p.EventCommandInvocation, "deploy", nil)
+	_ = c.Flush(t.Context())
+
+	spilled, err := filepath.Glob(filepath.Join(setup.ConfigDir(props.Tool), "telemetry-spill-*.json"))
+	require.NoError(t, err)
+	assert.Len(t, spilled, 1)
 }
 
 func TestSelectTelemetryBackend_CustomBackend(t *testing.T) {
@@ -221,4 +253,33 @@ func TestBuildTelemetryCollector_FileOnlyLocalKeyIgnoresTelemetryLocal(t *testin
 	require.NotNil(t, c)
 	assert.True(t, c.Enabled(), "TELEMETRY_ENABLED still applies")
 	assert.NotContains(t, c.BackendInfo(), "file", "TELEMETRY_LOCAL is ignored for a file-only telemetry.local_only")
+}
+
+func TestBuildTelemetryCollector_KeepsItsFilesInTheConfigDirectory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("TELEMETRY_ENABLED", "true")
+	t.Setenv("TELEMETRY_LOCAL", "true")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	props := telemetryProps(t, p.TelemetryConfig{}, true)
+	props.FS = afero.NewOsFs()
+	log := filepath.Join(setup.ConfigDir(props.Tool), "telemetry.log")
+
+	c := buildTelemetryCollector(t.Context(), props)
+	assert.Equal(t, "file ("+log+")", c.BackendInfo())
+
+	c.Track(p.EventCommandInvocation, "run", nil)
+	require.NoError(t, c.Flush(t.Context()))
+	assert.FileExists(t, log)
+
+	require.NoError(t, os.Mkdir(filepath.Join(home, ".git"), 0o700))
+	require.NoError(t, os.Remove(log))
+
+	c = buildTelemetryCollector(t.Context(), props)
+	assert.Equal(t, "noop (no folder for the local log)", c.BackendInfo())
+
+	c.Track(p.EventCommandInvocation, "run", nil)
+	require.NoError(t, c.Flush(t.Context()))
+	assert.NoFileExists(t, log)
 }
