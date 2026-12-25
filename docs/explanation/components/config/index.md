@@ -146,8 +146,8 @@ keys are ignored** unless you explicitly trust the file, while its ordinary
 workflow keys (logging, output, feature toggles) always apply. The protected set
 is the keys that govern self-update verification and posture
 (`update.require_signature`, `update.require_checksum`,
-`update.require_external_crosscheck`, `update.policy`, `update.key_source`,
-`update.external_key_email`, `update.rotation.enabled`, and the checksum and
+`update.require_external_crosscheck`, `update.policy`, `update.check_interval`, `update.key_source`,
+`update.external_key_email`, `update.rotation.enabled`, `ci`, and the checksum and
 signature asset names), telemetry consent and where telemetry is sent, which
 forge and AI provider the tool talks to and at what address (`vcs.provider`,
 `gitlab.url.api`, `ai.provider`, `ai.base_url` and their siblings), every

@@ -168,9 +168,10 @@ The protected set is the exact list in
 [`pkg/cmd/root/project_trust.go`](https://gitlab.com/phpboyscout/go-tool-base/-/blob/main/pkg/cmd/root/project_trust.go):
 
 - `update.require_signature`, `update.require_checksum`,
-  `update.require_external_crosscheck`, `update.policy`, `update.key_source`,
-  `update.external_key_email`, `update.rotation.enabled`,
+  `update.require_external_crosscheck`, `update.policy`, `update.check_interval`,
+  `update.key_source`, `update.external_key_email`, `update.rotation.enabled`,
   `update.checksum_asset_name`, `update.signature_asset_name`
+- `ci`, which would turn the update check off
 - `telemetry.enabled`, `telemetry.consent`, `telemetry.local_only`, and the
   `endpoint`, `headers` and `insecure` keys under `telemetry`,
   `telemetry.tracing`, `telemetry.metrics` and `telemetry.logs`

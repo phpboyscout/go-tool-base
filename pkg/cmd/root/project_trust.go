@@ -29,6 +29,8 @@ var protectedProjectConfigKeys = []string{
 	setup.ConfigKeyUpdateRequireChecksum,
 	setup.ConfigKeyUpdateRequireExternalCrosscheck,
 	setup.ConfigKeyUpdatePolicy,
+	setup.ConfigKeyUpdateCheckInterval,
+	configKeyCI,
 	setup.ConfigKeyUpdateKeySource,
 	setup.ConfigKeyUpdateExternalKeyEmail,
 	setup.ConfigKeyUpdateChecksumAssetName,
@@ -49,6 +51,7 @@ var protectedProjectConfigKeys = []string{
 
 const (
 	configKeyAIProvider = "ai.provider"
+	configKeyCI         = "ci"
 	forgeTypeDirect     = "direct"
 )
 
