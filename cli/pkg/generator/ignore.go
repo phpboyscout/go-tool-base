@@ -3,6 +3,7 @@ package generator
 import (
 	"bufio"
 	"io"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -58,13 +59,16 @@ const (
 	attrUnsealed = "-sealed"
 )
 
+// anyDepth is the pattern segment that matches any number of folders.
+const anyDepth = "**"
+
 // ignoreRule is a single pattern from the .gtb/ignore file.
 type ignoreRule struct {
-	raw      string // the original rule line as written (trimmed), including any ! or trailing /
-	pattern  string
+	raw      string   // the original rule line as written (trimmed), including any ! or trailing /
+	pattern  string   // raw without the ! and the attributes
+	segments []string // the pattern, split on /, with a leading ** when it may start at any depth
 	negate   bool
-	dirOnly  bool // trailing / means directory-only match
-	hasSlash bool // contains path separator — anchored match
+	folder   bool // a match covers everything beneath it as well
 	// sealed is the tri-state `sealed` attribute: nil when the rule says
 	// nothing about sealing, so an earlier rule's decision survives.
 	sealed *bool
@@ -234,6 +238,8 @@ const ignoreFileHeader = `# .gtb/ignore — mark generated files hands-off for '
 #
 #   justfile                      a filename, matched in any directory
 #   *.yml                         a glob, matched in any directory
+#   docs/                         a folder and everything in it, at any depth
+#   /docs                         the same, only at the top of the project
 #   .github/**                    everything under a directory
 #   .github/workflows/ci.yml      an exact path
 #   !.github/workflows/release.yml  keep this one managed by the generator
@@ -545,13 +551,8 @@ func parseIgnoreRule(line string) ignoreRule {
 		line = line[1:]
 	}
 
-	if strings.HasSuffix(line, "/") {
-		rule.dirOnly = true
-		line = strings.TrimSuffix(line, "/")
-	}
-
-	rule.hasSlash = strings.Contains(line, "/")
 	rule.pattern = line
+	rule.segments, rule.folder = splitPattern(line)
 
 	return rule
 }
@@ -593,42 +594,57 @@ func isKnownAttribute(token string) bool {
 	return token == attrSealed || token == attrUnsealed
 }
 
-// matchesRule checks if a relative path matches a single ignore rule.
-// Supports:
-//   - Simple globs: *.yml, justfile
-//   - Directory globs: .github/** (matches everything under .github)
-//   - Path-anchored patterns: .github/workflows/release.yml
-//   - Basename-only patterns: *.yml matches foo/bar.yml
-func matchesRule(relPath string, rule ignoreRule) bool {
-	pattern := rule.pattern
+// splitPattern reads a pattern the way .gitignore does. One without a slash
+// matches at any depth, and a leading slash ties it to the project root. A
+// pattern that ends in a slash, or in a plain name, covers a folder's contents.
+// One that ends in a wildcard covers only what it matches: `pkg/cmd/deploy/*`
+// protects a command and not its subcommands.
+func splitPattern(pattern string) (segments []string, folder bool) {
+	trimmed := strings.TrimSuffix(strings.TrimPrefix(pattern, "./"), "/")
+	segments = strings.Split(strings.TrimPrefix(trimmed, "/"), "/")
+	folder = strings.HasSuffix(pattern, "/") || !strings.ContainsAny(segments[len(segments)-1], `*?[\`)
 
-	// Handle ** (recursive directory match)
-	if prefix, ok := strings.CutSuffix(pattern, "/**"); ok {
-		return relPath == prefix || strings.HasPrefix(relPath, prefix+"/")
+	if !strings.Contains(trimmed, "/") {
+		segments = append([]string{anyDepth}, segments...)
 	}
 
-	if before, after, ok := strings.Cut(pattern, "/**/"); ok {
-		return strings.HasPrefix(relPath, before+"/") &&
-			matchSimpleGlob(filepath.Base(relPath), after)
-	}
-
-	// Anchored match: pattern contains a slash, so match against full path
-	if rule.hasSlash {
-		matched, _ := filepath.Match(pattern, relPath)
-
-		return matched
-	}
-
-	// Basename match: no slash in pattern, match against filename only
-	matched, _ := filepath.Match(pattern, filepath.Base(relPath))
-
-	return matched
+	return segments, folder
 }
 
-// matchSimpleGlob is a thin wrapper around filepath.Match that handles
-// the case where the pattern itself may contain path separators.
-func matchSimpleGlob(name, pattern string) bool {
-	matched, _ := filepath.Match(pattern, name)
+// matchesRule reports whether a rule covers a path relative to the project.
+func matchesRule(relPath string, rule ignoreRule) bool {
+	names := strings.Split(relPath, "/")
+	if matchSegments(names, rule.segments) {
+		return true
+	}
 
-	return matched
+	if !rule.folder {
+		return false
+	}
+
+	for depth := len(names) - 1; depth > 0; depth-- {
+		if matchSegments(names[:depth], rule.segments) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func matchSegments(names, pattern []string) bool {
+	if len(pattern) == 0 {
+		return len(names) == 0
+	}
+
+	if pattern[0] == anyDepth {
+		return matchSegments(names, pattern[1:]) || len(names) > 0 && matchSegments(names[1:], pattern)
+	}
+
+	if len(names) == 0 {
+		return false
+	}
+
+	matched, err := path.Match(pattern[0], names[0])
+
+	return err == nil && matched && matchSegments(names[1:], pattern[1:])
 }

@@ -96,9 +96,16 @@ func TestMoveCommandDocForShape(t *testing.T) {
 			wantFiles:   map[string]string{leafPage: "deploy docs"},
 			wantGone:    []string{parentPage},
 		},
-		"an ignored subsection is kept when the page moves out of it": {
+		"a page in an ignored subsection stays where it is": {
 			parts:     []string{"deploy"},
 			ignore:    "docs/reference/cli/deploy\n",
+			existing:  map[string]string{parentPage: "deploy docs"},
+			wantFiles: map[string]string{parentPage: "deploy docs"},
+			wantGone:  []string{leafPage},
+		},
+		"an ignored subsection is kept when the page moves out of it": {
+			parts:     []string{"deploy"},
+			ignore:    "docs/*/cli/?eploy\n",
 			existing:  map[string]string{parentPage: "deploy docs"},
 			wantFiles: map[string]string{leafPage: "deploy docs"},
 			wantDirs:  []string{"docs/reference/cli/deploy"},

@@ -334,3 +334,21 @@ func TestIgnoreSeal_MultiplePathsPrintTheFloorOnce(t *testing.T) {
 	assert.Contains(t, out, "sealed: b.go")
 	assert.Equal(t, 1, strings.Count(out, sealedRuleMinVersion))
 }
+
+func TestIgnoreAdd_NamesARuleThatMatchesNoGeneratedFile(t *testing.T) {
+	t.Parallel()
+
+	fs := afero.NewMemMapFs()
+	root := "/project"
+	require.NoError(t, afero.WriteFile(fs, root+"/.gtb/manifest.yaml", []byte("properties:\n  name: mytool\nhashes:\n  docs/index.md: aa\n"), 0o600))
+
+	p := newTestProps(fs)
+
+	out := runSub(t, newCmdIgnoreAdd(p), root, "docs/", "dcos/", "pkg/cmd/root/")
+	assert.Contains(t, out, "note: dcos/ matches no file gtb has written")
+	assert.NotContains(t, out, "note: docs/")
+	assert.NotContains(t, out, "note: pkg/cmd/root/")
+
+	assert.Contains(t, runSub(t, newCmdIgnoreSeal(p), root, "dcos"), "note: dcos matches no file gtb has written")
+	assert.NotContains(t, runSub(t, newCmdIgnoreAdd(p), "/elsewhere", "dcos/"), "note:")
+}

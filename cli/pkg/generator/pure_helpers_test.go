@@ -1292,7 +1292,7 @@ func TestEnableSigning_InvalidKeyIDRejected(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ignore.go: middle `/**/ ` glob (matchSimpleGlob) + rule parsing edges
+// ignore.go: middle `/**/ ` glob + rule parsing edges
 // ---------------------------------------------------------------------------
 
 func TestIsIgnored_MiddleDoubleStarGlob(t *testing.T) {
@@ -1300,8 +1300,6 @@ func TestIsIgnored_MiddleDoubleStarGlob(t *testing.T) {
 
 	fs := afero.NewMemMapFs()
 	require.NoError(t, fs.MkdirAll("/proj/.gtb", 0o755))
-	// `docs/**/*.md` exercises the strings.Cut(pattern, "/**/") branch which
-	// routes through matchSimpleGlob on the basename.
 	require.NoError(t, afero.WriteFile(fs, "/proj/.gtb/ignore",
 		[]byte("docs/**/*.md\n"), 0o644))
 
@@ -1319,11 +1317,11 @@ func TestParseIgnoreRule_NegateAndDir(t *testing.T) {
 	assert.Equal(t, "keep.txt", neg.pattern)
 
 	dir := parseIgnoreRule("build/")
-	assert.True(t, dir.dirOnly)
-	assert.Equal(t, "build", dir.pattern)
+	assert.True(t, dir.folder)
+	assert.Equal(t, "build/", dir.pattern)
 
 	anchored := parseIgnoreRule(".github/workflows/ci.yml")
-	assert.True(t, anchored.hasSlash)
+	assert.Equal(t, []string{".github", "workflows", "ci.yml"}, anchored.segments)
 }
 
 // ---------------------------------------------------------------------------

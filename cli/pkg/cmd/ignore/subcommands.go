@@ -64,6 +64,8 @@ With --dry-run the resulting file is printed and nothing is written.`,
 				}
 			}
 
+			noteUnmatched(out, p, path, args)
+
 			return nil
 		},
 	}
@@ -101,7 +103,19 @@ func sealPatterns(out io.Writer, p *props.Props, path string, patterns []string)
 		"note: sealed rules need gtb %s or newer; an older gtb ignores the attribute and will regenerate these paths\n",
 		sealedRuleMinVersion)
 
+	noteUnmatched(out, p, path, patterns)
+
 	return nil
+}
+
+// noteUnmatched names each rule that covers no file gtb writes, which is what a
+// mistyped pattern looks like. A project without a readable manifest gets no
+// note, because there is nothing to compare with.
+func noteUnmatched(out io.Writer, p *props.Props, path string, patterns []string) {
+	unmatched := generator.New(p, &generator.Config{Path: path}).UnmatchedPatterns(patterns)
+	for _, pattern := range unmatched {
+		_, _ = fmt.Fprintf(out, "note: %s matches no file gtb has written in this project\n", pattern)
+	}
 }
 
 // newCmdIgnoreSeal forbids every generator write to the given path(s).

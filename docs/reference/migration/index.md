@@ -66,6 +66,7 @@ provides before/after code examples with a clear migration path.
 | v0.x | v0.x | [A generated GitLab project carries its rotation manifest](v0.x-generated-gitlab-releases-carry-the-rotation-manifest.md) |
 | v0.x | v0.x | [gtb no longer sets up a release-rotation key](v0.x-release-rotation-is-not-scaffolded.md) |
 | v0.x | v0.x | [Telemetry files stay in the tool's own config folder](v0.x-telemetry-data-folder.md) |
+| v0.x | v0.x | [A folder rule in .gtb/ignore covers the folder's files](v0.x-ignore-folder-rules.md) |
 | v0.x | v0.x | [`ConfigureSSHKey` returns an `SSHKeySelection`](v0.x-ssh-key-selection.md) |
 | v0.x | v0.x | [OTLP settings carry an Exporter](v0.x-otlp-settings-carry-an-exporter.md) |
 | v0.x | v0.x | [Rollback and pin: `update` asks before an attended downgrade](v0.x-update-rollback-and-pin.md) |

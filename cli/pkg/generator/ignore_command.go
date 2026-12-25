@@ -1,8 +1,11 @@
 package generator
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/spf13/afero"
 )
@@ -154,6 +157,23 @@ func (g *Generator) ListIgnoreRules() (*IgnoreListing, error) {
 	}
 
 	return listing, nil
+}
+
+// UnmatchedPatterns returns the patterns that cover no file gtb writes here. It
+// returns none when the manifest can't be read.
+func (g *Generator) UnmatchedPatterns(patterns []string) []string {
+	manifest, err := g.loadManifest()
+	if err != nil {
+		return nil
+	}
+
+	tracked := append(unhashedGeneratedFiles(manifest), slices.Collect(maps.Keys(manifest.TrackedFiles()))...)
+
+	return slices.DeleteFunc(slices.Clone(patterns), func(pattern string) bool {
+		rule := parseIgnoreRule(strings.TrimSpace(pattern))
+
+		return slices.ContainsFunc(tracked, func(file string) bool { return matchesRule(filepath.ToSlash(file), rule) })
+	})
 }
 
 // SealedTrackedFiles returns the manifest-tracked files a `sealed` rule covers.

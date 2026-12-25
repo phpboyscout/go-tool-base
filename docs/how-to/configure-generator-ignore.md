@@ -204,14 +204,22 @@ docker-compose.yml
 
 | Pattern | What it matches |
 |---------|----------------|
-| `justfile` | Exact filename in any directory |
+| `justfile` | A file or folder of that name, at any depth |
+| `docs/` | A folder of that name and everything in it, at any depth |
+| `/docs` | The same, only at the top of the project |
+| `pkg/cmd/deploy/` | That folder and everything in it, its subfolders included |
+| `pkg/cmd/deploy/*` | The files in that folder, and not its subfolders |
 | `*.yml` | All `.yml` files in any directory |
 | `.github/**` | Everything under `.github/` |
+| `**/testdata/` | A `testdata` folder at any depth, and everything in it |
 | `.github/workflows/test.yml` | Exact path only |
 | `!pattern` | Re-includes a file excluded by an earlier pattern |
 | `pattern sealed` | Forbids **every** generator write, wiring included |
 | `pattern -sealed` | Ignored, but wiring is allowed again (undoes a broader `sealed`) |
 | `# comment` | Ignored (comment line) |
+
+`gtb ignore add` and `gtb ignore seal` say so when a pattern matches no file gtb has
+written in the project, which usually means a typing mistake.
 
 Patterns are evaluated top-to-bottom. Later patterns override earlier ones. This is how negation works.
 
