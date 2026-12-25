@@ -111,6 +111,8 @@ write would land in a trusted `.<tool>.yaml`, `set` writes it to your own
 config instead and prints the path on stderr
 ([spec 0231](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0231-a-tool-can-keep-keys-out-of-project-files)).
 
+The line that confirms the write masks a credential, as `config get` does.
+
 ### `config unset <key>`
 
 Remove a single configuration value, the inverse of `config set`. Only the writable

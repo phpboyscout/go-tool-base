@@ -19,8 +19,11 @@ type configEntry struct {
 	Value string `json:"value" yaml:"value" table:"VALUE"`
 }
 
-// NewCmdList returns the "config list" subcommand.
+// NewCmdList returns the "config list" subcommand. A nil masker
+// means the one the config command uses.
 func NewCmdList(props *p.Props, masker *Masker) *cobra.Command {
+	masker = orToolMasker(props, masker)
+
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List all configuration values",

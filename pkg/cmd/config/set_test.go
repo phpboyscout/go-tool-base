@@ -8,16 +8,19 @@ import (
 	"testing"
 
 	"github.com/spf13/afero"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	cfg "gitlab.com/phpboyscout/go/config"
 	configafero "gitlab.com/phpboyscout/go/config-afero"
 	configtoml "gitlab.com/phpboyscout/go/config-toml"
+	"gitlab.com/phpboyscout/go/features"
 
 	"gitlab.com/phpboyscout/go-tool-base/internal/formtest"
 	"gitlab.com/phpboyscout/go-tool-base/internal/testutil"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/cmd/config"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/credentialposture"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
@@ -47,7 +50,7 @@ func testCmdSet_EmbeddedMergeContainerPersists(t *testing.T, style props.ConfigD
 	require.NoError(t, err)
 
 	p := &props.Props{Config: store, FS: fs, Tool: props.Tool{Name: "settool", Config: props.ConfigSpec{Dir: style}}}
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	cmd.SetArgs([]string{"new.key", "hello"})
 
 	require.NoError(t, cmd.Execute())
@@ -71,7 +74,7 @@ func TestCmdSet_WritesValue(t *testing.T) {
 
 	p, fs, path := newFileConfig(t, "# keep me\nlog:\n  level: info\n")
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -97,7 +100,7 @@ func TestCmdSet_NilConfig(t *testing.T) {
 	t.Parallel()
 
 	p := &props.Props{Config: nil}
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	cmd.SetArgs([]string{"log.level", "debug"})
 
 	err := cmd.Execute()
@@ -122,7 +125,7 @@ func TestCmdSet_HardensPreexistingFilePerms(t *testing.T) {
 
 	p := &props.Props{Config: store, FS: fs, Tool: props.Tool{Name: "tool"}, Logger: logger.NewNoop()}
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	cmd.SetArgs([]string{"github.auth.value", "ghp_secret"})
 	require.NoError(t, cmd.Execute())
 
@@ -162,7 +165,7 @@ func TestCmdSet_SensitiveProjectLocalWrite_WarnsAndProceeds(t *testing.T) {
 	p, fs, path := projectLocalConfig(t, "log:\n  level: info\n")
 	p.IO = props.StdIO{Stdin: &bytes.Buffer{}}
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -195,7 +198,7 @@ func TestCmdSet_SensitiveProjectLocalWrite_WarnsInEveryFormat(t *testing.T) {
 
 	p := &props.Props{Config: store, FS: fs, Tool: props.Tool{Name: "tool"}, Logger: logger.NewNoop(), IO: props.StdIO{Stdin: &bytes.Buffer{}}}
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	var errBuf bytes.Buffer
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&errBuf)
@@ -213,7 +216,7 @@ func TestCmdSet_NonSensitiveProjectLocalWrite_NoWarning(t *testing.T) {
 
 	p, _, _ := projectLocalConfig(t, "log:\n  level: info\n")
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	var errBuf bytes.Buffer
 	cmd.SetErr(&errBuf)
 	cmd.SetArgs([]string{"log.level", "debug"})
@@ -230,7 +233,7 @@ func TestCmdSet_SensitiveGlobalWrite_NoWarning(t *testing.T) {
 
 	p, _, _ := newFileConfig(t, "log:\n  level: info\n") // path base is config.yaml
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	var errBuf bytes.Buffer
 	cmd.SetErr(&errBuf)
 	cmd.SetArgs([]string{"github.auth.value", "ghp_private_ok"})
@@ -260,7 +263,7 @@ func TestCmdSet_SensitiveProjectLocalWrite_AsksAtATerminal(t *testing.T) {
 			p, fs, path := projectLocalConfig(t, "log:\n  level: info\n")
 			p.IO = formtest.AccessibleTTY(formtest.Answers(tc.answers...))
 
-			cmd := config.NewCmdSet(p)
+			cmd := config.NewCmdSet(p, config.NewMasker())
 			cmd.SetOut(&bytes.Buffer{})
 			cmd.SetErr(&bytes.Buffer{})
 			cmd.SetArgs([]string{"github.auth.value", "ghp_committed_secret"})
@@ -284,7 +287,7 @@ func TestCmdSet_CoerceBool(t *testing.T) {
 
 	p, fs, path := newFileConfig(t, "feature:\n  enabled: false\n")
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	cmd.SetArgs([]string{"feature.enabled", "true"})
 
 	require.NoError(t, cmd.Execute())
@@ -302,7 +305,7 @@ func TestCmdSet_CoerceInt(t *testing.T) {
 
 	p, fs, path := newFileConfig(t, "server:\n  port: 8080\n")
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	cmd.SetArgs([]string{"server.port", "9090"})
 
 	require.NoError(t, cmd.Execute())
@@ -359,7 +362,7 @@ func setsTheKeyInTheUserConfig(t *testing.T, pattern string) {
 
 	p, fs, user, project := userAndProjectConfig(t, pattern)
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	var out, errBuf bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetErr(&errBuf)
@@ -384,7 +387,7 @@ func TestCmdSet_UncoveredKeyStillGoesToTheProjectFile(t *testing.T) {
 
 	p, fs, _, project := userAndProjectConfig(t)
 
-	cmd := config.NewCmdSet(p)
+	cmd := config.NewCmdSet(p, config.NewMasker())
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
 	cmd.SetArgs([]string{"log.level", "debug"})
@@ -394,4 +397,71 @@ func TestCmdSet_UncoveredKeyStillGoesToTheProjectFile(t *testing.T) {
 	data, err := afero.ReadFile(fs, project)
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "debug")
+}
+
+func TestCmdSet_ConfirmsWithoutTheSecret(t *testing.T) {
+	t.Parallel()
+
+	token := "ghp_" + strings.Repeat("a", 36)
+
+	for _, tt := range []struct{ name, key, value, want string }{
+		{"a credential key", "github.auth.value", "hunter22", "set github.auth.value = ****er22\n"},
+		{"a token under an ordinary key", "note", token, "set note = " + strings.Repeat("*", 36) + "aaaa\n"},
+		{"a setting", "log.level", "debug", "set log.level = debug\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			p, _, _ := newFileConfig(t, "log:\n  level: info\n")
+			cmd := config.NewCmdSet(p, config.NewMasker(config.WithLiteralKeys("github.auth.value")))
+
+			var out bytes.Buffer
+
+			cmd.SetOut(&out)
+			cmd.SetArgs([]string{tt.key, tt.value})
+			require.NoError(t, cmd.Execute())
+
+			assert.Equal(t, tt.want, out.String())
+			assert.Equal(t, tt.value, p.Config.View().GetString(tt.key), "the file still holds the value given")
+		})
+	}
+}
+
+func TestSubcommands_ANilMaskerStillMasks(t *testing.T) {
+	t.Parallel()
+
+	const token = "plain-looking-value"
+
+	for name, tc := range map[string]struct {
+		cmd  func(*props.Props, *config.Masker) *cobra.Command
+		args []string
+	}{
+		"set":  {config.NewCmdSet, []string{"github.auth.value", token}},
+		"get":  {config.NewCmdGet, []string{"github.auth.value"}},
+		"list": {config.NewCmdList, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			reg := features.NewRegistry()
+			credentialposture.RegisterOn(reg, credentialposture.Descriptor{Owner: "forge", LiteralKey: "github.auth.value"})
+
+			p, _, _ := newFileConfig(t, "github:\n  auth:\n    value: "+token+"\n")
+
+			set, err := features.Resolve(reg.Snapshot(), nil)
+			require.NoError(t, err)
+
+			p.Features = set
+
+			var out bytes.Buffer
+
+			cmd := tc.cmd(p, nil)
+			cmd.SetOut(&out)
+			cmd.SetErr(&out)
+			cmd.SetArgs(tc.args)
+			require.NoError(t, cmd.Execute())
+			assert.Contains(t, out.String(), "alue")
+			assert.NotContains(t, out.String(), token)
+		})
+	}
 }
