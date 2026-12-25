@@ -51,10 +51,14 @@ func (h *Host) PluginCommands() []*setup.Command {
 	return cmds
 }
 
+// pluginAnnotation marks a command that runs a plugin.
+const pluginAnnotation = "gtb.pluginhost.plugin"
+
 func pluginCommand(host *Host, name string) *setup.Command {
 	cmd := &cobra.Command{
 		Use:                name,
 		Short:              "Plugin " + name,
+		Annotations:        map[string]string{pluginAnnotation: name},
 		DisableFlagParsing: true,
 		// Cobra validates args before the root's bootstrap runs, so this is
 		// where the tool's own flags are taken out and set, in time for

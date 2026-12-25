@@ -96,6 +96,16 @@ only once you agree. With no terminal attached, --yes agrees.`,
 	return cmd
 }
 
+// takenByTool reports whether one of the tool's own commands answers to name,
+// so the root leaves a plugin of that name off.
+func takenByTool(root *cobra.Command, name string) bool {
+	return slices.ContainsFunc(root.Commands(), func(c *cobra.Command) bool {
+		_, isPlugin := c.Annotations[pluginAnnotation]
+
+		return !isPlugin && (c.Name() == name || c.HasAlias(name))
+	})
+}
+
 func runTrust(cmd *cobra.Command, host *Host, flags trustFlags, args []string) error {
 	if flags.list {
 		return listTrust(cmd.OutOrStdout(), host)
@@ -106,7 +116,7 @@ func runTrust(cmd *cobra.Command, host *Host, flags trustFlags, args []string) e
 	}
 
 	name := args[0]
-	if slices.Contains(ReservedNames, name) {
+	if slices.Contains(ReservedNames, name) || (!flags.forget && takenByTool(cmd.Root(), name)) {
 		return errors.Wrapf(ErrReservedPluginName, "%q", name)
 	}
 

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"gitlab.com/phpboyscout/go/signing-trust/revocation"
+
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
@@ -176,6 +178,10 @@ func (h *Host) checkRevocation(ctx context.Context) setup.CheckResult {
 		return setup.CheckResult{Name: name, Status: checkFail, Message: err.Error()}
 	}
 
+	if message := h.ownVersionRevoked(record); message != "" {
+		return setup.CheckResult{Name: name, Status: checkFail, Message: message}
+	}
+
 	if other := h.embeddedListTool(); other != "" && other != h.Tool.Name {
 		return setup.CheckResult{
 			Name: name, Status: checkWarn,
@@ -188,13 +194,29 @@ func (h *Host) checkRevocation(ctx context.Context) setup.CheckResult {
 		return setup.CheckResult{Name: name, Status: checkPass, Message: "no plugin revocation list has been applied yet"}
 	}
 
+	return setup.CheckResult{Name: name, Status: checkPass, Message: h.recordSummary(record, recordFile)}
+}
+
+// ownVersionRevoked says that record revokes the running version, or is "". A
+// version that is not a release's, such as "dev", is in no list.
+func (h *Host) ownVersionRevoked(record revocation.Record) string {
+	since, revoked, err := record.HostVersionRevoked(h.Version)
+	if err != nil || !revoked {
+		return ""
+	}
+
+	return fmt.Sprintf("this version of %s, %s, was revoked on %s; update %s",
+		h.Tool.Name, h.Version, since.UTC().Format(time.DateOnly), h.Tool.Name)
+}
+
+func (h *Host) recordSummary(record revocation.Record, recordFile string) string {
 	message := fmt.Sprintf("%d key(s), %d build(s) and %d version(s) of this tool revoked, epoch %d",
 		len(record.Keys()), len(record.Builds()), len(record.HostVersions()), record.Epoch())
 	if info, err := os.Stat(filepath.Join(h.UserDir, recordFile)); err == nil {
 		message += ", stored " + info.ModTime().UTC().Format(time.DateOnly)
 	}
 
-	return setup.CheckResult{Name: name, Status: checkPass, Message: message}
+	return message
 }
 
 // embeddedListTool is the tool the embedded list says it is for, "" when there

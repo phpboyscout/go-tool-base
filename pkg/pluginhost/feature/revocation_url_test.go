@@ -35,6 +35,10 @@ func TestCheckRevocationURL(t *testing.T) {
 		{name: "control character", url: "https://keys.phpboyscout.uk/li\x7fst.json"},
 		{name: "newline", url: "https://keys.phpboyscout.uk/list.json\n"},
 		{name: "too long", url: "https://keys.phpboyscout.uk/" + strings.Repeat("a", 2048)},
+		{name: "query", url: "https://keys.phpboyscout.uk/list.json?x=1"},
+		{name: "empty query", url: "https://keys.phpboyscout.uk/list.json?"},
+		{name: "empty fragment", url: "https://keys.phpboyscout.uk/list.json#"},
+		{name: "fragment", url: "https://keys.phpboyscout.uk/list.json#top"},
 		{name: "no host", url: "https:///list.json"},
 		{name: "empty", url: ""},
 	}

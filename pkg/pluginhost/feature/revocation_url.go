@@ -20,8 +20,8 @@ const MaxRevocationURLLength = 2048
 var placeholderHosts = []string{"example.com", "example.net", "example.org", "localhost.localdomain"}
 
 // CheckRevocationURL refuses a keys-site URL that is not https, carries user
-// information, names a placeholder host, holds a control character or is
-// longer than [MaxRevocationURLLength]. gtb enable plugins and the host both
+// information, a query or a fragment, names a placeholder host, holds a control
+// character or is longer than [MaxRevocationURLLength]. gtb enable plugins and the host both
 // call it, so a hand-edited URL is held to the same rules (spec 0223 D75).
 func CheckRevocationURL(raw string) error {
 	if err := checkRevocationURLBytes(raw); err != nil {
@@ -45,6 +45,9 @@ func checkRevocationURLBytes(raw string) error {
 		return errors.Wrapf(ErrRevocationURL, "the URL is %d bytes, over the limit of %d", len(raw), MaxRevocationURLLength)
 	case strings.ContainsFunc(raw, func(r rune) bool { return r < 0x20 || r == 0x7f }):
 		return errors.Wrap(ErrRevocationURL, "the URL contains a control character")
+	case strings.ContainsAny(raw, "?#"):
+		// The signature is fetched from this address with .minisig on the end.
+		return errors.Wrap(ErrRevocationURL, "the URL carries a query or a fragment")
 	default:
 		return nil
 	}

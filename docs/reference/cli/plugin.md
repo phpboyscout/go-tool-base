@@ -99,10 +99,17 @@ until it is trusted again.
 | `<name>: trust it with plugin trust <name>: the plugin is not trusted` | A plugin was run before it was trusted. |
 | `<name>: trust this build with plugin trust <name>: the plugin has changed since it was trusted` | The plugin was replaced after it was trusted. |
 | `<name>: the plugin's signature does not verify` | The `.sig` beside the plugin doesn't match its bytes, often a stale signature from an older build. |
+| `"<name>": that name is taken by one of the tool's own commands` | The plugin has the name or alias of a command the tool already has, so it can never run. Rename the plugin. |
+| `<name>: build <digest> (since <date>): the plugin has been revoked` | The tool's maintainers have withdrawn that build. Install a newer one and trust it. |
+| `signed by a revoked key` | The key that signed the plugin has been withdrawn. Install a build signed with a current key. |
+| `that version has been revoked` | The plugin refuses to run on this version of the tool, because its maintainers have withdrawn it. Update the tool. |
+| `the plugin revocation record cannot be read` | The tool's record of withdrawn plugins is damaged or unreadable. The message names the file. |
+| `<plugin> has no command "<word>"` | The plugin has no such command. The hint lists the ones it has. |
 | `<path> can be written by other users` | The plugin, its entry file, or a directory above either is writable by someone other than you or root. Remove the write permission with `chmod go-w`. A root-owned sticky directory such as `/tmp` is allowed above, but not as the plugin's own directory. |
 
 Each of these exits 1. `mytool doctor` reports every plugin that would be
-refused, with the reason.
+refused, with the reason, and fails when the version of the tool you are running
+has itself been withdrawn.
 
 ## Related
 
