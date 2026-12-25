@@ -111,6 +111,11 @@ A rule also stops the generator **deleting** a file it no longer needs, such as
 an adapter for a feature you turned off. Without a rule, a skeleton file is
 deleted only while it is still as the generator wrote it.
 
+The generator writes and deletes nothing through a symbolic link inside the project,
+whether the link is the file or a folder it is in. The run names the path. Replace the
+link with a real file or folder, or add a rule for the path so the generator leaves it
+alone.
+
 ### When you really do mean "never touch this"
 
 Add the `sealed` attribute:

@@ -111,6 +111,9 @@ func (g *Generator) applyProvenanceFile(props *ManifestProperties) (recordsSigni
 // path, and the two differ whenever the generator was built without one.
 func (g *Generator) writeProvenanceFile(projectPath string, m *Manifest) error {
 	path := provenancePath(projectPath)
+	if err := refuseLinked(g.props.FS, projectPath, path); err != nil {
+		return err
+	}
 
 	content, ok := renderProvenanceFile(m)
 	if !ok {

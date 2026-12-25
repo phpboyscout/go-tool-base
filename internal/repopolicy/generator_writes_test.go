@@ -16,13 +16,13 @@ import (
 // make. projectFiles is the one that decides for a project's files; the others
 // are writers of something else (spec 0234 D11).
 var generatorWriters = map[string]int{
-	"cli/pkg/generator/project_files.go":        15, // the gate
+	"cli/pkg/generator/project_files.go":        13, // the gate
 	"cli/pkg/generator/materialise.go":          12, // the staged commit and its rollback
 	"cli/pkg/generator/manifest.go":             1,  // the manifest
 	"cli/pkg/generator/manifest_scan.go":        1,  // the .gtb folder
 	"cli/pkg/generator/skeleton.go":             1,  // the .gtb folder of a new project
 	"cli/pkg/generator/provenance.go":           3,  // part of the manifest
-	"cli/pkg/generator/ignore.go":               4,  // .gtb/ignore
+	"cli/pkg/generator/ignore.go":               2,  // .gtb/ignore
 	"cli/pkg/generator/templatesource_fetch.go": 9,  // the template cache
 	"cli/pkg/generator/read_only_fs.go":         1,  // opens to read, and refuses to write
 	"cli/pkg/generator/stubs.go":                1,  // a read, through go/build's OpenFile hook

@@ -121,6 +121,10 @@ func EncodeManifestFile(fs afero.Fs, manifestPath string, m *Manifest) error {
 		return err
 	}
 
+	if err := refuseLinked(fs, filepath.Dir(filepath.Dir(manifestPath)), manifestPath); err != nil {
+		return err
+	}
+
 	if err := afero.WriteFile(fs, manifestPath, out, os.FileMode(DefaultFileMode)); err != nil {
 		return errors.Newf("failed to write manifest: %w", err)
 	}

@@ -69,6 +69,10 @@ func (p projectFiles) contain(path string) (string, error) {
 	return p.g.relProjectPath(path), nil
 }
 
+func (p projectFiles) refuseLinked(path string) error {
+	return refuseLinked(p.g.props.FS, p.g.config.Path, path)
+}
+
 // render writes a file gtb authors whole, unless a rule covers it or the author
 // owns it and has not agreed. The decision says which.
 func (p projectFiles) render(path string, owner fileOwner, content []byte) (conflictDecision, error) {
@@ -249,6 +253,12 @@ func (p projectFiles) replace(path string, content []byte, mode os.FileMode) err
 	fs := p.g.writable()
 	temporary := path + ".tmp"
 
+	for _, target := range []string{path, temporary} {
+		if err := p.refuseLinked(target); err != nil {
+			return err
+		}
+	}
+
 	if err := afero.WriteFile(fs, temporary, content, mode); err != nil {
 		_ = fs.Remove(temporary)
 
@@ -284,6 +294,10 @@ func (p projectFiles) refuseSealed(path string) error {
 // plugin key. Nothing is asked, and only a sealed rule refuses it (spec 0234 D3).
 func (p projectFiles) supply(path string, content []byte) error {
 	if err := p.refuseSealed(path); err != nil {
+		return err
+	}
+
+	if err := p.refuseLinked(path); err != nil {
 		return err
 	}
 
@@ -334,7 +348,7 @@ func (p projectFiles) cleanUp(path, storedHash string) (bool, error) {
 		return false, nil
 	}
 
-	if err := p.g.writable().Remove(path); err != nil {
+	if err := p.remove(path); err != nil {
 		return false, errors.Wrapf(err, "deleting %s", relPath)
 	}
 
@@ -354,7 +368,7 @@ func (p projectFiles) cleanUpFramework(relPath string) error {
 		return err
 	}
 
-	if err := p.g.writable().Remove(path); err != nil {
+	if err := p.remove(path); err != nil {
 		return errors.Newf("failed to remove %s: %w", relPath, err)
 	}
 
@@ -376,6 +390,12 @@ func (p projectFiles) move(m fileMove) error {
 	free, err := p.movable(m)
 	if err != nil || !free {
 		return err
+	}
+
+	for _, path := range []string{from, to} {
+		if err := p.refuseLinked(path); err != nil {
+			return err
+		}
 	}
 
 	if err := p.g.writable().MkdirAll(filepath.Dir(to), DefaultDirMode); err != nil {
@@ -440,6 +460,10 @@ func (p projectFiles) removeCommand(relDir string, pages []string) error {
 		return err
 	}
 
+	if err := p.refuseLinked(dir); err != nil {
+		return err
+	}
+
 	if err := p.g.writable().RemoveAll(dir); err != nil {
 		return errors.Newf("failed to remove command directory: %w", err)
 	}
@@ -450,7 +474,7 @@ func (p projectFiles) removeCommand(relDir string, pages []string) error {
 			return err
 		}
 
-		if err := p.g.writable().Remove(path); err != nil {
+		if err := p.remove(path); err != nil {
 			return errors.Newf("failed to remove %s: %w", page, err)
 		}
 
@@ -460,6 +484,14 @@ func (p projectFiles) removeCommand(relDir string, pages []string) error {
 	}
 
 	return nil
+}
+
+func (p projectFiles) remove(path string) error {
+	if err := p.refuseLinked(path); err != nil {
+		return err
+	}
+
+	return p.g.writable().Remove(path)
 }
 
 // dropEmptyFolders deletes relDir and its parents while they hold nothing and
@@ -504,6 +536,10 @@ func (p projectFiles) exists(path string) (bool, error) {
 
 // write creates or replaces a whole file, and notes that this run did.
 func (p projectFiles) write(path string, content []byte, mode os.FileMode) error {
+	if err := p.refuseLinked(path); err != nil {
+		return err
+	}
+
 	if err := p.g.writable().MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
 		return errors.Wrapf(err, "creating the folder of %s", path)
 	}

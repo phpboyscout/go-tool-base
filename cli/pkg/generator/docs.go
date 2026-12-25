@@ -958,7 +958,7 @@ func (g *Generator) containedProjectPath(rel string) (string, error) {
 		return "", errors.Newf("path %q escapes the project root", rel)
 	}
 
-	return target, nil
+	return target, refuseLinked(g.props.FS, root, target)
 }
 
 func (g *Generator) handleReadFileTool(_ context.Context, args json.RawMessage) (any, error) {

@@ -191,11 +191,17 @@ var protectedOverlayPaths = []string{
 var vcsDirs = []string{".git", ".hg", ".svn", ".bzr", ".jj"}
 
 // isVCSPath reports whether any segment of relPath is version control
-// metadata. It folds case because a case-insensitive filesystem does.
+// metadata.
 func isVCSPath(relPath string) bool {
 	return slices.ContainsFunc(strings.Split(filepath.ToSlash(relPath), "/"), func(segment string) bool {
-		return slices.ContainsFunc(vcsDirs, func(dir string) bool { return strings.EqualFold(segment, dir) })
+		return slices.ContainsFunc(vcsDirs, func(dir string) bool { return sameName(segment, dir) })
 	})
+}
+
+// sameName reports whether a filesystem somewhere takes segment for name: macOS
+// and Windows fold case, and Windows drops trailing dots and spaces.
+func sameName(segment, name string) bool {
+	return strings.EqualFold(strings.TrimRight(segment, ". "), name)
 }
 
 // lstat describes a link itself where the filesystem can hold one.
@@ -209,11 +215,48 @@ func lstat(fsys afero.Fs, name string) (fs.FileInfo, error) {
 	return fsys.Stat(name)
 }
 
+func isLink(fsys afero.Fs, name string) bool {
+	info, err := lstat(fsys, name)
+
+	return err == nil && info.Mode()&fs.ModeSymlink != 0
+}
+
+// ErrLinkedPath is a change to a project file refused because the file, or a
+// folder it is in, is a symbolic link.
+var ErrLinkedPath = errors.NewSentinel("gtb.generator.linked_path", "a symbolic link is in the way")
+
+// refuseLinked fails when path, or a folder between root and it, is a symbolic
+// link: a change there would land somewhere else. root itself may be one.
+func refuseLinked(fsys afero.Fs, root, path string) error {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return errors.Wrapf(err, "resolving %s", root)
+	}
+
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return errors.Wrapf(err, "resolving %s", path)
+	}
+
+	rel, err := filepath.Rel(absRoot, absPath)
+	if err != nil {
+		return errors.Wrapf(err, "resolving %s", path)
+	}
+
+	rel = filepath.ToSlash(rel)
+	if rel == "." || !isLink(fsys, absPath) && !reachedThroughLink(fsys, absRoot, rel) {
+		return nil
+	}
+
+	return errors.WithHintf(errors.Newf("%w: %s", ErrLinkedPath, rel),
+		"gtb only changes files that are in the project itself. Replace the link with a real file or folder, or add %s to .gtb/ignore.", rel)
+}
+
 // reachedThroughLink reports whether a folder between root and relPath is a
 // symbolic link, so the file it names may be outside root.
 func reachedThroughLink(fsys afero.Fs, root, relPath string) bool {
 	for dir := path.Dir(filepath.ToSlash(relPath)); dir != "."; dir = path.Dir(dir) {
-		if info, err := lstat(fsys, joinProjectPath(root, dir)); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		if isLink(fsys, joinProjectPath(root, dir)) {
 			return true
 		}
 	}
@@ -269,21 +312,13 @@ func isProtectedOverlayPath(relPath string) bool {
 		return true
 	}
 
-	for _, p := range protectedOverlayPaths {
-		if strings.HasSuffix(p, "/") {
-			if rel == strings.TrimSuffix(p, "/") || strings.HasPrefix(rel, p) {
-				return true
-			}
+	segments := strings.Split(rel, "/")
 
-			continue
-		}
+	return slices.ContainsFunc(protectedOverlayPaths, func(protected string) bool {
+		names := strings.Split(strings.TrimSuffix(protected, "/"), "/")
 
-		if rel == p {
-			return true
-		}
-	}
-
-	return false
+		return len(segments) >= len(names) && slices.EqualFunc(segments[:len(names)], names, sameName)
+	})
 }
 
 // containedOutputPath resolves relPath under projectRoot and verifies it sits

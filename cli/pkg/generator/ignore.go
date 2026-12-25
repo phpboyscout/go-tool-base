@@ -272,11 +272,7 @@ func ScaffoldIgnoreFile(fs afero.Fs, projectPath string) error {
 		return nil
 	}
 
-	if err := fs.MkdirAll(filepath.Dir(path), DefaultDirMode); err != nil {
-		return err
-	}
-
-	return afero.WriteFile(fs, path, []byte(ignoreFileHeader), DefaultFileMode)
+	return writeIgnoreBytes(fs, projectPath, []byte(ignoreFileHeader))
 }
 
 // AppendIgnorePattern appends a single pattern to a project's .gtb/ignore,
@@ -439,6 +435,10 @@ func readIgnoreBytes(fs afero.Fs, projectPath string) (content []byte, existed b
 // writeIgnoreBytes writes content to a project's .gtb/ignore, creating .gtb.
 func writeIgnoreBytes(fs afero.Fs, projectPath string, content []byte) error {
 	path := ignorePath(projectPath)
+	if err := refuseLinked(fs, projectPath, path); err != nil {
+		return err
+	}
+
 	if err := fs.MkdirAll(filepath.Dir(path), DefaultDirMode); err != nil {
 		return err
 	}
