@@ -41,6 +41,7 @@ func initTemplateGitSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the project is a git repository$`, theProjectIsAGitRepository)
 	ctx.Step(`^I add the git template source as "([^"]*)"$`, iAddTheGitTemplateSource)
 	ctx.Step(`^I add a git template source the server does not have$`, iAddAMissingGitTemplateSource)
+	ctx.Step(`^the template cache is empty$`, theTemplateCacheIsEmpty)
 	ctx.Step(`^no template clone is left in the temporary directory$`, noTemplateCloneIsLeft)
 }
 
@@ -76,6 +77,15 @@ func aGitServerWithATemplateRepository(ctx context.Context, file string) error {
 	srv.proxy = httptest.NewServer(tunnelTo(srv.http.Listener.Addr().String()))
 
 	return os.WriteFile(srv.caFile(), cert, 0o600)
+}
+
+func theTemplateCacheIsEmpty(ctx context.Context) error {
+	cache := filepath.Join(getGeneratorWorld(ctx).templates.dir, "cache")
+	if err := os.RemoveAll(cache); err != nil {
+		return err
+	}
+
+	return os.Mkdir(cache, 0o750)
 }
 
 func (s *templateGitServer) env() []string {

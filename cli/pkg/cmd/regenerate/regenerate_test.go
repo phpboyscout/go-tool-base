@@ -2,13 +2,16 @@ package regenerate
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	icmd "gitlab.com/phpboyscout/go-tool-base/cli/pkg/cmd"
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator"
+	"gitlab.com/phpboyscout/go-tool-base/internal/formtest"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
@@ -351,4 +354,39 @@ func TestRegenerateManifest_DryRunWritesNothing(t *testing.T) {
 
 	require.NoError(t, execute(p, "manifest", "--path", projectRoot, "--dry-run"))
 	assert.Equal(t, sourceManifest, readFile(t, fs, "/.gtb/manifest.yaml"))
+}
+
+// Nobody has been asked about a source written into the manifest by hand.
+func TestRegenerateProject_AsksBeforeItFetchesASourceWithNoPin(t *testing.T) {
+	t.Setenv("GTB_NON_INTERACTIVE", "")
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+
+	const source = "  templates:\n    - type: git\n      location: acme/templates\n"
+
+	for name, tt := range map[string]struct {
+		manifest string
+		declined bool
+	}{
+		"no pin":      {source, true},
+		"a local one": {"  templates:\n    - type: local\n      location: /tmpl\n", false},
+		"a pin":       {source + "      resolved: nothex\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, fs := newProject(t)
+			p.IO = formtest.AccessibleTTY(formtest.Answers("n"))
+
+			manifest := strings.Replace(projectManifest, "  name: mytool\n", "  name: mytool\n"+tt.manifest, 1)
+			writeFiles(t, fs, map[string]string{"/.gtb/manifest.yaml": manifest})
+
+			err := execute(p, "project", "--path", projectRoot, "--no-verify", "--overwrite", "allow")
+			if !tt.declined {
+				require.NotErrorIs(t, err, icmd.ErrRemoteTemplateDeclined)
+
+				return
+			}
+
+			require.ErrorIs(t, err, icmd.ErrRemoteTemplateDeclined)
+			assert.Equal(t, manifest, readFile(t, fs, "/.gtb/manifest.yaml"))
+		})
+	}
 }

@@ -32,6 +32,8 @@ gtb generate project -n mytool -r acme/mytool \
 
 `<src>@<ref>`: `<src>` is a local path or a forge repo (`org/repo`, nested GitLab groups, or a full `https://`/`ssh://` URL); `@<ref>` is optional and defaults to the source's default branch. A **remote** source prompts a one-time trust confirmation before it is fetched (skipped under `--ci`).
 
+That confirmation covers the commit gtb pins in the manifest. `gtb regenerate project` fetches the pinned commit without asking again, on any machine. If you add a remote source to the manifest by hand it has no pin yet, so `gtb regenerate project` asks before the first fetch. Under `--ci`, or without a terminal, it skips the question and only logs a warning.
+
 ## Manage sources on an existing project
 
 ```bash
@@ -68,9 +70,9 @@ The restricted template FuncMap exposes the escape helpers (`escapeYAML`, `escap
 
 ## Reproducibility and offline behaviour
 
-- A **git** source is pinned: `ref` (what you asked for) plus `resolved` (the commit SHA it resolved to). `gtb regenerate` reads the SHA, so output is byte-stable across time even as `main` moves. Sources are cached at `$XDG_CACHE_HOME/gtb/templates/<host>/<owner>/<repo>@<sha>`; a warm cache makes regenerate fully offline. Only `gtb template update` advances the pin.
+- A **git** source is pinned: `ref` (what you asked for) plus `resolved` (the commit SHA it resolved to). `gtb regenerate` reads the SHA, so output is byte-stable across time even as `main` moves. Sources are cached at `$XDG_CACHE_HOME/gtb/templates/<host>/<owner>/<repo>@<sha>`; a warm cache makes regenerate fully offline, and an empty one fetches the pinned commit again. Only `gtb template update` advances the pin.
 - A **local** source has no SHA; GTB records a content fingerprint and `gtb regenerate` **warns** if the on-disk source has drifted.
-- An offline **cold** cache for a `replaces:`/overwriting git source is a **clear error**: GTB never silently restores the suppressed embedded scaffold.
+- An empty cache with no connection is a **clear error**, and so is a pinned commit the source no longer has: GTB never silently restores the suppressed embedded scaffold.
 
 ## Security: custom templates run as trusted input
 

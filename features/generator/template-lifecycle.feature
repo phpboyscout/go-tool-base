@@ -55,6 +55,18 @@ Feature: Custom template-overlay source lifecycle
     Then the project exit code is 0
     And the generated "OVERLAY.md" file contains "second overlay"
 
+  Scenario: Regenerating on another machine fetches the pinned commit
+    Given a freshly generated gtb project
+    And a git server with a template repository providing a "OVERLAY.md" file
+    When I add the git template source as "house"
+    Then the project exit code is 0
+    When the template repository's "OVERLAY.md" file changes to "second overlay"
+    And the template cache is empty
+    And I run gtb in the project with "regenerate project"
+    Then the project exit code is 0
+    And the generated "OVERLAY.md" file contains "overlay for feattool"
+    And no template clone is left in the temporary directory
+
   Scenario: A git source that cannot be fetched leaves nothing behind
     Given a freshly generated gtb project
     And a git server with a template repository providing a "OVERLAY.md" file

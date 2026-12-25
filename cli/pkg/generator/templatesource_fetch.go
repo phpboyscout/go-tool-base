@@ -62,6 +62,9 @@ type cloneRequest struct {
 	// Ref is the operator-specified ref (branch/tag/commit), or "" for the
 	// default branch.
 	Ref string
+	// Commit is the pinned commit to check out in place of Ref, or "" to resolve
+	// Ref.
+	Commit string
 	// TargetDir is the on-disk directory the clone should populate.
 	TargetDir string
 }
@@ -166,7 +169,7 @@ func (g *Generator) resolveGitSource(ts TemplateSource) (*resolvedSource, error)
 		)
 	}
 
-	sha, err := g.cloneIntoCache(ts, cloneRequest{URL: buildTemplateCloneURL(host, owner, repo), Ref: ts.Ref}, host, cacheDirFor(cacheRoot, host, owner, repo, ""))
+	sha, err := g.cloneIntoCache(ts, cloneRequest{URL: buildTemplateCloneURL(host, owner, repo), Ref: ts.Ref, Commit: ts.Resolved}, host, cacheDirFor(cacheRoot, host, owner, repo, ""))
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +196,8 @@ func (g *Generator) cloneIntoCache(ts TemplateSource, req cloneRequest, host, ca
 	if err != nil {
 		return "", errors.WithHintf(
 			errors.Wrapf(err, "failed to fetch git template source %q", ts.Location),
-			"check the ref, your network, and (for private sources) the configured %s forge credentials", host,
+			"check the ref, your network, and (for private sources) the configured %s forge credentials. "+
+				"If the source no longer has the pinned commit, run gtb template update to pin a new one.", host,
 		)
 	}
 

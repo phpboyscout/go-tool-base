@@ -76,7 +76,11 @@ func (o *ProjectOptions) Run(ctx context.Context, p *props.Props) error {
 		return err
 	}
 
-	gen := generator.New(p, cfg)
+	gen := generator.New(p, cfg).EnableRealTemplateClone()
+
+	if err := confirmTemplates(ctx, p, gen); err != nil {
+		return err
+	}
 
 	kept := o.applyMCPFlags(ctx, p, gen, cfg.DryRun)
 	if kept != nil && !errors.Is(kept, generator.ErrCommandFileKept) {
@@ -88,6 +92,26 @@ func (o *ProjectOptions) Run(ctx context.Context, p *props.Props) error {
 	}
 
 	return kept
+}
+
+// confirmTemplates asks about each remote source that a regenerate would fetch
+// for the first time.
+func confirmTemplates(ctx context.Context, p *props.Props, gen *generator.Generator) error {
+	sources, err := gen.UnpinnedTemplateSources()
+	if err != nil {
+		return err
+	}
+
+	cfg := p.GetConfig()
+	ci := cfg != nil && cfg.View().GetBool("ci")
+
+	for _, ts := range sources {
+		if err := icmd.ConfirmRemoteTemplate(ctx, p, ci, ts); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // applyMCPFlags turns the --mcp-withhold paths off, then the --mcp-enable paths

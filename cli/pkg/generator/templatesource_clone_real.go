@@ -38,20 +38,16 @@ func (g *Generator) realCloneTemplate(req cloneRequest) (cloneResult, error) {
 		return cloneResult{}, errors.Wrap(err, "failed to initialise template repo auth")
 	}
 
-	// Clone without tags; do NOT recurse submodules (inert fetch). A single
-	// branch is fetched when a branch ref is given.
-	opts := []repo.CloneOption{repo.WithNoTags()}
-	if req.Ref != "" {
-		opts = append(opts, repo.WithSingleBranch(req.Ref))
-	}
-
+	// Every branch and tag, because a ref may be either and a pinned commit may
+	// be on any of them. Submodules are NOT recursed (inert fetch).
+	//
 	// context.Background(): the template clone carried no context before the
 	// go/repo API added a ctx parameter; Background preserves that behaviour.
-	if _, _, err := r.Clone(context.Background(), req.URL, req.TargetDir, opts...); err != nil {
+	if _, _, err := r.Clone(context.Background(), req.URL, req.TargetDir); err != nil {
 		return cloneResult{}, errors.Wrap(err, "failed to clone template source")
 	}
 
-	sha, err := resolveAndCheckout(r, req.Ref)
+	sha, err := resolveAndCheckout(r, req)
 	if err != nil {
 		return cloneResult{}, err
 	}
@@ -59,13 +55,13 @@ func (g *Generator) realCloneTemplate(req cloneRequest) (cloneResult, error) {
 	return cloneResult{ResolvedSHA: sha}, nil
 }
 
-// resolveAndCheckout resolves ref (branch/tag/commit, or "" for HEAD) to a
-// concrete commit, checks it out, and returns the hex SHA.
-func resolveAndCheckout(r *repo.Repo, ref string) (string, error) {
+// resolveAndCheckout checks out the request's pinned commit, or the commit its
+// ref (branch/tag/commit, or "" for HEAD) resolves to, and returns the hex SHA.
+func resolveAndCheckout(r *repo.Repo, req cloneRequest) (string, error) {
 	var sha string
 
 	err := r.WithRepo(func(gr *git.Repository) error {
-		hash, resolveErr := resolveRevisionHash(gr, ref)
+		hash, resolveErr := resolveRequest(gr, req)
 		if resolveErr != nil {
 			return resolveErr
 		}
@@ -85,6 +81,31 @@ func resolveAndCheckout(r *repo.Repo, ref string) (string, error) {
 	return sha, nil
 }
 
+func resolveRequest(gr *git.Repository, req cloneRequest) (plumbing.Hash, error) {
+	if req.Commit == "" {
+		return resolveRevisionHash(gr, req.Ref)
+	}
+
+	return commitByID(gr, req.Commit)
+}
+
+// commitByID is the commit a full object id names, on its own or through an
+// annotated tag. It never reads the id as a branch or tag name.
+func commitByID(gr *git.Repository, id string) (plumbing.Hash, error) {
+	hash := plumbing.NewHash(id)
+
+	if tag, err := gr.TagObject(hash); err == nil {
+		hash = tag.Target
+	}
+
+	commit, err := gr.CommitObject(hash)
+	if err != nil {
+		return plumbing.ZeroHash, errors.Wrapf(err, "the template source has no commit %s", id)
+	}
+
+	return commit.Hash, nil
+}
+
 // resolveRevisionHash resolves ref to a commit hash. An empty ref resolves
 // HEAD (the default branch the clone landed on).
 func resolveRevisionHash(gr *git.Repository, ref string) (plumbing.Hash, error) {
@@ -97,7 +118,16 @@ func resolveRevisionHash(gr *git.Repository, ref string) (plumbing.Hash, error) 
 		return head.Hash(), nil
 	}
 
-	hash, err := gr.ResolveRevision(plumbing.Revision(ref))
+	if plumbing.IsHash(ref) {
+		return commitByID(gr, ref)
+	}
+
+	// A clone has a local branch for the default one only.
+	hash, err := gr.ResolveRevision(plumbing.Revision("refs/remotes/origin/" + ref))
+	if err != nil {
+		hash, err = gr.ResolveRevision(plumbing.Revision(ref))
+	}
+
 	if err != nil {
 		return plumbing.ZeroHash, errors.Wrapf(err, "failed to resolve template ref %q", ref)
 	}

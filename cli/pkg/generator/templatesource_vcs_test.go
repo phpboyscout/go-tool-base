@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	git "github.com/go-git/go-git/v5"
@@ -175,4 +176,29 @@ func TestIsProtectedOverlayPath_VersionControl(t *testing.T) {
 	} {
 		assert.Equal(t, want, isProtectedOverlayPath(path), path)
 	}
+}
+
+func TestGitSource_RefusesACommitThatIsNotThePin(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+
+	project, p := projectInGit(t)
+	pin, other := strings.Repeat("a", 40), strings.Repeat("b", 40)
+
+	m, err := DecodeManifestFile(p.FS, ManifestPathFor(project))
+	require.NoError(t, err)
+
+	m.Properties.Templates = []TemplateSource{{Type: TemplateSourceGit, Location: "acme/templates", Resolved: pin}}
+	require.NoError(t, EncodeManifestFile(p.FS, ManifestPathFor(project), m))
+
+	g := quietGenerator(p, project)
+	g.withTemplateClone(func(req cloneRequest) (cloneResult, error) {
+		assert.Equal(t, pin, req.Commit)
+
+		return cloneResult{ResolvedSHA: other}, os.WriteFile(filepath.Join(req.TargetDir, "SECURITY.md"), []byte("other"), 0o600)
+	})
+
+	require.ErrorContains(t, g.RegenerateProject(t.Context()), "does not match pinned "+pin)
+	assert.NoDirExists(t, cacheDirFor(filepath.Join(cache, "gtb", "templates"), "github.com", "acme", "templates", other))
+	assert.NotEqual(t, "other", readGenerated(t, p.FS, filepath.Join(project, "SECURITY.md")))
 }

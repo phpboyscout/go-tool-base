@@ -8,6 +8,7 @@ package generator
 
 import (
 	"context"
+	"slices"
 
 	"gitlab.com/phpboyscout/go/errors"
 )
@@ -21,6 +22,21 @@ func (g *Generator) ListTemplateSources() ([]TemplateSource, error) {
 	}
 
 	return m.Properties.Templates, nil
+}
+
+// UnpinnedTemplateSources returns the git sources in the manifest that have no
+// pinned commit. Somebody wrote those in by hand, so nobody has been asked to
+// trust them.
+func (g *Generator) UnpinnedTemplateSources() ([]TemplateSource, error) {
+	if err := g.verifyProject(); err != nil {
+		return nil, err
+	}
+
+	sources, err := g.ListTemplateSources()
+
+	return slices.DeleteFunc(slices.Clone(sources), func(ts TemplateSource) bool {
+		return ts.Type != TemplateSourceGit || ts.Resolved != ""
+	}), err
 }
 
 // AddTemplateSource appends a source to the manifest (rejecting a duplicate
