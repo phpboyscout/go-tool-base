@@ -43,21 +43,26 @@ type Issue struct {
 
 ## Step 2: Create the Client with a Schema
 
-Pass `ResponseSchema` to enforce the output structure. The framework generates the JSON Schema from your struct automatically:
+Pass `ResponseSchema` to enforce the output structure. `chat.GenerateSchema` builds the JSON Schema from your struct.
+
+The types and constants come from the [`go/chat`](https://chat.go.phpboyscout.uk) module.
+`pkg/chat`, imported here as `gtbchat`, builds a client from your tool's config.
 
 ```go
 import (
     "context"
 
-    "gitlab.com/phpboyscout/go-tool-base/pkg/chat"
+    "gitlab.com/phpboyscout/go/chat"
+
+    gtbchat "gitlab.com/phpboyscout/go-tool-base/pkg/chat"
     "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 func analyseCode(ctx context.Context, p *props.Props, code string) (*CodeReview, error) {
-    client, err := chat.NewFromProps(ctx, p, chat.Config{
+    client, err := gtbchat.NewFromProps(ctx, p, chat.Config{
         Provider:          chat.ProviderClaude,
         SystemPrompt:      "You are a senior Go code reviewer. Be concise and actionable.",
-        ResponseSchema:    CodeReview{},
+        ResponseSchema:    chat.GenerateSchema[CodeReview](),
         SchemaName:        "code_review",
         SchemaDescription: "Structured code review with issues and score",
     })
@@ -125,11 +130,14 @@ func NewCmdReview(p *props.Props) *setup.Command {
 Use `Add` to build up conversation context before calling `Ask`. This is useful when you want to provide reference material without it being part of the question itself:
 
 ```go
-client, err := chat.NewFromProps(ctx, p, chat.Config{
+client, err := gtbchat.NewFromProps(ctx, p, chat.Config{
     Provider:       chat.ProviderClaude,
-    ResponseSchema: CodeReview{},
+    ResponseSchema: chat.GenerateSchema[CodeReview](),
     SchemaName:     "code_review",
 })
+if err != nil {
+    return nil, err
+}
 
 // Add context without triggering a completion
 _ = client.Add(ctx, "Here is the project's style guide:\n\n" + styleGuide)
@@ -137,10 +145,12 @@ _ = client.Add(ctx, "Here is the existing test file:\n\n" + testFile)
 
 // Now ask the question — the context is included
 var result CodeReview
-_ = client.Ask(ctx, "Review the following implementation for style guide compliance:\n\n"+code, &result)
+if err := client.Ask(ctx, "Review the following implementation for style guide compliance:\n\n"+code, &result); err != nil {
+    return nil, err
+}
 ```
 
-Message history accumulates across calls on the same client instance. Create a new client via `chat.New` to start a fresh conversation.
+Message history accumulates across calls on the same client instance. Create a new client to start a fresh conversation.
 
 ---
 
@@ -149,7 +159,7 @@ Message history accumulates across calls on the same client instance. Create a n
 If you omit `ResponseSchema`, `Ask` returns the raw text content. Pass a `*string` as target:
 
 ```go
-client, _ := chat.NewFromProps(ctx, p, chat.Config{
+client, _ := gtbchat.NewFromProps(ctx, p, chat.Config{
     Provider:     chat.ProviderClaude,
     SystemPrompt: "You are a helpful assistant.",
 })
@@ -166,19 +176,14 @@ fmt.Println(answer)
 Override the default model for the provider:
 
 ```go
-chat.Config{
+claude := chat.Config{
     Provider: chat.ProviderClaude,
-    Model:    "claude-opus-4-8",   // default: claude-opus-4-8
+    Model:    "claude-sonnet-5-6",   // default: chat.DefaultModelClaude
 }
 
-chat.Config{
+openai := chat.Config{
     Provider: chat.ProviderOpenAI,
-    Model:    "gpt-5.4",
-}
-
-chat.Config{
-    Provider: chat.ProviderGemini,
-    Model:    "gemini-2.5-pro",
+    Model:    "gpt-4o-mini",         // default: chat.DefaultModelOpenAI
 }
 ```
 
@@ -189,13 +194,18 @@ chat.Config{
 For Ollama or other local inference servers:
 
 ```go
-chat.Config{
+local := chat.Config{
     Provider: chat.ProviderOpenAICompatible,
     BaseURL:  "http://localhost:11434/v1",
     Model:    "llama3.2",
     Token:    "ollama",  // Ollama accepts any non-empty token
+
+    AllowInsecureBaseURL: true,  // without this, a chat endpoint must use https
 }
 ```
+
+`AllowInsecureBaseURL` can only be set in code, never from a config file. Use it for an
+address on a network you control.
 
 ---
 
@@ -204,7 +214,11 @@ chat.Config{
 In tests, avoid live API calls by mocking `ChatClient`:
 
 ```go
-import mock_chat "gitlab.com/phpboyscout/go-tool-base/mocks/pkg/chat"
+import (
+    "github.com/stretchr/testify/mock"
+
+    mock_chat "gitlab.com/phpboyscout/go-tool-base/mocks/pkg/chat"
+)
 
 func TestAnalyseCode(t *testing.T) {
     mockClient := mock_chat.NewMockChatClient(t)
@@ -214,7 +228,7 @@ func TestAnalyseCode(t *testing.T) {
         Ask(mock.Anything, mock.MatchedBy(func(q string) bool {
             return strings.Contains(q, "Review this Go code")
         }), mock.AnythingOfType("*main.CodeReview")).
-        RunAndReturn(func(_ context.Context, _ string, target any) error {
+        RunAndReturn(func(_ context.Context, _ string, target any, _ ...chat.Media) error {
             *(target.(*CodeReview)) = expected
             return nil
         })

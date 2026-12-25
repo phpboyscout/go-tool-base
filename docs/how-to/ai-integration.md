@@ -72,7 +72,7 @@ OpenAI offers excellent general-purpose performance. It is the fallback provider
 
 | Model | Best For | Notes |
 | :--- | :--- | :--- |
-| `gpt-5.4` | General use, complex reasoning | Best overall quality |
+| `gpt-6.2-sol` | General use, complex reasoning | The default |
 | `gpt-4o-mini` | Fast responses, cost efficiency | Good for simple queries |
 | `gpt-4-turbo` | Long context tasks | Handles large documentation |
 
@@ -85,7 +85,7 @@ ai:
 openai:
   api:
     key: "sk-..."
-  model: gpt-5.4
+  model: gpt-6.2-sol
 ```
 
 **Environment Variables:**
@@ -103,9 +103,9 @@ Claude excels at nuanced understanding and following complex instructions.
 
 | Model | Best For | Notes |
 | :--- | :--- | :--- |
-| `claude-sonnet-4-6` | General use, balanced | Recommended default |
-| `claude-haiku-4-5` | Fast responses | More economical |
-| `claude-opus-4-6` | Complex analysis | Highest capability |
+| `claude-opus-5-5` | Complex analysis | The default |
+| `claude-haiku-5-5` | Fast responses | More economical |
+| `claude-sonnet-5-6` | General use, balanced | Costs less than the default |
 
 **Configuration Example:**
 
@@ -116,7 +116,7 @@ ai:
 anthropic:
   api:
     key: "sk-ant-..."
-  model: claude-sonnet-4-6
+  model: claude-opus-5-5
 ```
 
 **Environment Variables:**
@@ -181,7 +181,7 @@ claude login
 # config.yaml
 ai:
   provider: claude-local
-  model: claude-sonnet-4-6  # optional; uses claude's default if empty
+  model: claude-sonnet-5-6  # optional; uses claude's default if empty
 ```
 
 **Environment Variables:**
@@ -215,7 +215,7 @@ export AI_PROVIDER=claude-local
 # config.yaml
 ai:
   provider: openai-compatible
-  base_url: "http://localhost:11434/v1"
+  base_url: "https://ollama.internal.test/v1"
   model: llama3.2
 openai:
   api:
@@ -226,6 +226,12 @@ openai:
 export AI_PROVIDER=openai-compatible
 # BaseURL and model must be set via config or programmatically
 ```
+
+!!! warning "A plain `http` address needs a code change"
+    Ollama's own address, `http://localhost:11434/v1`, is refused when it comes from
+    config alone, because a chat endpoint must use `https`. Either put a proxy that serves
+    `https` in front of it, or set `AllowInsecureBaseURL: true` in the `chat.Config` your
+    command builds. No config key turns this off, and `docs ask` always needs `https`.
 
 #### Groq (Cloud)
 
@@ -241,7 +247,7 @@ openai:
 ```
 
 !!! tip "Unknown Model Names"
-    For model names not recognised by the standard tokenizer (e.g. Ollama and Groq models), `pkg/chat` automatically falls back to `cl100k_base` encoding so chunking remains accurate without manual configuration.
+    For model names not recognised by the standard tokenizer (e.g. Ollama and Groq models), `go/chat` automatically falls back to `cl100k_base` encoding so chunking remains accurate without manual configuration.
 
 ---
 
@@ -251,13 +257,24 @@ Beyond the `docs ask` command, you can use the AI chat client directly in your c
 
 ### Basic Chat
 
+The types and constants come from the [`go/chat`](https://chat.go.phpboyscout.uk) module.
+`pkg/chat`, imported here as `gtbchat`, builds a client from your tool's config.
+
 ```go
-import "gitlab.com/phpboyscout/go-tool-base/pkg/chat"
+import (
+    "context"
+    "fmt"
+
+    "gitlab.com/phpboyscout/go/chat"
+
+    gtbchat "gitlab.com/phpboyscout/go-tool-base/pkg/chat"
+    "gitlab.com/phpboyscout/go-tool-base/pkg/props"
+)
 
 func analyzeError(ctx context.Context, p *props.Props, errorLog string) (string, error) {
-    client, err := chat.NewFromProps(ctx, p, chat.Config{
+    client, err := gtbchat.NewFromProps(ctx, p, chat.Config{
         Provider:     chat.ProviderClaude,
-        Model:        "claude-sonnet-4-6",
+        Model:        "claude-sonnet-5-6",
         SystemPrompt: "You are an expert at analyzing error logs and suggesting fixes.",
     })
     if err != nil {
@@ -280,17 +297,18 @@ type ErrorAnalysis struct {
 }
 
 func analyzeErrorStructured(ctx context.Context, p *props.Props, errorLog string) (*ErrorAnalysis, error) {
-    client, err := chat.NewFromProps(ctx, p, chat.Config{
-        Provider:     chat.ProviderOpenAI,
-        Model:        "gpt-5.4",
-        SystemPrompt: "Analyze errors and provide structured feedback.",
+    client, err := gtbchat.NewFromProps(ctx, p, chat.Config{
+        Provider:       chat.ProviderOpenAI,
+        SystemPrompt:   "Analyze errors and provide structured feedback.",
+        ResponseSchema: chat.GenerateSchema[ErrorAnalysis](),
+        SchemaName:     "error_analysis",
     })
     if err != nil {
         return nil, err
     }
 
     var result ErrorAnalysis
-    err = client.Ask(fmt.Sprintf("Analyze: %s", errorLog), &result)
+    err = client.Ask(ctx, fmt.Sprintf("Analyze: %s", errorLog), &result)
     return &result, err
 }
 ```

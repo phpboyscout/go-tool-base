@@ -122,8 +122,8 @@ import (
     "fmt"
     "os/exec"
 
-    "gitlab.com/phpboyscout/go-tool-base/pkg/chat"
     "github.com/invopop/jsonschema"
+    "gitlab.com/phpboyscout/go/chat"
 )
 
 // GrepTool returns a tool for searching file contents

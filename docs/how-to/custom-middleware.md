@@ -15,12 +15,13 @@ While GTB provides several built-in middlewares, you may need to implement your 
 A middleware is a function that receives the `next` handler and returns a new handler:
 
 ```go
-type Middleware func(next cobra.RunEFunc) cobra.RunEFunc
+type Middleware func(next RunE) RunE
 ```
 
-Where `cobra.RunEFunc` is defined as:
+`setup.RunE` is the type of a cobra command's `RunE` field:
+
 ```go
-func(cmd *cobra.Command, args []string) error
+type RunE = func(cmd *cobra.Command, args []string) error
 ```
 
 ## Basic Structure
@@ -29,7 +30,7 @@ The most common pattern is to create a factory function that takes configuration
 
 ```go
 func WithMyCustomLogic(config string) setup.Middleware {
-    return func(next cobra.RunEFunc) cobra.RunEFunc {
+    return func(next setup.RunE) setup.RunE {
         return func(cmd *cobra.Command, args []string) error {
             // 1. Logic BEFORE the command runs
             fmt.Printf("Starting: %s with config %s\n", cmd.Name(), config)
@@ -52,7 +53,7 @@ Middleware can decide whether to execute the rest of the chain:
 
 ```go
 func WithRepoCheck() setup.Middleware {
-    return func(next cobra.RunEFunc) cobra.RunEFunc {
+    return func(next setup.RunE) setup.RunE {
         return func(cmd *cobra.Command, args []string) error {
             if _, err := os.Stat(".git"); os.IsNotExist(err) {
                 // Short-circuit the execution
@@ -70,7 +71,7 @@ Since you have access to `*cobra.Command` and `[]string`, you can modify them be
 
 ```go
 func WithForcedQuiet() setup.Middleware {
-    return func(next cobra.RunEFunc) cobra.RunEFunc {
+    return func(next setup.RunE) setup.RunE {
         return func(cmd *cobra.Command, args []string) error {
             // Set a flag value manually
             _ = cmd.Flags().Set("quiet", "true")
@@ -83,11 +84,11 @@ func WithForcedQuiet() setup.Middleware {
 
 ## Error Handling
 
-When your middleware encounters an error, use `github.com/cockroachdb/errors` to wrap it:
+When your middleware encounters an error, use `gitlab.com/phpboyscout/go/errors` to wrap it:
 
 ```go
 func WithValidation() setup.Middleware {
-    return func(next cobra.RunEFunc) cobra.RunEFunc {
+    return func(next setup.RunE) setup.RunE {
         return func(cmd *cobra.Command, args []string) error {
             if err := validateEnvironment(); err != nil {
                 return errors.Wrap(err, "environment validation failed")

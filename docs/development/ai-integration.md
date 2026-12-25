@@ -123,10 +123,8 @@ Media survives snapshots. When a `ConversationStore` (e.g. `FileStore`) saves a 
 
 ### Adding a New Provider
 
-Providers self-register via `init()` using the `RegisterProvider` extension point. To add a new AI provider from any package:
-
-1. Implement the `ChatClient` interface.
-2. Register the implementation with a unique `Provider` constant name:
+Providers live outside this repository, in the `go/chat` module's provider modules. A
+provider implements `chat.ChatClient` and registers a factory from `init()`:
 
 ```go
 // myprovider/provider.go
@@ -134,29 +132,24 @@ package myprovider
 
 import (
     "context"
-    "gitlab.com/phpboyscout/go-tool-base/pkg/chat"
-    "gitlab.com/phpboyscout/go-tool-base/pkg/props"
+
+    "gitlab.com/phpboyscout/go/chat"
 )
 
 func init() {
     chat.RegisterProvider("my-backend", newMyBackend)
 }
 
-func newMyBackend(ctx context.Context, p *props.Props, cfg chat.Config) (chat.ChatClient, error) {
-    return &MyBackendClient{token: cfg.Token, baseURL: cfg.BaseURL}, nil
+func newMyBackend(ctx context.Context, settings chat.Settings) (chat.ChatClient, error) {
+    return &MyBackendClient{cfg: settings.Config}, nil
 }
 ```
 
-After importing your package (e.g., via a blank import in `main.go`), `chat.New(ctx, p, chat.Config{Provider: "my-backend"})` routes to your factory. No changes to `pkg/chat` are required.
-
-Built-in providers follow the same pattern, each file registers itself in its own `init()`:
-
-| File | Registers |
-| :--- | :--- |
-| `openai.go` | `ProviderOpenAI`, `ProviderOpenAICompatible` |
-| `claude.go` | `ProviderClaude` |
-| `gemini.go` | `ProviderGemini` |
-| `claude_local.go` | `ProviderClaudeLocal` |
+A tool links it with a blank import in `main`, and `Provider: "my-backend"` then reaches
+your factory. The module's
+[custom provider how-to](https://chat.go.phpboyscout.uk/how-to/custom-provider/) covers the
+rest, including the conformance suite. `pkg/chat/modules.go` lists the provider modules GTB
+knows about.
 
 ### Testing AI Logic
 
@@ -164,9 +157,9 @@ We use a "Golden File" approach for testing complex AI prompts and responses. Th
 
 ### Mocking in Consumer Apps
 
-We provide generated mocks in `pkg/mocks/chat` to allow downstream applications to test their AI-powered features without making real network calls. The mock satisfies `ChatClient` and can be configured to return canned responses or return errors.
+We provide a generated mock in `mocks/pkg/chat` to allow downstream applications to test their AI-powered features without making real network calls. The mock satisfies `ChatClient` and can be configured to return canned responses or return errors.
 
 ```go
-mockClient := mocks.NewChatClient(t)
+mockClient := mock_chat.NewMockChatClient(t)
 mockClient.EXPECT().Chat(mock.Anything, "analyze this").Return("looks good", nil)
 ```

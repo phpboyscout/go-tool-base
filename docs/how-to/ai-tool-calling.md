@@ -8,7 +8,7 @@ authors: [Matt Cockayne <matt@phpboyscout.com>]
 
 # Add Tool Calling to an AI Command
 
-Tool calling lets the AI decide, during a conversation, which of your Go functions to invoke. GTB's `chat` package handles the ReAct (Reason → Act → Observe) loop automatically: you define the tools, and the framework manages the back-and-forth until the AI produces a final text answer.
+Tool calling lets the AI decide, during a conversation, which of your Go functions to invoke. The [`go/chat`](https://chat.go.phpboyscout.uk) module handles the ReAct (Reason → Act → Observe) loop automatically: you define the tools, and the framework manages the back-and-forth until the AI produces a final text answer.
 
 ---
 
@@ -18,7 +18,7 @@ When you call `client.Chat(ctx, prompt)`:
 
 1. The AI reasons about the prompt and decides whether to call a tool.
 2. If it calls a tool, GTB invokes your `Handler` function and feeds the result back.
-3. Steps 1–2 repeat until the AI produces a final response (no more tool calls) or `MaxSteps` is reached (default 20).
+3. Steps 1–2 repeat until the AI produces a final response (no more tool calls) or `MaxSteps` is reached (default 20), which returns an error.
 
 `Chat` returns the final text response. Tool errors are returned to the AI as error strings, the loop continues rather than aborting.
 
@@ -32,9 +32,9 @@ Each `chat.Tool` has a name, description, JSON Schema for parameters, and a hand
 import (
     "context"
     "encoding/json"
+    "os"
 
-    "github.com/invopop/jsonschema"
-    "gitlab.com/phpboyscout/go-tool-base/pkg/chat"
+    "gitlab.com/phpboyscout/go/chat"
 )
 
 // Parameter structs must be exported and tagged for schema generation.
@@ -50,7 +50,7 @@ type SearchParams struct {
 var readFileTool = chat.Tool{
     Name:        "read_file",
     Description: "Read the contents of a file at the given path",
-    Parameters:  jsonschema.Reflect(&ReadFileParams{}).Definitions["ReadFileParams"],
+    Parameters:  chat.GenerateSchema[ReadFileParams](),
     Handler: func(ctx context.Context, args json.RawMessage) (any, error) {
         var params ReadFileParams
         if err := json.Unmarshal(args, &params); err != nil {
@@ -67,7 +67,7 @@ var readFileTool = chat.Tool{
 var searchTool = chat.Tool{
     Name:        "search_files",
     Description: "Search for a pattern in files under a directory",
-    Parameters:  jsonschema.Reflect(&SearchParams{}).Definitions["SearchParams"],
+    Parameters:  chat.GenerateSchema[SearchParams](),
     Handler: func(ctx context.Context, args json.RawMessage) (any, error) {
         var params SearchParams
         if err := json.Unmarshal(args, &params); err != nil {
@@ -77,8 +77,8 @@ var searchTool = chat.Tool{
         if dir == "" {
             dir = "."
         }
-        // ... run grep/walk and return results
-        return results, nil
+
+        return searchFiles(ctx, dir, params.Query) // your own search
     },
 }
 ```
@@ -86,6 +86,13 @@ var searchTool = chat.Tool{
 ---
 
 ## Step 2: Create the Client and Register Tools
+
+`NewFromProps` lives in GTB's own `pkg/chat`. Both packages are called `chat`, so import
+that one under another name:
+
+```go
+import gtbchat "gitlab.com/phpboyscout/go-tool-base/pkg/chat"
+```
 
 ```go
 func NewCmdAnalyse(p *props.Props) *setup.Command {
@@ -95,7 +102,7 @@ func NewCmdAnalyse(p *props.Props) *setup.Command {
         RunE: func(cmd *cobra.Command, args []string) error {
             ctx := cmd.Context()
 
-            client, err := chat.NewFromProps(ctx, p, chat.Config{
+            client, err := gtbchat.NewFromProps(ctx, p, chat.Config{
                 Provider:     chat.ProviderClaude,
                 SystemPrompt: "You are a code analysis assistant. Use the provided tools to explore the codebase before answering.",
                 MaxSteps:     15,  // limit ReAct iterations
@@ -133,7 +140,7 @@ DEBUG Tool Parameters  tool=read_file args={"path":"pkg/db/client.go"}
 INFO  Tool executed successfully  tool=read_file
 ```
 
-This requires no extra wiring, the `executeTool` function in `pkg/chat/tools.go` handles it.
+This requires no extra wiring, the `go/chat` module handles it.
 
 ---
 
@@ -142,22 +149,27 @@ This requires no extra wiring, the `executeTool` function in `pkg/chat/tools.go`
 Handlers are plain closures: capture `props` (or any dependency) from the outer scope:
 
 ```go
+type GetConfigParams struct {
+    Key string `json:"key" jsonschema_description:"The config key to read"`
+}
+
 func makeConfigTool(p *props.Props) chat.Tool {
     return chat.Tool{
         Name:        "get_config",
         Description: "Read a configuration value by key",
-        Parameters:  jsonschema.Reflect(&GetConfigParams{}).Definitions["GetConfigParams"],
+        Parameters:  chat.GenerateSchema[GetConfigParams](),
         Handler: func(ctx context.Context, args json.RawMessage) (any, error) {
             var params GetConfigParams
             if err := json.Unmarshal(args, &params); err != nil {
                 return nil, err
             }
 
-            if !p.Config.Has(params.Key) {
+            view := p.Config.View()
+            if !view.IsSet(params.Key) {
                 return nil, fmt.Errorf("config key %q not found", params.Key)
             }
 
-            return p.Config.GetString(params.Key), nil
+            return view.GetString(params.Key), nil
         },
     }
 }
@@ -184,11 +196,11 @@ Because `Add`, `Chat`, and `Ask` all share the same conversation history on a gi
 
 ## Controlling Loop Depth
 
-`MaxSteps` limits how many tool-call iterations the loop will execute:
+`MaxSteps` limits how many rounds the loop runs. A round can call more than one tool:
 
 ```go
-chat.Config{
-    MaxSteps: 5,   // AI gets at most 5 tool calls before being forced to answer
+cfg := chat.Config{
+    MaxSteps: 5,   // Chat returns an error if there is no answer after 5 rounds
 }
 ```
 
@@ -201,6 +213,12 @@ The default is 20. Set it lower for interactive commands where latency matters, 
 Mock `ChatClient` and verify `SetTools` is called with the expected tool names:
 
 ```go
+import (
+    "github.com/stretchr/testify/mock"
+
+    mock_chat "gitlab.com/phpboyscout/go-tool-base/mocks/pkg/chat"
+)
+
 mockClient := mock_chat.NewMockChatClient(t)
 
 mockClient.EXPECT().

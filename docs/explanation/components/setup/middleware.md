@@ -15,10 +15,12 @@ The middleware system in `pkg/setup` provides a mechanism for wrapping `cobra.Co
 ### Middleware Type
 
 ```go
-type Middleware func(next cobra.RunEFunc) cobra.RunEFunc
+type RunE = func(cmd *cobra.Command, args []string) error
+
+type Middleware func(next RunE) RunE
 ```
 
-A `Middleware` is a higher-order function that takes a `cobra.RunEFunc` and returns a new `cobra.RunEFunc`. This allows for nesting and composition.
+A `Middleware` is a higher-order function that takes a command's `RunE` function and returns a new one. This allows for nesting and composition.
 
 ### Registration Functions
 
@@ -136,7 +138,7 @@ Middleware should generally return the error from the `next()` call unless they 
 
 ```go
 func WithCustomHeader(header string) setup.Middleware {
-    return func(next cobra.RunEFunc) cobra.RunEFunc {
+    return func(next setup.RunE) setup.RunE {
         return func(cmd *cobra.Command, args []string) error {
             fmt.Println(header)
             return next(cmd, args)

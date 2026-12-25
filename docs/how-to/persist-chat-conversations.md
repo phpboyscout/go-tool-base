@@ -22,19 +22,31 @@ This guide walks through:
 
 ## Step 1: Check Provider Support
 
-Not all providers support persistence. Use a type assertion to check:
+Not all providers support persistence. Use a type assertion to check.
+
+The types and constants come from the [`go/chat`](https://chat.go.phpboyscout.uk) module.
+`pkg/chat`, imported here as `gtbchat`, builds a client from your tool's config.
 
 ```go
-client, _ := chat.New(ctx, props, cfg)
+import (
+    "gitlab.com/phpboyscout/go/chat"
+
+    gtbchat "gitlab.com/phpboyscout/go-tool-base/pkg/chat"
+)
+
+client, err := gtbchat.NewFromProps(ctx, p, cfg)
+if err != nil {
+    return err
+}
 
 pc, ok := client.(chat.PersistentChatClient)
 if !ok {
-    log.Info("Provider does not support persistence")
-    return
+    p.Logger.Info("Provider does not support persistence")
+    return nil
 }
 ```
 
-Claude, OpenAI, OpenAI-compatible, and Gemini all support persistence. ClaudeLocal does not (it delegates to an external subprocess with no accessible state).
+Claude, OpenAI, OpenAI-compatible, and Gemini all support persistence. Bedrock does not. Neither do the providers that run another program, such as `claude-local`, because that program keeps the conversation.
 
 ---
 
@@ -44,11 +56,15 @@ After a multi-turn conversation, save the current state:
 
 ```go
 // Have a conversation
-client.Chat(ctx, "What is Go's concurrency model?")
-client.Chat(ctx, "How do channels differ from mutexes?")
+if _, err := pc.Chat(ctx, "What is Go's concurrency model?"); err != nil {
+    return err
+}
+
+if _, err := pc.Chat(ctx, "How do channels differ from mutexes?"); err != nil {
+    return err
+}
 
 // Save the state
-pc := client.(chat.PersistentChatClient)
 snapshot, err := pc.Save()
 if err != nil {
     return fmt.Errorf("saving conversation: %w", err)
@@ -73,7 +89,7 @@ It does **not** capture API tokens (security) or tool handler functions (not ser
 Use `FileStore` to persist snapshots to the filesystem:
 
 ```go
-store, err := chat.NewFileStore(props.FS, filepath.Join(configDir, "conversations"))
+store, err := chat.NewFileStore(p.FS, filepath.Join(setup.ConfigDir(p.Tool), "conversations"))
 if err != nil {
     return err
 }
@@ -107,8 +123,15 @@ Create a new client and restore the snapshot:
 
 ```go
 // Create a fresh client (same provider as the snapshot)
-client, _ := chat.New(ctx, props, cfg)
-pc := client.(chat.PersistentChatClient)
+client, err := gtbchat.NewFromProps(ctx, p, cfg)
+if err != nil {
+    return err
+}
+
+pc, ok := client.(chat.PersistentChatClient)
+if !ok {
+    return errors.New("provider does not support persistence")
+}
 
 // Restore the conversation state
 if err := pc.Restore(loaded); err != nil {
@@ -116,10 +139,12 @@ if err := pc.Restore(loaded); err != nil {
 }
 
 // Re-register tools if the conversation used them
-pc.SetTools(myTools)
+if err := pc.SetTools(myTools); err != nil {
+    return err
+}
 
 // Continue where you left off
-response, _ := pc.Chat(ctx, "Can you summarise what we discussed?")
+response, err := pc.Chat(ctx, "Can you summarise what we discussed?")
 ```
 
 !!! warning "Provider must match"
@@ -135,17 +160,24 @@ response, _ := pc.Chat(ctx, "Can you summarise what we discussed?")
 For conversations containing sensitive content, enable AES-256-GCM encryption:
 
 ```go
-// Key must be exactly 32 bytes
-key := []byte("your-32-byte-encryption-key-here!")
+// Make a key once with chat.GenerateEncryptionKey, keep it somewhere safe,
+// and load the same 32 bytes each time.
+key, err := loadConversationKey()
+if err != nil {
+    return err
+}
 
-store, err := chat.NewFileStore(props.FS, dir, chat.WithEncryption(key))
+store, err := chat.NewFileStore(p.FS, dir, chat.WithEncryption(key))
 if err != nil {
     return err // returns error if key is not 32 bytes
 }
 
 // Save and Load work identically — encryption is transparent
-store.Save(ctx, snapshot)
-loaded, _ := store.Load(ctx, snapshot.ID)
+if err := store.Save(ctx, snapshot); err != nil {
+    return err
+}
+
+loaded, err := store.Load(ctx, snapshot.ID)
 ```
 
 When encryption is enabled:
@@ -168,7 +200,7 @@ func resumableChat(ctx context.Context, p *props.Props, conversationID string) e
         SystemPrompt: "You are a helpful coding assistant.",
     }
 
-    client, err := chat.NewFromProps(ctx, p, cfg)
+    client, err := gtbchat.NewFromProps(ctx, p, cfg)
     if err != nil {
         return err
     }
