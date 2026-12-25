@@ -259,7 +259,7 @@ func TestMCPCommandChoices(t *testing.T) {
 		{Path: "vault"},
 		{Path: "vault/seal"},
 		{Path: "danger", On: true, Protected: true},
-	}, mcpCommandChoices(commands, generator.LoadIgnoreRules(fs, "/work"), []string{"vault"}))
+	}, mcpCommandChoices(commands, loadRules(t, fs, "/work"), []string{"vault"}))
 }
 
 // TestMCPSurfaceChanges: only a changed tick becomes a change, a protected

@@ -213,6 +213,10 @@ func (g *Generator) removeProtection(commandPath string) error {
 // covers. A verb that changes the manifest calls it first, so a refusal leaves
 // the project as it was.
 func (g *Generator) CheckCommandEditable(commandPath string) error {
+	if err := g.checkIgnoreRules(); err != nil {
+		return err
+	}
+
 	return refuseCovered(commandPath, g.ignoreRules().covering(commandFileOf(commandPath)))
 }
 
@@ -273,5 +277,16 @@ func readIgnoreRules(fs afero.Fs, projectPath string) (*IgnoreRules, error) {
 		return &IgnoreRules{}, err
 	}
 
-	return parseIgnoreRules(bytes.NewReader(content))
+	rules, err := parseIgnoreRules(bytes.NewReader(content))
+
+	return rules, unreadableRules(err)
+}
+
+func unreadableRules(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return errors.WithHint(errors.Wrap(err, "the project's .gtb/ignore could not be read"),
+		"It says which files gtb must leave alone, so nothing was changed. Make the file readable and run the command again.")
 }

@@ -21,7 +21,7 @@ func TestIgnoreRules_BasicGlob(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	writeIgnoreFile(t, fs, "*.yml\n")
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	assert.True(t, rules.IsIgnored("foo.yml"))
 	assert.True(t, rules.IsIgnored("bar.yml"))
@@ -35,7 +35,7 @@ func TestIgnoreRules_Directory(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	writeIgnoreFile(t, fs, ".github/**\n")
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	assert.True(t, rules.IsIgnored(".github/workflows/release.yml"))
 	assert.True(t, rules.IsIgnored(".github/CODEOWNERS"))
@@ -50,7 +50,7 @@ func TestIgnoreRules_Negation(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	writeIgnoreFile(t, fs, ".github/**\n!.github/CODEOWNERS\n")
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	assert.True(t, rules.IsIgnored(".github/workflows/release.yml"))
 	assert.False(t, rules.IsIgnored(".github/CODEOWNERS"), "negated file should not be ignored")
@@ -63,7 +63,7 @@ func TestIgnoreRules_Comments(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	writeIgnoreFile(t, fs, "# This is a comment\n\njustfile\n# Another comment\n")
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	assert.True(t, rules.IsIgnored("justfile"))
 	assert.False(t, rules.IsIgnored("go.mod"))
@@ -74,7 +74,7 @@ func TestIgnoreRules_Empty(t *testing.T) {
 
 	fs := afero.NewMemMapFs()
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	assert.False(t, rules.IsIgnored("justfile"))
 	assert.False(t, rules.IsIgnored(".github/workflows/release.yml"))
@@ -86,7 +86,7 @@ func TestIgnoreRules_ExactMatch(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	writeIgnoreFile(t, fs, "justfile\n")
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	assert.True(t, rules.IsIgnored("justfile"))
 	assert.False(t, rules.IsIgnored("Justfile"))
@@ -99,7 +99,7 @@ func TestIgnoreRules_PathPattern(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	writeIgnoreFile(t, fs, ".github/workflows/release.yml\n")
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	assert.True(t, rules.IsIgnored(".github/workflows/release.yml"))
 	assert.False(t, rules.IsIgnored(".github/workflows/test.yml"))
@@ -112,7 +112,7 @@ func TestIgnoreRules_MultiplePatterns(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	writeIgnoreFile(t, fs, "justfile\nDockerfile\n.goreleaser.yaml\n")
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	assert.True(t, rules.IsIgnored("justfile"))
 	assert.True(t, rules.IsIgnored("Dockerfile"))
@@ -126,7 +126,7 @@ func TestIgnoreRules_NegationOverridesEarlier(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	writeIgnoreFile(t, fs, "*.yml\n!release.yml\n")
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	assert.True(t, rules.IsIgnored("test.yml"))
 	assert.False(t, rules.IsIgnored("release.yml"), "negation should re-include release.yml")
@@ -138,9 +138,18 @@ func TestIgnoreRules_BasenameGlobMatchesNested(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	writeIgnoreFile(t, fs, "*.yml\n")
 
-	rules := LoadIgnoreRules(fs, ".")
+	rules := loadRules(t, fs, ".")
 
 	// Basename glob should match nested files
 	assert.True(t, rules.IsIgnored(".github/workflows/release.yml"))
 	assert.True(t, rules.IsIgnored("deep/nested/file.yml"))
+}
+
+func loadRules(t *testing.T, fs afero.Fs, projectPath string) *IgnoreRules {
+	t.Helper()
+
+	rules, err := LoadIgnoreRules(fs, projectPath)
+	require.NoError(t, err)
+
+	return rules
 }

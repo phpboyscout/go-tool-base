@@ -173,6 +173,8 @@ type Generator struct {
 	// rules caches the project's .gtb/ignore for the run, so both write paths
 	// resolve against the same set. Loaded lazily by ignoreRules.
 	rules *IgnoreRules
+	// rulesErr is why .gtb/ignore could not be read. Every write returns it.
+	rulesErr error
 	// conflicts accumulates the files this run left alone, for the
 	// end-of-run summary. Reset at the start of each regeneration.
 	conflicts conflictLog
@@ -387,6 +389,10 @@ func (g *Generator) verifyProject() error {
 	// verification and skipping the version-compatibility gate.
 	m, err := g.loadManifest()
 	if err != nil {
+		return err
+	}
+
+	if err := g.checkIgnoreRules(); err != nil {
 		return err
 	}
 

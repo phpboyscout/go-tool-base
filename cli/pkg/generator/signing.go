@@ -129,7 +129,12 @@ const keepReasonOwnTrustKeysTest = keepReasonNotCreatedByGtb +
 // test: listed in .gtb/ignore, or present without gtb's generated header. The
 // file arrived after projects could already hold one of their own (#208).
 func (g *Generator) trustKeysTestHeldByAuthor(root string) (bool, error) {
-	if LoadIgnoreRules(g.props.FS, root).IsIgnored(signingTrustKeysTestPath) {
+	rules, err := LoadIgnoreRules(g.props.FS, root)
+	if err != nil {
+		return false, err
+	}
+
+	if rules.IsIgnored(signingTrustKeysTestPath) {
 		return true, nil
 	}
 

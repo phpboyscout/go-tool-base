@@ -211,7 +211,7 @@ func TestRegenerateConflicts_ConflictHintNamesAMatchablePath(t *testing.T) {
 
 	require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte(hinted+"\n"), 0o644))
 
-	rules := LoadIgnoreRules(fs, "/work")
+	rules := loadRules(t, fs, "/work")
 	assert.True(t, rules.IsIgnored("pkg/cmd/alpha/cmd.go"),
 		"a rule written from the hint (%q) must cover the file the hint was emitted for", hinted)
 }
@@ -358,7 +358,8 @@ func TestRegenerateConflicts_TrackedFilesSpansBothHashNamespaces(t *testing.T) {
 	require.Len(t, listing.Entries, 1)
 	assert.Equal(t, "pkg/cmd/alpha/cmd.go", listing.Entries[0].Path)
 
-	checked := g.CheckIgnorePaths([]string{"pkg/cmd/alpha/cmd.go"})
+	checked, err := g.CheckIgnorePaths([]string{"pkg/cmd/alpha/cmd.go"})
+	require.NoError(t, err)
 	assert.True(t, checked[0].Ignored, "ignore check and ignore list must agree")
 }
 

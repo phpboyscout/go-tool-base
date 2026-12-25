@@ -3,6 +3,7 @@ package generator
 import (
 	"bufio"
 	"io"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -83,16 +84,24 @@ type IgnoreRules struct {
 
 // LoadIgnoreRules reads the project's .gtb/ignore, and counts a command the
 // manifest still marks protected: true as covered by the rule that replaces the
-// flag. A missing file ignores nothing.
-func LoadIgnoreRules(fs afero.Fs, projectPath string) *IgnoreRules {
-	rules, _ := readIgnoreRules(fs, projectPath)
-
-	m, err := DecodeManifestFile(fs, ManifestPathFor(projectPath))
+// flag. A missing file ignores nothing. One that cannot be read is an
+// error, and so is a manifest that cannot.
+func LoadIgnoreRules(fs afero.Fs, projectPath string) (*IgnoreRules, error) {
+	rules, err := readIgnoreRules(fs, projectPath)
 	if err != nil {
-		return rules
+		return rules, err
 	}
 
-	return rules.withFlagged(flaggedCommands(m.Commands))
+	m, err := DecodeManifestFile(fs, ManifestPathFor(projectPath))
+	if errors.Is(err, os.ErrNotExist) {
+		return rules, nil
+	}
+
+	if err != nil {
+		return rules, err
+	}
+
+	return rules.withFlagged(flaggedCommands(m.Commands)), nil
 }
 
 func parseIgnoreRules(r io.Reader) (*IgnoreRules, error) {
@@ -420,13 +429,18 @@ func PreviewRemoveIgnorePattern(fs afero.Fs, projectPath, pattern string) (conte
 }
 
 // readIgnoreBytes reads a project's .gtb/ignore, reporting whether it existed.
-// A missing file is not an error: it returns nil bytes and existed=false.
+// A missing file is not an error: it returns nil bytes and existed=false. A
+// link to a file that isn't there is one, since the author has rules somewhere.
 func readIgnoreBytes(fs afero.Fs, projectPath string) (content []byte, existed bool, err error) {
 	path := ignorePath(projectPath)
 
 	exists, err := afero.Exists(fs, path)
 	if err != nil {
-		return nil, false, err
+		return nil, false, unreadableRules(err)
+	}
+
+	if !exists && isLink(fs, path) {
+		return nil, false, unreadableRules(errors.New("it links to a file that does not exist"))
 	}
 
 	if !exists {
@@ -435,7 +449,7 @@ func readIgnoreBytes(fs afero.Fs, projectPath string) (content []byte, existed b
 
 	b, err := afero.ReadFile(fs, path)
 
-	return b, true, err
+	return b, true, unreadableRules(err)
 }
 
 // writeIgnoreBytes writes content to a project's .gtb/ignore, creating .gtb.

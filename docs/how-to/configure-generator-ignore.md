@@ -16,6 +16,8 @@ The `.gtb/ignore` file lets you permanently mark files as "hands off". The gener
 different things, and the difference matters. See
 [Two kinds of write](#two-kinds-of-write-regenerate-versus-wiring) below.
 
+If the file is there but can't be read, `gtb` stops with an error and changes nothing, because it can't tell which files are yours.
+
 A fresh `generate project` scaffold already ships a commented, inert `.gtb/ignore` (a header explaining the syntax and nothing else), so the mechanism is discoverable in every new project.
 
 ---

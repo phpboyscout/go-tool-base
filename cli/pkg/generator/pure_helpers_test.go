@@ -1303,7 +1303,7 @@ func TestIsIgnored_MiddleDoubleStarGlob(t *testing.T) {
 	require.NoError(t, afero.WriteFile(fs, "/proj/.gtb/ignore",
 		[]byte("docs/**/*.md\n"), 0o644))
 
-	r := LoadIgnoreRules(fs, "/proj")
+	r := loadRules(t, fs, "/proj")
 	assert.True(t, r.IsIgnored("docs/sub/page.md"))
 	assert.False(t, r.IsIgnored("docs/sub/page.txt"))
 	assert.False(t, r.IsIgnored("other/page.md"))

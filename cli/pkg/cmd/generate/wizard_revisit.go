@@ -97,7 +97,12 @@ func (o *WizardOptions) Run(ctx context.Context, p *props.Props, out io.Writer) 
 		return err
 	}
 
-	so := optionsFromManifest(*before, generator.LoadIgnoreRules(p.FS, o.Path))
+	rules, err := generator.LoadIgnoreRules(p.FS, o.Path)
+	if err != nil {
+		return err
+	}
+
+	so := optionsFromManifest(*before, rules)
 	so.Path = o.Path
 
 	if err := o.run(ctx, p, so); err != nil {

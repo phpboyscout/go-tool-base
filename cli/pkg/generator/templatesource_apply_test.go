@@ -261,5 +261,7 @@ func loadIgnoreFromString(content string) *IgnoreRules {
 	fs := afero.NewMemMapFs()
 	_ = afero.WriteFile(fs, "/p/.gtb/ignore", []byte(content), DefaultFileMode)
 
-	return LoadIgnoreRules(fs, "/p")
+	rules, _ := LoadIgnoreRules(fs, "/p")
+
+	return rules
 }
