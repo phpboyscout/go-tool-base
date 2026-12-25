@@ -10,23 +10,38 @@ import (
 const (
 	rotationAuthorityField  = "RotationAuthorityKeys"
 	rotationAuthoritySource = "RotationAuthorityKeys: trustkeys.RotationAuthorityKeys(),"
+	signingConfigType       = "SigningConfig"
 )
 
 // rotationAuthorityWired reports whether the project at root keeps its
-// release-rotation key. gtb does not set one up: it keeps the one a root file
-// already names, for as long as there is a key, or a rule keeps that file.
+// release-rotation key. gtb does not set one up: it keeps the one the project
+// already uses, for as long as there is a key, or a rule keeps the root file.
 func (g *Generator) rotationAuthorityWired(root string) bool {
-	if !g.rootNamesRotationAuthority(root) {
-		return false
+	if g.holdsRotationKey(root) {
+		return g.usesRotationAuthority(root)
 	}
 
-	return g.holdsRotationKey(root) || g.ignoreRules().State(signingRootPath) != StateManaged
+	return g.rootNamesRotationAuthority(root) && g.ignoreRules().State(signingRootPath) != StateManaged
+}
+
+// usesRotationAuthority reads the root file, or trustkeys.go while the root
+// sets up no signing: gtb disable signing leaves that file as it was.
+func (g *Generator) usesRotationAuthority(root string) bool {
+	if g.projectFileNames(root, signingRootPath, signingConfigType) {
+		return g.rootNamesRotationAuthority(root)
+	}
+
+	return g.rootNamesRotationAuthority(root) || g.projectFileNames(root, signingTrustKeysPath, rotationAuthorityField)
 }
 
 func (g *Generator) rootNamesRotationAuthority(root string) bool {
-	content, err := afero.ReadFile(g.props.FS, filepath.Join(root, signingRootPath))
+	return g.projectFileNames(root, signingRootPath, rotationAuthorityField)
+}
 
-	return err == nil && bytes.Contains(content, []byte(rotationAuthorityField))
+func (g *Generator) projectFileNames(root, rel, name string) bool {
+	content, err := afero.ReadFile(g.props.FS, filepath.Join(root, rel))
+
+	return err == nil && bytes.Contains(content, []byte(name))
 }
 
 func (g *Generator) holdsRotationKey(root string) bool {
@@ -42,7 +57,7 @@ func (g *Generator) warnRotationAuthority() {
 		return
 	}
 
-	if g.rootNamesRotationAuthority(g.config.Path) {
+	if g.usesRotationAuthority(g.config.Path) {
 		g.props.Logger.Warn(signingRotationDir + "/ holds a release-rotation key. gtb no longer sets this up for new projects. Yours keeps working.")
 
 		return

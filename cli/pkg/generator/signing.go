@@ -280,8 +280,9 @@ func (g *Generator) DisableSigning(ctx context.Context) error {
 // where the tool does not embed it, so the tool may be unable to verify its own
 // updates.
 func (g *Generator) warnPublicKeyNotEmbedded(s ManifestSigning) {
-	publicKey := strings.TrimPrefix(s.PublicKey, "./")
-	if publicKey == "" || s.KeySource == "external" || path.Dir(publicKey) == signingKeysDir {
+	// Subfolders count: the generated reader embeds them too.
+	embedded := strings.HasPrefix(path.Clean(s.PublicKey), signingKeysDir+"/")
+	if s.PublicKey == "" || s.KeySource == "external" || embedded {
 		return
 	}
 

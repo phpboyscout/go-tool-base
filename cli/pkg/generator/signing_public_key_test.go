@@ -16,11 +16,13 @@ func TestEnableSigning_WarnsWhenThePublicKeyIsNotEmbedded(t *testing.T) {
 		publicKey, keySource string
 		warns                bool
 	}{
-		"outside the embedded keys":       {publicKey: "release.asc", warns: true},
-		"with the keys that never sign":   {publicKey: "internal/trustkeys/authority/release.asc", warns: true},
-		"with the embedded keys":          {publicKey: "./internal/trustkeys/keys/release.asc"},
-		"no key named":                    {},
-		"a tool that reads WKD keys only": {publicKey: "release.asc", keySource: "external"},
+		"outside the embedded keys":        {publicKey: "release.asc", warns: true},
+		"with the keys that never sign":    {publicKey: "internal/trustkeys/authority/release.asc", warns: true},
+		"with the embedded keys":           {publicKey: "./internal/trustkeys/keys/release.asc"},
+		"in a folder of the embedded keys": {publicKey: "internal/trustkeys/keys/2027/release.asc"},
+		"beside the embedded keys":         {publicKey: "internal/trustkeys/keys-old/release.asc", warns: true},
+		"no key named":                     {},
+		"a tool that reads WKD keys only":  {publicKey: "release.asc", keySource: "external"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

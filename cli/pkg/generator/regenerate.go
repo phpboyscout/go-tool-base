@@ -752,10 +752,11 @@ func (d skeletonTemplateData) AttachesRotationToRelease() bool {
 	return d.RotationAuthority && attachesRotationToRelease(d.ForgeBackend, d.ReleaseProvider, d.Signing)
 }
 
-// attachesRotationToRelease is true for a channel that carries the rotation
-// manifest of a project that has a rotation authority and signs. goreleaser attaches the manifest to a release it creates; where
-// colophon creates the release, goreleaser uploads it and colophon links it
-// (spec 0230 D1). The static channel stages it through releasemanifest.
+// attachesRotationToRelease is true for a channel whose releases carry a
+// signing project's rotation manifest. The caller checks that the project has a
+// rotation authority. goreleaser attaches the manifest to a release it creates;
+// where colophon creates the release, goreleaser uploads it and colophon links
+// it (spec 0230 D1). The static channel stages it through releasemanifest.
 func attachesRotationToRelease(backend props.FeatureID, releaseProvider string, signing ManifestSigning) bool {
 	if !signing.SignsReleases() {
 		return false
