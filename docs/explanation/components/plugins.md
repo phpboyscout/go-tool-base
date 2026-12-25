@@ -198,8 +198,9 @@ between releases.
 
 The host adds what every valid list revokes to `plugin-revocations-<key ID>.json` in the
 tool's config directory, where the key ID is the one in the authority's `.pub` file, and applies it to every run after, offline. A list's age
-and epoch never stop it counting. **A revoke is permanent:** one made by mistake is
-undone only by a new key, a new build or a new version.
+and epoch never stop it counting. **A revoke can't be taken back:** the way out of one
+made by mistake is a new key, a new build or a new version. The record keeps it for
+every later run, apart from the cases below.
 
 - **A list that is badly signed, damaged or for another tool** is logged and ignored.
 - **If the record cannot be read,** no plugin runs, and the error names the file.
