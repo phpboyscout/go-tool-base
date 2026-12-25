@@ -435,7 +435,7 @@ func TestProcessDeclStmt(t *testing.T) {
 		cmd := &ManifestCommand{}
 		specs := varSpecs(declStmt)
 		require.Len(t, specs, 1)
-		exprs := g.readValues(specs[0].Values, "NewCmdSetup", cmd)
+		exprs := g.readValues(specs[0].Values, "NewCmdSetup", cmd, nil)
 
 		assert.Equal(t, "foo", cmd.Name)
 		assert.Len(t, exprs, 1)
@@ -1502,7 +1502,7 @@ func TestApplyCobraLiteralFields_SkipsMalformed(t *testing.T) {
 	}`).(*dst.CompositeLit)
 
 	cmd := &ManifestCommand{}
-	g.applyCobraLiteralFields(comp, "NewCmdSetup", cmd)
+	g.applyCobraLiteralFields(comp, "NewCmdSetup", cmd, nil)
 	assert.Equal(t, MultilineString("the short"), cmd.Description)
 }
 
