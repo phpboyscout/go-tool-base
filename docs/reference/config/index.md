@@ -194,6 +194,11 @@ A repository whose project file names a self-hosted forge or an AI provider need
 `<tool> config trust` once per person, and again when the file changes. Without
 it, set those keys in your own config, the environment or flags.
 
+`config trust` is part of the `config` command, which is off unless the tool's
+author [enables it](../cli/config.md#feature-flag). In a tool without it, no
+project file can be trusted, and the warnings below say to use your own config, the
+environment or a flag instead.
+
 Stripping is never silent. Each decode logs one WARN naming the file and the keys:
 
 ```

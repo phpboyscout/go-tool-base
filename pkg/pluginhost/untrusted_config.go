@@ -163,7 +163,10 @@ func (r configReader) sourceOf(setting, key string) string {
 func (h *Host) warnIgnored(stderr io.Writer, name string, view config.Reader, ignored map[string][]string) {
 	const msg = "a plugin is not using settings from a project file nobody has trusted"
 
-	hint := fmt.Sprintf("check the file, then run '%s config trust' to let the plugin use it", h.Tool.Name)
+	hint := "check the file, then set what the plugin needs in your own config file or an environment variable"
+	if h.HasConfigTrust {
+		hint = fmt.Sprintf("check the file, then run '%s config trust' to let the plugin use it", h.Tool.Name)
+	}
 
 	for _, from := range slices.Sorted(maps.Keys(ignored)) {
 		var handler slog.Handler

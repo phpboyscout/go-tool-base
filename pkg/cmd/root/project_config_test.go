@@ -117,11 +117,26 @@ func TestProjectConfigLayer_WarnsAboutAnIgnoredFile(t *testing.T) {
 	assert.Empty(t, got)
 	assert.True(t, log.ContainsLevel(logger.WarnLevel, "temporary directory"))
 
-	log = logger.NewBuffer()
-	props.Logger = log
-	warnIgnoredProjectConfig(props, []setup.IgnoredProjectConfig{{Path: "/srv/.keryx.yaml", Reason: "it belongs to user 7", Trustable: true}})
-	require.Len(t, log.Entries(), 1)
-	assert.Contains(t, log.Entries()[0].Keyvals, "keryx config trust /srv/.keryx.yaml")
+	for want, tool := range map[string]p.Tool{
+		"keryx config trust /srv/.keryx.yaml": {Name: "keryx", Features: p.SetFeatures(p.Enable(p.ConfigCmd))},
+		"--config /srv/.keryx.yaml":           {Name: "keryx"},
+	} {
+		log := logger.NewBuffer()
+		warnIgnoredProjectConfig(&p.Props{Tool: tool, Logger: log}, []setup.IgnoredProjectConfig{{Path: "/srv/.keryx.yaml", Reason: "it belongs to user 7", Trustable: true}})
+		require.Len(t, log.Entries(), 1)
+		assert.Contains(t, log.Entries()[0].Keyvals, want)
+	}
+}
+
+func TestUntrustedProjectHint_NamesOnlyACommandTheToolHas(t *testing.T) {
+	t.Parallel()
+
+	without := untrustedProjectHint(&p.Props{Tool: p.Tool{Name: "keryx"}})
+	assert.NotContains(t, without, "config trust")
+	assert.Contains(t, without, "your own config file")
+
+	with := untrustedProjectHint(&p.Props{Tool: p.Tool{Name: "keryx", Features: p.SetFeatures(p.Enable(p.ConfigCmd))}})
+	assert.Contains(t, with, "keryx config trust")
 }
 
 // newConfigFlagCmd builds a command carrying the same --config flag the root

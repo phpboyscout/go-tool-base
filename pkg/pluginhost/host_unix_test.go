@@ -622,6 +622,16 @@ func TestNewHost_SharesTheRootsForceQuit(t *testing.T) {
 	assert.Same(t, p.ForceQuit, pluginhost.NewHost(p).ForceQuit)
 }
 
+func TestNewHost_KnowsWhetherTheToolHasConfigTrust(t *testing.T) {
+	t.Parallel()
+
+	tool := props.Tool{Name: "mytool"}
+	assert.False(t, pluginhost.NewHost(&props.Props{Tool: tool, Logger: logger.NewNoop()}).HasConfigTrust)
+
+	tool.Features = props.SetFeatures(props.Enable(props.ConfigCmd))
+	assert.True(t, pluginhost.NewHost(&props.Props{Tool: tool, Logger: logger.NewNoop()}).HasConfigTrust)
+}
+
 func TestNewHost(t *testing.T) {
 	t.Parallel()
 

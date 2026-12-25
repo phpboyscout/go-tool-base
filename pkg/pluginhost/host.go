@@ -69,6 +69,9 @@ type Host struct {
 	// UntrustedConfig is the project config file nobody has trusted, whose
 	// values no plugin receives. Nil or "" means none.
 	UntrustedConfig func() string
+	// HasConfigTrust is whether the tool has the config trust command, which a
+	// warning about an untrusted project file then names.
+	HasConfigTrust bool
 	// Getenv reads the host's environment. Nil means os.Getenv.
 	Getenv func(string) string
 	// ForceQuit is where a run registers the plugin's kill, which the root
@@ -106,6 +109,7 @@ func NewHost(p *props.Props) *Host {
 		Version:         p.Version.Version,
 		Config:          func() config.Reader { return props.ViewOrNil(p) },
 		UntrustedConfig: func() string { return p.UntrustedProjectConfig },
+		HasConfigTrust:  p.GetFeatures().Enabled(props.ConfigCmd),
 		Getenv:          os.Getenv,
 		ForceQuit:       p.ForceQuit,
 		IO:              p.GetIO(),

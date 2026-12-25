@@ -2,6 +2,8 @@ package root
 
 import (
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -98,6 +100,12 @@ func TestProjectLocalTrust_HostileCloneIsIgnored(t *testing.T) {
 	// The ignored keys are logged, not silently dropped.
 	assert.True(t, log.Contains("ignoring security-sensitive keys"),
 		"ignored keys must be logged at WARN")
+
+	warned := slices.IndexFunc(log.Entries(), func(e logger.Entry) bool {
+		return strings.Contains(e.Message, "ignoring security-sensitive keys")
+	})
+	assert.Contains(t, log.Entries()[warned].Keyvals, untrustedProjectHint(props))
+	assert.NotContains(t, untrustedProjectHint(props), "config trust", "the tool has no config command")
 
 	assert.Equal(t, path, props.UntrustedProjectConfig)
 }
@@ -319,7 +327,7 @@ func TestTrustFilters_KeepCommentPreservation(t *testing.T) {
 
 	for name, wrap := range map[string]func(config.Codec) config.Codec{
 		"a user file in a checkout": func(c config.Codec) config.Codec { return checkoutHomeFilter(c, log) },
-		"an untrusted project file": func(c config.Codec) config.Codec { return untrustedProjectFilter(c, log, "tool", notFromProject{}) },
+		"an untrusted project file": func(c config.Codec) config.Codec { return untrustedProjectFilter(c, log, "a hint", notFromProject{}) },
 		"a trusted project file": func(c config.Codec) config.Codec {
 			return withoutSourcePointers(c, log, ".tool.yaml", notFromProject{})
 		},

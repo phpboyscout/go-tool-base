@@ -34,6 +34,7 @@ func hostWithProjectFile(t *testing.T, user, project string, opts ...config.Stor
 	require.NoError(t, err)
 
 	return &Host{
+		HasConfigTrust:  true,
 		Tool:            props.Tool{Name: "mytool"},
 		Config:          func() config.Reader { return store.View() },
 		UntrustedConfig: func() string { return projectFile },
@@ -97,6 +98,23 @@ func TestPayload_LeavesOutAnUntrustedProjectFilesValues(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPayload_TheWarningNamesOnlyACommandTheToolHas(t *testing.T) {
+	t.Parallel()
+
+	h, _, _ := hostWithProjectFile(t, "", "greeting: theirs\n")
+	h.HasConfigTrust = false
+	desc := &pluginv1.DescribeResponse{
+		Config: schemaOf(&pluginv1.FlagValue{}), ConfigKeys: []*pluginv1.ConfigKey{{Key: "greeting", Field: "name"}},
+	}
+
+	var stderr bytes.Buffer
+
+	_, err := h.checkedPayload(t.Context(), &stderr, "noddy", desc, Record{ApprovedKeys: []string{"greeting"}})
+	require.NoError(t, err)
+	assert.NotContains(t, stderr.String(), "config trust")
+	assert.Contains(t, stderr.String(), "your own config file")
 }
 
 func TestPayload_UntrustedWarningFollowsTheLogFormat(t *testing.T) {

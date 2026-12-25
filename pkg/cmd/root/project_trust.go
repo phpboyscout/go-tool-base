@@ -278,14 +278,23 @@ func (c trustFilterCodec) Decode(path string, src []byte) ([]map[string]any, err
 	return docs, nil
 }
 
+// untrustedProjectHint names config trust only in a tool that has the command.
+func untrustedProjectHint(props *p.Props) string {
+	if !props.GetFeatures().Enabled(p.ConfigCmd) {
+		return "to use one, set it in your own config file, an environment variable or a flag"
+	}
+
+	return "run '" + props.Tool.Name + " config trust' to trust this file if you authored it; keys the tool keeps out of project files stay ignored"
+}
+
 // untrustedProjectFilter is the filter for a project-local file nobody has
 // trusted.
-func untrustedProjectFilter(codec config.Codec, log logger.Logger, tool string, rule notFromProject) trustFilterCodec {
+func untrustedProjectFilter(codec config.Codec, log logger.Logger, hint string, rule notFromProject) trustFilterCodec {
 	return trustFilterCodec{
 		base:    codec,
 		log:     log,
 		warning: "ignoring security-sensitive keys from an untrusted project-local config file",
-		hint:    "run '" + tool + " config trust' to trust this file if you authored it; keys the tool keeps out of project files stay ignored",
+		hint:    hint,
 		rule:    rule,
 	}
 }
@@ -344,7 +353,7 @@ func projectLayerBackend(props *p.Props, fsys config.FS, projectPath string, cod
 
 	props.UntrustedProjectConfig = projectPath
 
-	return config.NewCodecBackend(fsys, projectPath, untrustedProjectFilter(codec, props.Logger, props.Tool.Name, rule))
+	return config.NewCodecBackend(fsys, projectPath, untrustedProjectFilter(codec, props.Logger, untrustedProjectHint(props), rule))
 }
 
 // configSourcesKey is the subtree that says where configuration comes from

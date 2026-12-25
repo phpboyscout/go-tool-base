@@ -463,6 +463,11 @@ An untrusted project-local `.<tool>.yaml` can set nothing under `plugin_host` or
 the plugin sees them. See
 [project-local trust](config/index.md#project-local-trust-security-keys-are-ignored-until-you-trust-the-file).
 
+`config trust` needs the tool's `config` command, which is off by default. If your
+tool has plugins that a project configures, turn it on with `gtb enable config`.
+Without it, plugin settings can't come from a project file, and the warnings point to
+the user's own config file and the environment instead.
+
 A plugin can also read settings outside its own section, the ones `plugin trust` listed.
 It doesn't take those from an untrusted project file either. The tool itself still may, so
 the two can use different values. Say your own config and the project's disagree:

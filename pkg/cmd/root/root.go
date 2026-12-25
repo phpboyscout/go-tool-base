@@ -237,7 +237,7 @@ func projectConfigLayer(props *p.Props, cmd *cobra.Command) (string, error) {
 func warnIgnoredProjectConfig(props *p.Props, ignored []setup.IgnoredProjectConfig) {
 	for _, file := range ignored {
 		use := fmt.Sprintf("--config %s", file.Path)
-		if file.Trustable {
+		if file.Trustable && props.GetFeatures().Enabled(p.ConfigCmd) {
 			use = fmt.Sprintf("%s config trust %s", props.Tool.Name, file.Path)
 		}
 

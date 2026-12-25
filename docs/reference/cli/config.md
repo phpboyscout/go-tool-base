@@ -207,6 +207,9 @@ tool key. A key matching neither still warns as a possible typo.
 
 ### `config trust`
 
+Like the rest of `config`, this command is there only when the tool's author
+[enables it](#feature-flag).
+
 Trust a project-local `.<tool>.yaml` (or `.<tool>` in any format the tool
 links) so its **security-sensitive keys** apply.
 Until a project-local file is trusted, the framework ignores its self-update
