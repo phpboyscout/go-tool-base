@@ -350,7 +350,7 @@ func planPluginRevocation(cmd *cobra.Command, fs afero.Fs, gen *generator.Genera
 // trust fetches one because the tool has no update check.
 func reportRevocation(cmd *cobra.Command, p *props.Props, gen *generator.Generator, options map[string]string) error {
 	if options[pluginfeature.OptionVerification] == pluginfeature.VerificationOff {
-		if cmd.Flags().Changed("revocation-list") || cmd.Flags().Changed("revocation-url") {
+		if slices.ContainsFunc([]string{"revocation-authority", "revocation-list", "revocation-url"}, cmd.Flags().Changed) {
 			p.Logger.Warn("A host with verification off reads no plugin revocation list, so a revoked plugin build still runs in this tool.")
 		}
 

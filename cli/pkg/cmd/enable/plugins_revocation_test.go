@@ -131,6 +131,7 @@ func TestEnablePlugins_WarnsThatAnUnverifiedHostReadsNoList(t *testing.T) {
 	}{
 		"a list":                    {[]string{"--allow-unverified", "--no-key", "--revocation-list", "/lists/revoke.json"}, true},
 		"a keys site":               {[]string{"--allow-unverified", "--no-key", "--revocation-url", keysSite}, true},
+		"an authority":              {[]string{"--allow-unverified", "--no-key", "--revocation-authority", "/work/" + pluginfeature.RevocationDir + "/" + pluginfeature.RevocationAuthorityFile}, true},
 		"no list":                   {[]string{"--allow-unverified", "--no-key"}, false},
 		"a list, verification kept": {[]string{"--revocation-list", "/lists/revoke.json"}, false},
 	} {
