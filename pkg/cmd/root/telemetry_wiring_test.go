@@ -73,8 +73,10 @@ func (refusingBackend) Send(context.Context, []telemetry.Event) error {
 func (refusingBackend) Close() error { return nil }
 
 func TestBuildTelemetryCollector_KeepsUnsentEventsInTheToolsConfigFolder(t *testing.T) {
-	// Not parallel: sets HOME.
-	t.Setenv("HOME", t.TempDir())
+	// Not parallel: sets the home folder, which Windows reads from USERPROFILE.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	props := telemetryProps(t, p.TelemetryConfig{
 		ForceEnabled: true,
