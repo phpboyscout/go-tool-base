@@ -53,12 +53,14 @@ var (
 // manifests it chains to, and the files they name. It knows one base URL and
 // trusts nothing that would take it off it, redirects included.
 type Channel struct {
-	base   string
-	client *http.Client
+	base      string
+	client    *http.Client
+	downloads *http.Client
 }
 
 // New builds a reader over base. client is copied so its redirect policy can
-// be replaced; nil means http.DefaultClient's transport.
+// be replaced; nil means http.DefaultClient's transport. Its Timeout bounds the
+// channel's documents and not [Channel.Open].
 func New(base string, client *http.Client) (*Channel, error) {
 	b, err := url.Parse(trimBase(base))
 	if err != nil || (b.Scheme != "https" && b.Scheme != "http") || b.Host == "" || b.RawQuery != "" || b.Fragment != "" {
@@ -82,6 +84,11 @@ func New(base string, client *http.Client) (*Channel, error) {
 		return underBase(c.base, req.URL.String(), "redirect to")
 	}
 	c.client = &cp
+
+	// Client.Timeout covers reading the body, so it would cut off a large file.
+	downloads := cp
+	downloads.Timeout = 0
+	c.downloads = &downloads
 
 	return c, nil
 }
@@ -188,13 +195,13 @@ func (c *Channel) Fetch(ctx context.Context, rawURL string, maxBytes int64) ([]b
 }
 
 // Open streams one object a manifest names; the caller bounds and closes
-// it. The URL must be under the base.
+// it. The URL must be under the base. Only ctx limits how long it may take.
 func (c *Channel) Open(ctx context.Context, rawURL string) (io.ReadCloser, error) {
 	if err := underBase(c.base, rawURL, "object"); err != nil {
 		return nil, err
 	}
 
-	resp, err := c.get(ctx, rawURL)
+	resp, err := c.get(ctx, c.downloads, rawURL)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +220,7 @@ func (c *Channel) manifestAt(ctx context.Context, rawURL string) (Manifest, erro
 
 // fetch reads a whole object of at most maxBytes; one byte more is ErrTooLarge.
 func (c *Channel) fetch(ctx context.Context, rawURL string, maxBytes int64) ([]byte, error) {
-	resp, err := c.get(ctx, rawURL)
+	resp, err := c.get(ctx, c.client, rawURL)
 	if err != nil {
 		return nil, err
 	}
@@ -234,13 +241,13 @@ func (c *Channel) fetch(ctx context.Context, rawURL string, maxBytes int64) ([]b
 // get is one GET with the channel's status contract: 200 is the body, 404 is
 // ErrNotFound, anything else is ErrUnexpectedStatus; a refused redirect
 // surfaces as the ErrEscapesBase or ErrTooManyRedirects the redirect policy returned.
-func (c *Channel) get(ctx context.Context, rawURL string) (*http.Response, error) {
+func (c *Channel) get(ctx context.Context, client *http.Client, rawURL string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, errors.Wrapf(err, "%s", rawURL)
 	}
 
-	resp, err := c.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		var escaped *url.Error
 		if errors.As(err, &escaped) && errors.Is(escaped.Err, ErrEscapesBase) {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -442,6 +443,10 @@ func TestChannel_RefusesWhatItCannotTrust(t *testing.T) {
 			_, err = ch.Latest(context.Background())
 			require.ErrorIs(t, err, static.ErrEscapesBase, name)
 			assert.EqualValues(t, 1, asked.Load(), name)
+
+			_, err = ch.Open(context.Background(), srv.URL+"/acme/tool/tool.tar.gz")
+			require.ErrorIs(t, err, static.ErrEscapesBase, "a download: "+name)
+			assert.EqualValues(t, 2, asked.Load(), "a download: "+name)
 		}
 	})
 
@@ -555,4 +560,57 @@ func TestChannel_FetchAndOpenStayUnderTheBase(t *testing.T) {
 
 	_, err = ch.Open(ctx, "https://elsewhere.example.com/tool.tar.gz")
 	require.ErrorIs(t, err, static.ErrEscapesBase)
+}
+
+func TestChannel_TheClientTimeoutBoundsADocumentAndNotADownload(t *testing.T) {
+	t.Parallel()
+
+	const (
+		timeout = 150 * time.Millisecond
+		body    = "first half, second half"
+	)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/acme/tool/slow", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, body[:10])
+		_ = http.NewResponseController(w).Flush()
+
+		select {
+		case <-time.After(3 * timeout):
+			_, _ = io.WriteString(w, body[10:])
+		case <-r.Context().Done():
+		}
+	})
+
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	client := srv.Client()
+	client.Timeout = timeout
+
+	ch, err := static.New(srv.URL+"/acme/tool", client)
+	require.NoError(t, err)
+
+	rc, err := ch.Open(t.Context(), ch.BaseURL()+"/slow")
+	require.NoError(t, err)
+
+	defer func() { _ = rc.Close() }()
+
+	got, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	assert.Equal(t, body, string(got))
+
+	_, err = ch.Fetch(t.Context(), ch.BaseURL()+"/slow", static.MaxManifestBytes)
+	require.Error(t, err, "a document read stays inside the client's timeout")
+
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	defer cancel()
+
+	rc, err = ch.Open(ctx, ch.BaseURL()+"/slow")
+	require.NoError(t, err)
+
+	defer func() { _ = rc.Close() }()
+
+	_, err = io.ReadAll(rc)
+	require.ErrorIs(t, err, context.DeadlineExceeded, "the caller's context bounds a download")
 }
