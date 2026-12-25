@@ -592,7 +592,7 @@ func (s *SelfUpdater) resolveChannel(ctx context.Context, p *props.Props) error 
 		if err != nil {
 			return errors.WithHintf(err,
 				"The tool's release source is the static channel, whose one setting is the base URL its "+
-					"releases are published under (release_source.static.base_url). It must be an absolute https URL.")
+					"releases are published under (release_source.static.base_url).")
 		}
 
 		s.channel = ch

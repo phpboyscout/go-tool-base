@@ -10,7 +10,7 @@ authors: [Matt Cockayne <matt@phpboyscout.com>]
 
 A tool on the static release channel (spec [0203](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0203-the-static-release-channel)) discovers and retrieves its releases from a plain HTTPS location with no forge involved. This page is the contract for that location: what must be there, named how, containing what, published in which order. Anything that produces this layout is a valid target, whether it is the scaffolded GoReleaser configuration, a hand-rolled uploader or another build system.
 
-The examples use `https://pkg.example.com/acme/mytool` as the **base URL**, which is the one value a tool is configured with.
+The examples use `https://pkg.example.com/acme/mytool` as the **base URL**, which is the one value a tool is configured with. It must be an `https` URL with no user name or password in it. Plain `http` is accepted only for a loopback address such as `http://127.0.0.1:8080`, so you can try a channel on your own machine.
 
 ## Paths
 

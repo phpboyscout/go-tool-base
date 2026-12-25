@@ -5,7 +5,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strings"
 	"syscall"
 
 	"gitlab.com/phpboyscout/go/errors"
@@ -26,8 +28,9 @@ const (
 
 // Sentinels the reader answers with, namespaced gtb.release.static.
 var (
-	// ErrInvalidBaseURL: the configured base is not an absolute http(s) URL.
-	ErrInvalidBaseURL = errors.NewSentinel("gtb.release.static.invalid_base_url", "release channel base URL must be an absolute http(s) URL")
+	// ErrInvalidBaseURL: the configured base is not one New accepts.
+	ErrInvalidBaseURL = errors.NewSentinel("gtb.release.static.invalid_base_url",
+		"release channel base URL must be an absolute https URL, or http to a loopback address, with no user name, password, query or fragment")
 	// ErrNoReleasesPublished: the pointer does not exist yet.
 	ErrNoReleasesPublished = errors.NewSentinel("gtb.release.static.no_releases_published", "no release has been published on this channel yet")
 	// ErrOtherRelease: the manifest for the tag asked for names another tag.
@@ -63,8 +66,8 @@ type Channel struct {
 // channel's documents and not [Channel.Open].
 func New(base string, client *http.Client) (*Channel, error) {
 	b, err := url.Parse(trimBase(base))
-	if err != nil || (b.Scheme != "https" && b.Scheme != "http") || b.Host == "" || b.RawQuery != "" || b.Fragment != "" {
-		return nil, errors.Wrapf(ErrInvalidBaseURL, "%q", base)
+	if err != nil || !untampered(b) || b.User != nil || b.Host == "" || b.RawQuery != "" || b.Fragment != "" {
+		return nil, invalidBase(base, b, err)
 	}
 
 	if client == nil {
@@ -91,6 +94,30 @@ func New(base string, client *http.Client) (*Channel, error) {
 	c.downloads = &downloads
 
 	return c, nil
+}
+
+// invalidBase names the host at most: the rest of a refused URL may hold a
+// password, whether or not it parsed. With an "@" in it even the host may be
+// part of one, because an unescaped "/", "?" or "#" ends the host early.
+func invalidBase(base string, b *url.URL, parseErr error) error {
+	if parseErr != nil || b.Host == "" || strings.Contains(base, "@") {
+		return errors.WithStack(ErrInvalidBaseURL)
+	}
+
+	return errors.Wrapf(ErrInvalidBaseURL, "host %q", b.Host)
+}
+
+// untampered reports whether what the channel serves cannot be changed on the
+// way: https, or http to an address on this machine. "localhost" is a name, and
+// a resolver can point it elsewhere, so only a literal address counts.
+func untampered(b *url.URL) bool {
+	if b.Scheme == "https" {
+		return true
+	}
+
+	addr, err := netip.ParseAddr(b.Hostname())
+
+	return b.Scheme == "http" && err == nil && addr.IsLoopback()
 }
 
 // BaseURL is the base the channel was built over, without a trailing slash.
