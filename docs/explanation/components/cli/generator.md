@@ -77,7 +77,7 @@ The following files are copied verbatim (or rendered as templates) from the embe
 -   `workflows/test.yaml`: CI unit tests with race detection.
 -   `workflows/goreleaser.yaml`: Release automation (builds + attaches binaries on tag).
 -   `workflows/release.yaml`: Releases through [colophon](https://colophon.phpboyscout.uk): a release pull request on every push to `main`, tagged and released when it merges. Needs a `COLOPHON_TOKEN` secret, and installs colophon at the generator's `ColophonVersion`.
--   `workflows/docs.yaml`: Documentation publishing.
+-   `workflows/docs.yaml`: Builds the docs with zensical and publishes them to GitHub Pages. Set **Settings > Pages > Source** to **GitHub Actions** first.
 
 #### CI/CD & Automation: GitLab (`.gitlab/`, `.gitlab-ci.yml`)
 -   `.gitlab/CODEOWNERS`: Default ownership rules.

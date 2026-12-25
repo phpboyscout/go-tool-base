@@ -82,6 +82,7 @@ type workflowStep struct {
 
 type workflowJob struct {
 	If          string            `yaml:"if"`
+	Needs       string            `yaml:"needs"`
 	Permissions map[string]string `yaml:"permissions"`
 	Steps       []workflowStep    `yaml:"steps"`
 }
@@ -204,6 +205,31 @@ func TestGitHubWorkflows_PinWhatTheyRun(t *testing.T) {
 			assert.Regexp(t, pinnedWheel, m[1], file)
 		}
 	}
+}
+
+// zensical only builds a site, so Pages gets it from GitHub's own actions (#367).
+func TestGitHubDocsWorkflow_BuildsThenPublishes(t *testing.T) {
+	t.Parallel()
+
+	_, fs := generateSigningCI(t, forge.GithubFeature, kmsSigning)
+
+	var wf workflow
+	require.NoError(t, yaml.Unmarshal([]byte(readGenerated(t, fs, "/work/.github/workflows/docs.yaml")), &wf))
+	assert.Equal(t, map[string]string{"contents": "read"}, wf.Permissions)
+	require.Len(t, wf.Jobs, 2)
+
+	build, publish := wf.Jobs["build"], wf.Jobs["publish"]
+
+	assert.Empty(t, build.Permissions)
+	assert.True(t, slices.ContainsFunc(build.Steps, func(s workflowStep) bool { return s.Run == "zensical build" }))
+	upload := build.Steps[len(build.Steps)-1]
+	assert.Contains(t, upload.Uses, "actions/upload-pages-artifact@")
+	assert.Equal(t, "site", upload.With["path"])
+
+	assert.Equal(t, "build", publish.Needs)
+	assert.Equal(t, map[string]string{"pages": "write", "id-token": "write"}, publish.Permissions)
+	require.Len(t, publish.Steps, 1)
+	assert.Contains(t, publish.Steps[0].Uses, "actions/deploy-pages@")
 }
 
 // Without these managers the pins above would never move.
