@@ -235,10 +235,17 @@ func (l *conflictLog) reset() {
 // cannot cover a skeleton file and miss a command file rendered in the same run.
 func (g *Generator) ignoreRules() *IgnoreRules {
 	if g.rules == nil {
-		g.rules = LoadIgnoreRules(g.props.FS, g.config.Path)
+		g.rules, g.rulesErr = LoadIgnoreRules(g.props.FS, g.config.Path)
 	}
 
 	return g.rules
+}
+
+// checkIgnoreRules fails when .gtb/ignore is there and cannot be read.
+func (g *Generator) checkIgnoreRules() error {
+	g.ignoreRules()
+
+	return g.rulesErr
 }
 
 // relProjectPath converts an absolute (or project-prefixed) path into the

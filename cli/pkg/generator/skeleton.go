@@ -648,12 +648,16 @@ func (g *Generator) useProjectPath(path string) {
 	cfg := *g.config
 	cfg.Path = path
 	g.config = &cfg
-	g.rules = nil
+	g.rules, g.rulesErr = nil, nil
 }
 
 func (g *Generator) generateSkeleton(ctx context.Context, config SkeletonConfig) error {
 	g.props.Logger.Info("generating skeleton", "name", config.Name, "path", config.Path)
 	g.useProjectPath(config.Path)
+
+	if err := g.checkIgnoreRules(); err != nil {
+		return err
+	}
 
 	mode := g.lintModeFor(config.Path)
 
@@ -811,7 +815,10 @@ func (g *Generator) generateSkeletonFiles(config SkeletonConfig) error {
 		return err
 	}
 
-	ignoreRules := LoadIgnoreRules(g.props.FS, config.Path)
+	ignoreRules, err := LoadIgnoreRules(g.props.FS, config.Path)
+	if err != nil {
+		return err
+	}
 
 	writtenHashes, updatedSources, err := g.generateSkeletonTemplateFilesWithSources(config.Path, data, storedHashes, ignoreRules, config.Templates)
 	if err != nil {

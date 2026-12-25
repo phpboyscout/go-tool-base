@@ -57,7 +57,7 @@ func TestProtectedFlag_BecomesARule(t *testing.T) {
 
 	require.NoError(t, afero.WriteFile(fs, "/work/.gtb/ignore", []byte("# mine\npkg/cmd/keys/cmd.go\npkg/cmd/config/** sealed\n"), DefaultFileMode))
 
-	rules := LoadIgnoreRules(fs, "/work")
+	rules := loadRules(t, fs, "/work")
 	assert.Equal(t, StateSealed, rules.State("pkg/cmd/config/main.go"))
 	assert.Equal(t, StateIgnored, rules.State("pkg/cmd/keys/main.go"))
 	assert.Equal(t, StateIgnored, rules.State("pkg/cmd/keys/mint/main.go"))
@@ -166,7 +166,7 @@ func TestSetProtection(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.covering, covering)
 			assert.Equal(t, tt.wantRules, ignoreLines(t, fs))
-			assert.Equal(t, tt.covering != "", LoadIgnoreRules(fs, "/work").IsIgnored(commandFileOf(tt.command)))
+			assert.Equal(t, tt.covering != "", loadRules(t, fs, "/work").IsIgnored(commandFileOf(tt.command)))
 		})
 	}
 

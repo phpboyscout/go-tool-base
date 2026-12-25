@@ -44,7 +44,7 @@ func TestIgnoreRules_EvaluationSemantics(t *testing.T) {
 justfile
 `)
 
-	rules := LoadIgnoreRules(fs, "proj")
+	rules := loadRules(t, fs, "proj")
 
 	cases := []struct {
 		path    string
@@ -69,13 +69,13 @@ func TestIgnoreRules_EmptyAndMissing(t *testing.T) {
 	t.Parallel()
 
 	// Missing file.
-	missing := LoadIgnoreRules(afero.NewMemMapFs(), "proj")
+	missing := loadRules(t, afero.NewMemMapFs(), "proj")
 	assert.False(t, missing.IsIgnored("justfile"))
 
 	// Header/comments only — the shape a scaffolded .gtb/ignore would ship.
 	fs := afero.NewMemMapFs()
 	writeIgnore(t, fs, "proj", "# gtb ignore — mark files hands-off for regenerate\n# see https://gtb.phpboyscout.uk\n\n")
-	commented := LoadIgnoreRules(fs, "proj")
+	commented := loadRules(t, fs, "proj")
 	assert.False(t, commented.IsIgnored("justfile"),
 		"a comments-only ignore file must ignore nothing, matching a missing file")
 }
@@ -140,7 +140,7 @@ func TestIgnoreAdd_WritesHeaderOnCreate(t *testing.T) {
 	assert.Contains(t, string(body), "\njustfile\n", "the pattern follows the header")
 
 	// The header is comments-only, so the sole active rule is the pattern.
-	assert.True(t, LoadIgnoreRules(fs, "proj").IsIgnored("justfile"))
+	assert.True(t, loadRules(t, fs, "proj").IsIgnored("justfile"))
 }
 
 // TestIgnoreCheck_NamesWinningRule covers `gtb ignore check <path>`: it reports
@@ -156,7 +156,7 @@ func TestIgnoreCheck_NamesWinningRule(t *testing.T) {
 justfile
 `)
 
-	rules := LoadIgnoreRules(fs, "proj")
+	rules := loadRules(t, fs, "proj")
 
 	cases := []struct {
 		path    string
@@ -198,7 +198,7 @@ func TestScaffoldIgnoreFile(t *testing.T) {
 	body, err := afero.ReadFile(fs, "proj/.gtb/ignore")
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(string(body), "#"))
-	assert.False(t, LoadIgnoreRules(fs, "proj").IsIgnored("justfile"), "scaffolded file ignores nothing")
+	assert.False(t, loadRules(t, fs, "proj").IsIgnored("justfile"), "scaffolded file ignores nothing")
 
 	// Idempotent: a second call must not overwrite an edited file.
 	writeIgnore(t, fs, "proj", "justfile\n")
@@ -285,7 +285,8 @@ func TestGeneratorIgnoreListAndCheck(t *testing.T) {
 	assert.True(t, listing.Entries[0].Ignored)
 	assert.Equal(t, []string{"Dockerfile"}, listing.StaleRules)
 
-	results := gen.CheckIgnorePaths([]string{"justfile", "cmd/tool/main.go"})
+	results, err := gen.CheckIgnorePaths([]string{"justfile", "cmd/tool/main.go"})
+	require.NoError(t, err)
 	require.Len(t, results, 2)
 	assert.True(t, results[0].Ignored)
 	assert.Equal(t, "justfile", results[0].Rule)

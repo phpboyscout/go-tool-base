@@ -66,7 +66,7 @@ func (p projectFiles) contain(path string) (string, error) {
 		return "", errors.Newf("%s is outside the project %s, so gtb will not touch it", path, p.g.config.Path)
 	}
 
-	return p.g.relProjectPath(path), nil
+	return p.g.relProjectPath(path), p.g.checkIgnoreRules()
 }
 
 func (p projectFiles) refuseLinked(path string) error {

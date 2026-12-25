@@ -272,7 +272,7 @@ func TestIgnoreSeal_WritesTheAttributeAndStatesTheFloor(t *testing.T) {
 	assert.Contains(t, string(body), "pkg/cmd/p/cmd.go sealed")
 
 	assert.Equal(t, generator.StateSealed,
-		generator.LoadIgnoreRules(fs, root).State("pkg/cmd/p/cmd.go"))
+		loadRules(t, fs, root).State("pkg/cmd/p/cmd.go"))
 
 	out = runSub(t, newCmdIgnoreSeal(p), root, "pkg/cmd/p/cmd.go")
 	assert.Contains(t, out, "already sealed (no-op)")
@@ -292,7 +292,7 @@ func TestIgnoreUnseal_LeavesThePathIgnored(t *testing.T) {
 	assert.Contains(t, out, "unsealed (still ignored): pkg/cmd/p/cmd.go")
 
 	assert.Equal(t, generator.StateIgnored,
-		generator.LoadIgnoreRules(fs, root).State("pkg/cmd/p/cmd.go"),
+		loadRules(t, fs, root).State("pkg/cmd/p/cmd.go"),
 		"unsealing must not silently re-manage the file")
 
 	out = runSub(t, newCmdIgnoreUnseal(p), root, "pkg/cmd/p/cmd.go")
@@ -317,7 +317,7 @@ func TestIgnoreAdd_SealedFlagSealsInstead(t *testing.T) {
 
 	assert.Contains(t, out.String(), "sealed: pkg/cmd/p/cmd.go")
 	assert.Equal(t, generator.StateSealed,
-		generator.LoadIgnoreRules(fs, root).State("pkg/cmd/p/cmd.go"))
+		loadRules(t, fs, root).State("pkg/cmd/p/cmd.go"))
 }
 
 // Sealing several paths in one invocation reports each and prints the floor once.
@@ -351,4 +351,13 @@ func TestIgnoreAdd_NamesARuleThatMatchesNoGeneratedFile(t *testing.T) {
 
 	assert.Contains(t, runSub(t, newCmdIgnoreSeal(p), root, "dcos"), "note: dcos matches no file gtb has written")
 	assert.NotContains(t, runSub(t, newCmdIgnoreAdd(p), "/elsewhere", "dcos/"), "note:")
+}
+
+func loadRules(t *testing.T, fs afero.Fs, projectPath string) *generator.IgnoreRules {
+	t.Helper()
+
+	rules, err := generator.LoadIgnoreRules(fs, projectPath)
+	require.NoError(t, err)
+
+	return rules
 }

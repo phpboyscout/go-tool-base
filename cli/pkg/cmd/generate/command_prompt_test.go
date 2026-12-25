@@ -84,7 +84,7 @@ func TestNewCmdCommand_TriStateFlagsReachTheManifest(t *testing.T) {
 	assert.True(t, exists)
 
 	got := findManifestCommand(t, loadCommandManifest(t, p), "deploy")
-	assert.True(t, generator.LoadIgnoreRules(fs, commandProjectRoot).IsIgnored("pkg/cmd/deploy/cmd.go"))
+	assert.True(t, loadRules(t, fs, commandProjectRoot).IsIgnored("pkg/cmd/deploy/cmd.go"))
 	require.NotNil(t, got.MCPEnabled)
 	assert.False(t, *got.MCPEnabled)
 }
@@ -113,7 +113,7 @@ func TestProtectAndUnprotect(t *testing.T) {
 	require.NoError(t, protect.ExecuteContext(context.Background()))
 
 	covered := func() bool {
-		return generator.LoadIgnoreRules(fs, commandProjectRoot).IsIgnored("pkg/cmd/deploy/cmd.go")
+		return loadRules(t, fs, commandProjectRoot).IsIgnored("pkg/cmd/deploy/cmd.go")
 	}
 
 	assert.True(t, covered())
@@ -266,4 +266,13 @@ func TestCommandPrompt_AccessibleValidatorsReprompt(t *testing.T) {
 	assert.Equal(t, "root", o.Parent)
 	assert.Nil(t, o.MCPEnabled, "off is the default and is not recorded")
 	assert.Equal(t, []string{"env:string:Target:false:e:false::false"}, o.Flags)
+}
+
+func loadRules(t *testing.T, fs afero.Fs, projectPath string) *generator.IgnoreRules {
+	t.Helper()
+
+	rules, err := generator.LoadIgnoreRules(fs, projectPath)
+	require.NoError(t, err)
+
+	return rules
 }

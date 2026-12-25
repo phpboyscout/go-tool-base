@@ -342,7 +342,12 @@ file cannot. It reads the ignore file fresh and never edits anything.`,
 
 			gen := generator.New(p, &generator.Config{Path: path})
 
-			printCheck(cmd.OutOrStdout(), gen.CheckIgnorePaths(args))
+			results, err := gen.CheckIgnorePaths(args)
+			if err != nil {
+				return err
+			}
+
+			printCheck(cmd.OutOrStdout(), results)
 
 			return nil
 		},

@@ -20,7 +20,7 @@ func rulesFrom(t *testing.T, body string) *IgnoreRules {
 	require.NoError(t, fs.MkdirAll("/p/.gtb", 0o755))
 	require.NoError(t, afero.WriteFile(fs, "/p/.gtb/ignore", []byte(body), 0o644))
 
-	return LoadIgnoreRules(fs, "/p")
+	return loadRules(t, fs, "/p")
 }
 
 // D3/D4 — the three states and how rules move a path between them.
@@ -277,7 +277,7 @@ func TestSealed_UnsealLeavesThePathIgnored(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, changed)
 
-	assert.Equal(t, StateIgnored, LoadIgnoreRules(fs, "/p").State("pkg/cmd/p/cmd.go"),
+	assert.Equal(t, StateIgnored, loadRules(t, fs, "/p").State("pkg/cmd/p/cmd.go"),
 		"unsealing must not silently re-manage the file")
 
 	body, err := afero.ReadFile(fs, "/p/.gtb/ignore")

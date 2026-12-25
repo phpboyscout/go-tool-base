@@ -57,8 +57,11 @@ type IgnoreListing struct {
 // CheckIgnorePaths resolves each path against the project's .gtb/ignore rules
 // and returns the winning rule for each. It reads the ignore file fresh; it
 // does not touch the manifest, so it works even before the first regenerate.
-func (g *Generator) CheckIgnorePaths(paths []string) []IgnoreCheckResult {
-	rules := LoadIgnoreRules(g.props.FS, g.config.Path)
+func (g *Generator) CheckIgnorePaths(paths []string) ([]IgnoreCheckResult, error) {
+	rules, err := LoadIgnoreRules(g.props.FS, g.config.Path)
+	if err != nil {
+		return nil, err
+	}
 
 	results := make([]IgnoreCheckResult, 0, len(paths))
 
@@ -76,7 +79,7 @@ func (g *Generator) CheckIgnorePaths(paths []string) []IgnoreCheckResult {
 		})
 	}
 
-	return results
+	return results, nil
 }
 
 // ListIgnoreRules resolves the project's ignore rules against the files tracked
@@ -106,7 +109,10 @@ func (g *Generator) ListIgnoreRules() (*IgnoreListing, error) {
 		return nil, err
 	}
 
-	rules := LoadIgnoreRules(g.props.FS, g.config.Path)
+	rules, err := LoadIgnoreRules(g.props.FS, g.config.Path)
+	if err != nil {
+		return nil, err
+	}
 
 	listing := &IgnoreListing{Rules: rules.Rules()}
 
@@ -189,7 +195,10 @@ func (g *Generator) SealedTrackedFiles() ([]string, error) {
 		return nil, err
 	}
 
-	rules := LoadIgnoreRules(g.props.FS, g.config.Path)
+	rules, err := LoadIgnoreRules(g.props.FS, g.config.Path)
+	if err != nil {
+		return nil, err
+	}
 
 	var sealed []string
 
@@ -215,7 +224,10 @@ func (g *Generator) DivergedUnignoredFiles() ([]string, error) {
 		return nil, err
 	}
 
-	rules := LoadIgnoreRules(g.props.FS, g.config.Path)
+	rules, err := LoadIgnoreRules(g.props.FS, g.config.Path)
+	if err != nil {
+		return nil, err
+	}
 
 	var diverged []string
 
