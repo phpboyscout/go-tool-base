@@ -274,7 +274,7 @@ And `doctor` reports on it:
   [OK] Plugin verification: plugins are checked against the keys the tool was built with
   [OK] Plugin trust files: readable
   [OK] Plugins: 1 plugin(s) trusted
-  [OK] Plugin revocation: no plugin revocation list has been applied yet
+  [OK] Plugin revocation: this tool has no revocation authority, so it reads no plugin revocation list
 ```
 
 Those are the plugin lines; doctor prints its other checks around them.
