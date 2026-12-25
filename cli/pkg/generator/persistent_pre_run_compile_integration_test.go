@@ -97,6 +97,6 @@ func TestGeneratedPersistentPreRunRunsOnce(t *testing.T) {
 		}
 
 		assert.Equal(t, tt.want, got, "%v:\n%s", tt.args, out)
-		assert.Equal(t, 1, strings.Count(out, ".hook-tool.yaml"), "%v:\n%s", tt.args, out)
+		assert.Equal(t, 1, strings.Count(out, "project-local config file"), "%v:\n%s", tt.args, out)
 	}
 }
