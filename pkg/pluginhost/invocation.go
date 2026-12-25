@@ -28,13 +28,12 @@ func startFor(root *pluginv1.Command, args []string) (*pluginv1.Start, error) {
 
 	path := commandPath(mounted, target)
 
-	if !target.Runnable() {
-		return nil, errors.WithHint(errors.Wrapf(ErrPluginUsage, "%s needs a command", strings.Join(append([]string{root.GetName()}, path...), " ")),
-			"Its commands are: "+strings.Join(commandNames(target), ", ")+".")
-	}
-
 	if err := target.ParseFlags(rest); err != nil {
 		return nil, errors.Wrap(ErrPluginUsage, err.Error())
+	}
+
+	if !target.Runnable() {
+		return nil, noSuchCommand(strings.Join(append([]string{root.GetName()}, path...), " "), target)
 	}
 
 	var values []*pluginv1.FlagValue
@@ -52,6 +51,17 @@ func startFor(root *pluginv1.Command, args []string) (*pluginv1.Start, error) {
 	}
 
 	return start, nil
+}
+
+// noSuchCommand is the error for a run that stopped at group, whose flags are
+// parsed.
+func noSuchCommand(name string, group *cobra.Command) error {
+	err := errors.Wrapf(ErrPluginUsage, "%s needs a command", name)
+	if given := group.Flags().Args(); len(given) > 0 {
+		err = errors.Wrapf(ErrPluginUsage, "%s has no command %q", name, given[0])
+	}
+
+	return errors.WithHint(err, "Its commands are: "+strings.Join(commandNames(group), ", ")+".")
 }
 
 // parsedValue is one flag of a run: each value given, passed on as written.

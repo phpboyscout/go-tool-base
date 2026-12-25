@@ -564,7 +564,10 @@ func (h *Host) signerToTrust(ctx context.Context, plugin Plugin, binary []byte) 
 		return "", h.refuseDownloaded(plugin)
 	}
 
-	signer, err := h.verify(ctx, plugin, binary, h.fetchRevocationList(ctx)...)
+	fetchCtx, cancel := context.WithTimeout(ctx, setup.VersionCheckTimeout)
+	defer cancel()
+
+	signer, err := h.verify(ctx, plugin, binary, h.fetchRevocationList(fetchCtx)...)
 	if err != nil {
 		return "", err
 	}

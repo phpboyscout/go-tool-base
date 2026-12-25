@@ -112,3 +112,25 @@ func TestStartFor_APersistentFlagMayComeBeforeItsSubcommand(t *testing.T) {
 	assert.Equal(t, []string{"deeper"}, start.GetArgs())
 	assert.Len(t, start.GetFlags(), 2)
 }
+
+func TestStartFor_NamesTheCommandAGroupDoesNotHave(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		args []string
+		says string
+	}{
+		"nothing given":           {nil, "noddy needs a command"},
+		"a flag alone":            {[]string{"--verbose"}, "noddy needs a command"},
+		"an unknown command":      {[]string{"nope"}, `noddy has no command "nope"`},
+		"an unknown one, flagged": {[]string{"--verbose", "nope", "more"}, `noddy has no command "nope"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := startFor(invocationTree(), tc.args)
+			require.ErrorIs(t, err, ErrPluginUsage)
+			require.ErrorContains(t, err, tc.says)
+		})
+	}
+}
