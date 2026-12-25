@@ -99,12 +99,30 @@ func manifestFor(base, tag, previous string) static.Manifest {
 	}
 }
 
-func TestNew_RefusesABaseThatIsNotAnAbsoluteHTTPURL(t *testing.T) {
+func TestNew_RefusesABaseThatIsNotAnAbsoluteHTTPSURL(t *testing.T) {
 	t.Parallel()
 
-	for _, raw := range []string{"", "pkg.example.com/acme", "ftp://pkg.example.com/acme", "https://", "https://pkg.example.com/acme?x=1"} {
+	for _, raw := range []string{
+		"", "pkg.example.com/acme", "ftp://pkg.example.com/acme", "https://", "https://pkg.example.com/acme?x=1",
+		"http://pkg.example.com/acme", "http://10.0.0.1/acme", "http://localhost/acme", "https://me:secret@pkg.example.com/acme",
+	} {
 		_, err := static.New(raw, nil)
 		require.ErrorIs(t, err, static.ErrInvalidBaseURL, raw)
+	}
+
+	for _, raw := range []string{
+		"https://me:s3cret@pkg.example.com/acme", "http://me:s3cret@pkg.example.com/acme",
+		"me:s3cret@pkg.example.com/acme", "https://me:s3cret@pkg.example.com:port/acme", "https://pkg.example.com/acme?key=s3cret",
+		"https://s3cret#x@pkg.example.com/acme", "https://s3cret?x@pkg.example.com/acme", "http://s3cret/x@pkg.example.com/acme",
+	} {
+		_, err := static.New(raw, nil)
+		require.ErrorIs(t, err, static.ErrInvalidBaseURL)
+		assert.NotContains(t, fmt.Sprintf("%+v %v", err, errors.GetAllHints(err)), "s3cret")
+	}
+
+	for _, raw := range []string{"http://127.0.0.1:8080/acme", "http://[::1]:8080/acme"} {
+		_, err := static.New(raw, nil)
+		require.NoError(t, err, "%s does not leave this machine", raw)
 	}
 
 	ch, err := static.New("https://pkg.example.com/acme/tool/", nil)

@@ -291,7 +291,7 @@ URL that failed.
 
 | Error | Message | Typical Handling |
 |-------|---------|-----------------|
-| `ErrInvalidBaseURL` | release channel base URL must be an absolute http(s) URL | The configured channel base is not an absolute `http` or `https` URL. Fix `release_source.base_url`. |
+| `ErrInvalidBaseURL` | release channel base URL must be an absolute https URL, or http to a loopback address, with no user name, password, query or fragment | The configured channel base breaks that rule. The error names the host only. Fix `release_source.base_url`. |
 | `ErrUnreachable` | the release channel could not be reached | No answer came back from the channel's host. Usually the network; retry. |
 | `ErrUnexpectedStatus` | the channel answered with an unexpected HTTP status | A status that is neither success nor 404. The wrapped error carries the status. |
 | `ErrTooManyRedirects` | the channel redirected too many times | One request was redirected more than 10 times. `update` stops. The channel needs repairing on the publishing side. |

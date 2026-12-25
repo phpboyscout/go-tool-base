@@ -73,7 +73,7 @@ func TestCheckReleaseSource_StaticChannel(t *testing.T) {
 
 	res = checkReleaseSource(context.Background(), broken)
 	assert.Equal(t, CheckFail, res.Status)
-	assert.Contains(t, res.Message, "absolute http(s) URL")
+	assert.Contains(t, res.Message, "absolute https URL")
 }
 
 // doctor reads the pointer with the updater's client, so a store counting
