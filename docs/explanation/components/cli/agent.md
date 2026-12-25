@@ -12,15 +12,22 @@ The `cli/pkg/agent` package defines the capabilities and environment for the **A
 
 ## Overview
 
-When the user runs `generate command --script` or `--prompt`, an AI loop is initiated. This loop allows the LLM (Large Language Model) to act as a "developer" exploring a sandbox environment. The `agent` package defines the **Tools** available to this developer.
+When the user runs `generate command --script` or `--prompt`, an AI loop is initiated. This loop allows the LLM (Large Language Model) to act as a developer working in your project. The `agent` package defines the **Tools** available to this developer.
 
 ## Available Tools
 
-The agent does **not** have unrestricted shell access. It operates through a strictly defined set of tools defined in `tools.go` to ensure safety and determinism.
+The agent has no shell. It works through the fixed set of tools in `tools.go`.
+
+!!! warning "This is not a sandbox"
+    The agent can write a new test and run it with `go_test`. That test is
+    ordinary Go code: it runs as you, with your environment variables, your files
+    and your network. Only give `--script` and `--prompt` text you trust, and use
+    an AI provider you trust. To keep the run away from your own account, run it in
+    a container or on a CI machine with no credentials.
 
 | Tool Name | Purpose | Implementation Details |
 | :--- | :--- | :--- |
-| `list_dir` | Explore the project structure | Lists files in the current sandbox. |
+| `list_dir` | Explore the project structure | Lists files in the project. |
 | `read_file` | Read code content | Returns file contents to the LLM context. |
 | `write_file` | Create or update code | Writes a file this run wrote, or a new one. Any other file is [asked about first](#which-files-it-may-change). |
 | `go_build` | Verify compilation | Runs `go build ./...` and captures `stderr`. |
@@ -65,9 +72,9 @@ hash for. `--overwrite deny` keeps every file the run didn't write. After a
 refusal the agent is told why, so it can fix the problem in another file or
 report what you need to change.
 
-### Security Strategy: Sandboxing
+### Security Strategy: File Paths
 
-The agent's file operations are strictly confined to a `basePath` (typically the project root). This is enforced by the `ensurePathAllowed` helper, which prevents directory traversal attacks (`../`).
+The file tools only accept paths under a `basePath` (typically the project root). The `ensurePathAllowed` helper enforces this, which prevents directory traversal attacks (`../`). Code the agent runs with `go_test` isn't held to it.
 
 ```go
 func ensurePathAllowed(basePath, targetPath string) error {
@@ -230,5 +237,5 @@ To add new capabilities to the autonomous agent:
 2.  ** Implement Logic**: Implement the handler that executes the tool (e.g., executing a new CLI command).
 3.  **Register**: Add the tool definition to the tool registry passed to the LLM provider.
 
-!!! note "Sandboxing"
-    While the agent runs locally, it is constrained by the tools provided. It cannot arbitrarily delete files outside the project scope or execute dangerous system commands unless explicitly exposed as a tool.
+!!! note "What the tools limit"
+    The tools decide which files the agent edits directly. They don't limit what a test it writes can do when `go_test` runs it.
