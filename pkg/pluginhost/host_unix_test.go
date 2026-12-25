@@ -4,6 +4,7 @@ package pluginhost_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -27,6 +29,7 @@ import (
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/pluginhost"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
 type hostFixture struct {
@@ -488,6 +491,39 @@ func TestHost_RefreshRevocationsWithoutAKeysSiteFetchesNothing(t *testing.T) {
 	f.host.RefreshRevocations(t.Context())
 	assert.Zero(t, requests.Load())
 	assert.Empty(t, f.log.String())
+}
+
+// neverAnswers fails each request as timed out, and keeps how long it was
+// allowed to take.
+type neverAnswers struct{ allowed chan time.Duration }
+
+func (n neverAnswers) RoundTrip(r *http.Request) (*http.Response, error) {
+	deadline, ok := r.Context().Deadline()
+	if !ok {
+		n.allowed <- 0
+
+		return nil, assert.AnError
+	}
+
+	n.allowed <- time.Until(deadline)
+
+	return nil, context.DeadlineExceeded
+}
+
+func TestPluginTrust_WaitsForTheKeysSiteNoLongerThanTheUpdateCheck(t *testing.T) {
+	t.Parallel()
+
+	f := newHostFixture(t)
+	allowed := make(chan time.Duration, 1)
+	f.host.Tool.Plugins.RevocationListURL = "https://keys.example.test/mytool/plugin-" + revocation.ListFile
+	f.host.HTTPClient = &http.Client{Transport: neverAnswers{allowed}}
+
+	_, err := f.run(t, "trust", "heavy")
+	require.NoError(t, err, "a site that does not answer does not stop the trust")
+
+	wait := <-allowed
+	assert.Positive(t, wait)
+	assert.LessOrEqual(t, wait, setup.VersionCheckTimeout)
 }
 
 func TestPluginTrust_CountsTheRevokesItLearned(t *testing.T) {
