@@ -58,6 +58,31 @@ func TestCheckForUpdates_OutdatedDeclines(t *testing.T) {
 	assert.True(t, checkRan(props), "the check ran")
 }
 
+// A build made before its release is published, or one whose release was
+// withdrawn, is ahead of the latest. No policy asks or blocks.
+func TestCheckForUpdates_AheadOfTheLatestRelease(t *testing.T) {
+	t.Setenv("CI", "")
+
+	for _, policy := range []p.UpdatePolicy{p.UpdatePolicyDisabled, p.UpdatePolicyPrompt, p.UpdatePolicyEnabled} {
+		t.Run(string(policy), func(t *testing.T) {
+			props := throttledProps(t, policy, "v3.0.0")
+
+			for _, run := range []string{"checked", "throttled"} {
+				log := logger.NewBuffer()
+				props.Logger = log
+
+				result := checkForUpdates(context.Background(), mkUpdateCmd(t), props, newRootState())
+
+				require.NoError(t, result.Error, run)
+				assert.False(t, result.ShouldExit, run)
+				assert.False(t, log.Contains("a newer"), run)
+				assert.False(t, log.Contains("out of date"), run)
+				assert.Equal(t, run == "checked", log.Contains("reports v2.0.0 as latest but you are running v3.0.0"), run)
+			}
+		})
+	}
+}
+
 // TestCheckForUpdates_SkippedWhenDevelopment proves the skip path: a
 // development version short-circuits before any provider call.
 func TestCheckForUpdates_SkippedWhenDevelopment(t *testing.T) {

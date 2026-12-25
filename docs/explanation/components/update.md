@@ -78,7 +78,8 @@ The guard compares against the running binary version only (no persisted
 high-water mark), and does not change development-build (`v0.0.0`)
 behaviour, which already requires `--force` for any update. The throttled
 background check merely *notifies* that the source reports an older latest;
-it never applies a downgrade automatically. See
+it never applies a downgrade automatically, and no
+update policy prompts or blocks. See
 [`0167-self-update-downgrade-guard`](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0167-self-update-downgrade-guard).
 
 ### Version check

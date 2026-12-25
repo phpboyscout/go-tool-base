@@ -854,14 +854,28 @@ func checkForUpdates(ctx context.Context, cmd *cobra.Command, props *p.Props, st
 	// without a network call; when up to date, the body is cleared.
 	recordCheckedVersion(ctx, props, selfUpdater, isLatestVersion)
 
-	if !isLatestVersion {
-		props.Logger.Warn(message)
+	if reportVersionCheck(ctx, props, selfUpdater, isLatestVersion, message) {
 		handleOutdatedVersion(ctx, props, result, state, policy)
-	} else {
-		props.Logger.Info(message)
 	}
 
 	return result
+}
+
+// reportVersionCheck logs the check's message and reports whether the running
+// version is behind. One ahead of the latest release isn't: an update would
+// refuse to go back to it.
+func reportVersionCheck(ctx context.Context, props *p.Props, updater *setup.SelfUpdater, isLatest bool, message string) (behind bool) {
+	if isLatest {
+		props.Logger.Info(message)
+
+		return false
+	}
+
+	props.Logger.Warn(message)
+
+	latest, err := updater.GetLatestVersionString(ctx)
+
+	return err != nil || ver.CompareVersions(updater.CurrentVersion, latest) <= 0
 }
 
 // startUpdateCheckSteps starts every enabled feature's update-check step at
@@ -1115,8 +1129,8 @@ func blockWhileBehindCached(ctx context.Context, props *p.Props, result *UpdateC
 	handleOutdatedVersion(ctx, props, result, state, policy)
 }
 
-// recordCheckedVersion stamps the last-checked marker. When the binary is out
-// of date it stores the latest release version in the marker body (so
+// recordCheckedVersion stamps the last-checked marker. When the binary is not
+// the latest it stores the latest release version in the marker body (so
 // warnIfBehindCached can remind on later runs without a network round-trip);
 // when up to date it clears the body. Best-effort: failures are non-fatal.
 func recordCheckedVersion(ctx context.Context, props *p.Props, updater *setup.SelfUpdater, isLatest bool) {
