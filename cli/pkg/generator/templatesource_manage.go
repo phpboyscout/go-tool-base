@@ -26,15 +26,21 @@ func (g *Generator) ListTemplateSources() ([]TemplateSource, error) {
 
 // UnpinnedTemplateSources returns the git sources in the manifest that have no
 // pinned commit. Somebody wrote those in by hand, so nobody has been asked to
-// trust them.
-func (g *Generator) UnpinnedTemplateSources() ([]TemplateSource, error) {
+// trust them. The source named by dropping is left out, because the caller is
+// about to remove it; empty leaves none out.
+func (g *Generator) UnpinnedTemplateSources(dropping string) ([]TemplateSource, error) {
 	if err := g.verifyProject(); err != nil {
 		return nil, err
 	}
 
 	sources, err := g.ListTemplateSources()
+	sources = slices.Clone(sources)
 
-	return slices.DeleteFunc(slices.Clone(sources), func(ts TemplateSource) bool {
+	if idx := indexOfSource(sources, dropping); dropping != "" && idx >= 0 {
+		sources = slices.Delete(sources, idx, idx+1)
+	}
+
+	return slices.DeleteFunc(sources, func(ts TemplateSource) bool {
 		return ts.Type != TemplateSourceGit || ts.Resolved != ""
 	}), err
 }

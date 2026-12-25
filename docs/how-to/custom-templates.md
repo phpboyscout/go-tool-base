@@ -32,7 +32,7 @@ gtb generate project -n mytool -r acme/mytool \
 
 `<src>@<ref>`: `<src>` is a local path or a forge repo (`org/repo`, nested GitLab groups, or a full `https://`/`ssh://` URL); `@<ref>` is optional and defaults to the source's default branch. A **remote** source prompts a one-time trust confirmation before it is fetched (skipped under `--ci`).
 
-That confirmation covers the commit gtb pins in the manifest. `gtb regenerate project` fetches the pinned commit without asking again, on any machine. If you add a remote source to the manifest by hand it has no pin yet, so `gtb regenerate project` asks before the first fetch. Under `--ci`, or without a terminal, it skips the question and only logs a warning.
+That confirmation covers the commit gtb pins in the manifest. `gtb regenerate project` fetches the pinned commit without asking again, on any machine. If you add a remote source to the manifest by hand it has no pin yet, so `gtb regenerate project` and the `gtb template` commands ask before the first fetch. Under `--ci`, or without a terminal, they skip the question and only log a warning.
 
 ## Manage sources on an existing project
 

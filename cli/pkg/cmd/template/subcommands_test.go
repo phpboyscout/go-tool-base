@@ -167,6 +167,91 @@ func TestTemplateAdd_DeclinedRemoteSource(t *testing.T) {
 	assert.Empty(t, listSources(t, p))
 }
 
+func TestTemplateCommands_AskAboutASourceWithNoPin(t *testing.T) {
+	t.Setenv("GTB_NON_INTERACTIVE", "")
+
+	unpinned := func(name string) generator.TemplateSource {
+		return generator.TemplateSource{Name: name, Type: generator.TemplateSourceGit, Location: "https://git.acme.test/acme/" + name}
+	}
+	house := generator.TemplateSource{Name: "house", Type: generator.TemplateSourceLocal, Location: "/tmpl"}
+
+	for name, tt := range map[string]struct {
+		sources []generator.TemplateSource
+		args    []string
+		asks    bool
+	}{
+		"adding another":                {[]generator.TemplateSource{unpinned("other")}, []string{"add", "/tmpl"}, true},
+		"updating another":              {[]generator.TemplateSource{house, unpinned("other")}, []string{"update", "house"}, true},
+		"updating it":                   {[]generator.TemplateSource{unpinned("other")}, []string{"update", "other"}, true},
+		"removing another":              {[]generator.TemplateSource{house, unpinned("other")}, []string{"remove", "house"}, true},
+		"removing it":                   {[]generator.TemplateSource{unpinned("other")}, []string{"remove", "other"}, false},
+		"removing one of the same name": {[]generator.TemplateSource{unpinned("other"), unpinned("other")}, []string{"remove", "other"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, fs, _ := newProject(t)
+			p.IO = formtest.AccessibleTTY(formtest.Answers("n"))
+
+			manifest := generator.ManifestPathFor(projectRoot)
+			m, err := generator.DecodeManifestFile(fs, manifest)
+			require.NoError(t, err)
+
+			m.Properties.Templates = tt.sources
+			require.NoError(t, generator.EncodeManifestFile(fs, manifest, m))
+
+			before, err := afero.ReadFile(fs, manifest)
+			require.NoError(t, err)
+
+			_, err = run(t, p, append(tt.args, "--path", projectRoot)...)
+			if !tt.asks {
+				require.NoError(t, err)
+				assert.Empty(t, listSources(t, p))
+
+				return
+			}
+
+			require.ErrorIs(t, err, icmd.ErrRemoteTemplateDeclined)
+
+			after, err := afero.ReadFile(fs, manifest)
+			require.NoError(t, err)
+			assert.Equal(t, string(before), string(after))
+		})
+	}
+}
+
+// Each run gets past the question, then fails before it fetches anything.
+func TestTemplateCommands_CISkipsTheQuestion(t *testing.T) {
+	t.Setenv("GTB_NON_INTERACTIVE", "")
+
+	for name, tt := range map[string]struct {
+		args []string
+		want string
+	}{
+		"add":    {[]string{"add", "/tmpl", "--name", "house"}, "already exists"},
+		"update": {[]string{"update", "missing"}, "no template source named"},
+		"remove": {[]string{"remove", "missing"}, "no template source named"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, fs, log := newProject(t)
+			p.IO = formtest.AccessibleTTY(formtest.Answers("n"))
+			p.Config = testutil.StoreFromYAML(t, "ci: true\n")
+
+			manifest := generator.ManifestPathFor(projectRoot)
+			m, err := generator.DecodeManifestFile(fs, manifest)
+			require.NoError(t, err)
+
+			m.Properties.Templates = []generator.TemplateSource{
+				{Name: "house", Type: generator.TemplateSourceLocal, Location: "/tmpl"},
+				{Name: "other", Type: generator.TemplateSourceGit, Location: "https://git.acme.test/acme/other"},
+			}
+			require.NoError(t, generator.EncodeManifestFile(fs, manifest, m))
+
+			_, err = run(t, p, append(tt.args, "--path", projectRoot)...)
+			require.ErrorContains(t, err, tt.want)
+			assert.True(t, log.Contains("trusting remote template source"))
+		})
+	}
+}
+
 func TestTemplateUpdateRemove_UnknownSource(t *testing.T) {
 	t.Parallel()
 

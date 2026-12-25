@@ -51,6 +51,10 @@ cloning; that confirmation is skipped under --ci or a non-interactive session.`,
 				return err
 			}
 
+			if err := icmd.ConfirmUnpinnedTemplates(cmd.Context(), p, isCI(cmd, p), gen, ""); err != nil {
+				return err
+			}
+
 			gen.EnableRealTemplateClone()
 
 			if err := gen.AddTemplateSource(cmd.Context(), ts); err != nil {
@@ -82,7 +86,7 @@ func newCmdTemplateUpdate(p *props.Props) *setup.Command {
 This is the only path that advances a source's pin; a plain 'gtb regenerate'
 keeps the existing pin. Only git sources can be updated — a local-folder source
 has no ref to re-resolve.`,
-	}, "updated template source", (*generator.Generator).UpdateTemplateSource)
+	}, "updated template source", false, (*generator.Generator).UpdateTemplateSource)
 }
 
 // newCmdTemplateRemove drops a named source and regenerates, restoring any
@@ -98,18 +102,27 @@ had suppressed.
 Use this to back out a source added with 'gtb template add'. Files the overlay
 supplied over the skeleton's are re-rendered from the skeleton, unless you have
 edited them.`,
-	}, "removed template source", (*generator.Generator).RemoveTemplateSource)
+	}, "removed template source", true, (*generator.Generator).RemoveTemplateSource)
 }
 
 // newCmdForSource completes a subcommand that changes one recorded source and
-// regenerates.
-func newCmdForSource(p *props.Props, cmd *cobra.Command, done string, change func(*generator.Generator, context.Context, string) error) *setup.Command {
+// regenerates. drops says the change removes the source.
+func newCmdForSource(p *props.Props, cmd *cobra.Command, done string, drops bool, change func(*generator.Generator, context.Context, string) error) *setup.Command {
 	var path, overwrite string
 
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		gen, err := icmd.NewGenerator(p, icmd.ResolveProjectPath(p, path), overwrite)
 		if err != nil {
+			return err
+		}
+
+		dropping := ""
+		if drops {
+			dropping = args[0]
+		}
+
+		if err := icmd.ConfirmUnpinnedTemplates(cmd.Context(), p, isCI(cmd, p), gen, dropping); err != nil {
 			return err
 		}
 

@@ -62,6 +62,23 @@ func ConfirmRemoteTemplate(ctx context.Context, p *props.Props, ci bool, ts gene
 	return nil
 }
 
+// ConfirmUnpinnedTemplates asks about each remote source in the manifest that a
+// regenerate would fetch for the first time, except the one named by dropping.
+func ConfirmUnpinnedTemplates(ctx context.Context, p *props.Props, ci bool, gen *generator.Generator, dropping string) error {
+	sources, err := gen.UnpinnedTemplateSources(dropping)
+	if err != nil {
+		return err
+	}
+
+	for _, ts := range sources {
+		if err := ConfirmRemoteTemplate(ctx, p, ci, ts); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // remoteTemplateWarning renders the confirmation body naming exactly what is
 // being trusted.
 func remoteTemplateWarning(ts generator.TemplateSource) string {
