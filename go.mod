@@ -20,7 +20,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.34.2
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
 	github.com/charmbracelet/keygen v0.5.4
-	github.com/charmbracelet/x/ansi v0.12.1
+	github.com/charmbracelet/x/ansi v0.12.2
 	github.com/creack/pty v1.1.24
 	github.com/go-git/go-git/v5 v5.19.5
 	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
@@ -32,55 +32,55 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
-	gitlab.com/phpboyscout/go/awsclient v0.1.11
-	gitlab.com/phpboyscout/go/azureclient v0.1.7
-	gitlab.com/phpboyscout/go/browser v0.2.4
+	gitlab.com/phpboyscout/go/awsclient v0.1.12
+	gitlab.com/phpboyscout/go/azureclient v0.1.8
+	gitlab.com/phpboyscout/go/browser v0.2.5
 	gitlab.com/phpboyscout/go/changelog v0.6.6
-	gitlab.com/phpboyscout/go/chat v0.44.0
+	gitlab.com/phpboyscout/go/chat v0.44.2
 	gitlab.com/phpboyscout/go/config v0.23.0
-	gitlab.com/phpboyscout/go/config-afero v0.1.19
-	gitlab.com/phpboyscout/go/config-aws-s3 v0.3.20
-	gitlab.com/phpboyscout/go/config-aws-secrets v0.3.14
+	gitlab.com/phpboyscout/go/config-afero v0.1.21
+	gitlab.com/phpboyscout/go/config-aws-s3 v0.4.0
+	gitlab.com/phpboyscout/go/config-aws-secrets v0.3.15
 	gitlab.com/phpboyscout/go/config-aws-ssm v0.3.19
-	gitlab.com/phpboyscout/go/config-azure-appconfig v0.3.13
+	gitlab.com/phpboyscout/go/config-azure-appconfig v0.3.14
 	gitlab.com/phpboyscout/go/config-azure-blob v0.3.11
 	gitlab.com/phpboyscout/go/config-azure-keyvault v0.3.13
-	gitlab.com/phpboyscout/go/config-consul v0.3.10
-	gitlab.com/phpboyscout/go/config-dotenv v0.2.18
-	gitlab.com/phpboyscout/go/config-gcp-gcs v0.3.13
+	gitlab.com/phpboyscout/go/config-consul v0.3.11
+	gitlab.com/phpboyscout/go/config-dotenv v0.2.20
+	gitlab.com/phpboyscout/go/config-gcp-gcs v0.3.14
 	gitlab.com/phpboyscout/go/config-gcp-parameter v0.3.15
 	gitlab.com/phpboyscout/go/config-gcp-secret v0.3.16
-	gitlab.com/phpboyscout/go/config-hcl v0.2.18
-	gitlab.com/phpboyscout/go/config-ini v0.2.18
-	gitlab.com/phpboyscout/go/config-json v0.2.18
+	gitlab.com/phpboyscout/go/config-hcl v0.2.20
+	gitlab.com/phpboyscout/go/config-ini v0.3.0
+	gitlab.com/phpboyscout/go/config-json v0.2.20
 	gitlab.com/phpboyscout/go/config-keychain v0.2.18
-	gitlab.com/phpboyscout/go/config-properties v0.2.18
-	gitlab.com/phpboyscout/go/config-toml v0.3.15
+	gitlab.com/phpboyscout/go/config-properties v0.3.0
+	gitlab.com/phpboyscout/go/config-toml v0.4.0
 	gitlab.com/phpboyscout/go/config-vault v0.4.11
-	gitlab.com/phpboyscout/go/config-xml v0.2.15
-	gitlab.com/phpboyscout/go/controls v0.9.3
+	gitlab.com/phpboyscout/go/config-xml v0.2.17
+	gitlab.com/phpboyscout/go/controls v0.9.4
 	gitlab.com/phpboyscout/go/credentials v0.4.2
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
-	gitlab.com/phpboyscout/go/errors v0.4.1
-	gitlab.com/phpboyscout/go/features v0.1.2
-	gitlab.com/phpboyscout/go/forge v0.41.0
-	gitlab.com/phpboyscout/go/gcpclient v0.1.11
-	gitlab.com/phpboyscout/go/httpclient v0.2.11
-	gitlab.com/phpboyscout/go/mcp v0.2.12
+	gitlab.com/phpboyscout/go/errors v0.4.2
+	gitlab.com/phpboyscout/go/features v0.2.0
+	gitlab.com/phpboyscout/go/forge v0.43.0
+	gitlab.com/phpboyscout/go/gcpclient v0.1.12
+	gitlab.com/phpboyscout/go/httpclient v0.3.0
+	gitlab.com/phpboyscout/go/mcp v0.3.0
 	gitlab.com/phpboyscout/go/observability v0.6.4
 	gitlab.com/phpboyscout/go/output v0.3.4
 	gitlab.com/phpboyscout/go/plugin v0.3.0
-	gitlab.com/phpboyscout/go/redact v0.3.7
-	gitlab.com/phpboyscout/go/regexutil v0.2.4
+	gitlab.com/phpboyscout/go/redact v0.3.8
+	gitlab.com/phpboyscout/go/regexutil v0.2.5
 	gitlab.com/phpboyscout/go/repo v0.9.9
-	gitlab.com/phpboyscout/go/signing v0.16.7
-	gitlab.com/phpboyscout/go/signing-minisign v0.1.3
+	gitlab.com/phpboyscout/go/signing v0.16.9
+	gitlab.com/phpboyscout/go/signing-minisign v0.1.4
 	gitlab.com/phpboyscout/go/signing-openpgp v0.2.2
 	gitlab.com/phpboyscout/go/signing-trust v0.3.1
-	gitlab.com/phpboyscout/go/tls v0.2.4
-	gitlab.com/phpboyscout/go/transit v0.3.6
-	gitlab.com/phpboyscout/go/transport v0.6.12
-	gitlab.com/phpboyscout/go/vaultclient v0.1.5
+	gitlab.com/phpboyscout/go/tls v0.2.5
+	gitlab.com/phpboyscout/go/transit v0.3.8
+	gitlab.com/phpboyscout/go/transport v0.6.14
+	gitlab.com/phpboyscout/go/vaultclient v0.1.7
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp v0.24.0
@@ -107,7 +107,7 @@ require (
 	cloud.google.com/go/iam v1.15.1 // indirect
 	cloud.google.com/go/longrunning v1.5.0 // indirect
 	cloud.google.com/go/monitoring v1.31.0 // indirect
-	cloud.google.com/go/storage v1.71.1 // indirect
+	cloud.google.com/go/storage v1.72.0 // indirect
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0 // indirect
 	github.com/Azure/azure-sdk-for-go/sdk/internal v1.13.1 // indirect
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/internal v1.2.0 // indirect
@@ -135,7 +135,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.20 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.19 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.53.1 // indirect
+	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.53.2 // indirect
 	github.com/aws/aws-sdk-go-v2/service/signin v1.16.2 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.2 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sso v1.41.2 // indirect
@@ -144,7 +144,7 @@ require (
 	github.com/aws/smithy-go v1.31.2 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
-	github.com/bits-and-blooms/bitset v1.24.6 // indirect
+	github.com/bits-and-blooms/bitset v1.30.1 // indirect
 	github.com/brunoga/deep v1.3.1 // indirect
 	github.com/buger/jsonparser v1.6.1 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect
@@ -241,12 +241,12 @@ require (
 	github.com/knadh/koanf/v2 v2.3.2 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
 	github.com/leodido/go-conventionalcommits v0.13.0 // indirect
-	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
+	github.com/lucasb-eyer/go-colorful v1.5.0 // indirect
 	github.com/lufia/plan9stats v0.0.0-20260330125221-c963978e514e // indirect
 	github.com/magiconair/properties v1.18.12 // indirect
 	github.com/mattn/go-colorable v0.1.15 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/mattn/go-runewidth v0.0.31 // indirect
+	github.com/mattn/go-runewidth v0.0.34 // indirect
 	github.com/microcosm-cc/bluemonday v1.0.27 // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/go-homedir v1.1.0 // indirect
@@ -284,14 +284,14 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.6 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
 	github.com/skeema/knownhosts v1.3.3 // indirect
-	github.com/spf13/cast v1.10.0 // indirect
+	github.com/spf13/cast v1.11.0 // indirect
 	github.com/spiffe/go-spiffe/v2 v2.8.2 // indirect
 	github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c // indirect
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
 	github.com/stretchr/objx v0.5.3 // indirect
-	github.com/tidwall/gjson v1.21.3 // indirect
+	github.com/tidwall/gjson v1.22.0 // indirect
 	github.com/tidwall/match v1.2.0 // indirect
-	github.com/tidwall/pretty v1.3.1 // indirect
+	github.com/tidwall/pretty v1.3.2 // indirect
 	github.com/tidwall/sjson v1.2.12 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
@@ -309,7 +309,7 @@ require (
 	github.com/zclconf/go-cty v1.20.1 // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	gitlab.com/phpboyscout/go/aferobilly v0.2.5 // indirect
-	gitlab.com/phpboyscout/go/authn v0.3.2 // indirect
+	gitlab.com/phpboyscout/go/authn v0.3.3 // indirect
 	gitlab.com/phpboyscout/go/clientlifecycle v0.3.0 // indirect
 	gitlab.com/phpboyscout/go/grpcclient v0.2.10 // indirect
 	gitlab.com/phpboyscout/go/yamldoc v0.10.1 // indirect
