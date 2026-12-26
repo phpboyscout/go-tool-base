@@ -37,7 +37,7 @@ require (
 	gitlab.com/phpboyscout/go/browser v0.2.4
 	gitlab.com/phpboyscout/go/changelog v0.6.6
 	gitlab.com/phpboyscout/go/chat v0.44.0
-	gitlab.com/phpboyscout/go/config v0.23.0
+	gitlab.com/phpboyscout/go/config v0.24.0
 	gitlab.com/phpboyscout/go/config-afero v0.1.19
 	gitlab.com/phpboyscout/go/config-aws-s3 v0.3.20
 	gitlab.com/phpboyscout/go/config-aws-secrets v0.3.14
@@ -194,7 +194,7 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
-	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
+	github.com/go-viper/mapstructure/v2 v2.6.0 // indirect
 	github.com/goccy/go-json v0.10.6 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
@@ -284,7 +284,7 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.6 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
 	github.com/skeema/knownhosts v1.3.3 // indirect
-	github.com/spf13/cast v1.10.0 // indirect
+	github.com/spf13/cast v1.11.0 // indirect
 	github.com/spiffe/go-spiffe/v2 v2.8.2 // indirect
 	github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c // indirect
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect

@@ -312,8 +312,8 @@ github.com/go-ole/go-ole v1.3.0/go.mod h1:5LS6F96DhAwUc7C+1HLexzMXY1xGRSryjyPPKW
 github.com/go-stack/stack v1.8.0/go.mod h1:v0f6uXyyMGvRgIKkXu+yp6POWl0qKG85gN/melR3HDY=
 github.com/go-test/deep v1.1.1 h1:0r/53hagsehfO4bzD2Pgr/+RgHqhmf+k1Bpse2cTu1U=
 github.com/go-test/deep v1.1.1/go.mod h1:5C2ZWiW0ErCdrYzpqxLbTX7MG14M9iiw8DgHncVwcsE=
-github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPEgAXnvj1Ro=
-github.com/go-viper/mapstructure/v2 v2.5.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
+github.com/go-viper/mapstructure/v2 v2.6.0 h1:UMNJPL8AWYJALWOsrdHf90VZIHi0WB1ICFrIlbUrtWs=
+github.com/go-viper/mapstructure/v2 v2.6.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
 github.com/goccy/go-json v0.10.6 h1:p8HrPJzOakx/mn/bQtjgNjdTcN+/S6FcG2CTtQOrHVU=
 github.com/goccy/go-json v0.10.6/go.mod h1:oq7eo15ShAhp70Anwd5lgX2pLfOS3QCiwU/PULtXL6M=
 github.com/godbus/dbus/v5 v5.0.4/go.mod h1:xhWf0FNVPg57R7Z0UbKHbJfkEywrmjJnf7w5xrFpKfA=
@@ -601,8 +601,8 @@ github.com/skeema/knownhosts v1.3.3 h1:tiFvsjIW+xqP5cqVsod7atn/xm57OY6v9KwxB1xWU
 github.com/skeema/knownhosts v1.3.3/go.mod h1:2y0ntYxeqSNxOw5pfqSVDcRyBt2FqfxhzNDPoKz/ifQ=
 github.com/spf13/afero v1.16.1 h1:3J6xR0LbGJ/XS0gcwrRzUK5vLGQFbt6PmO/VeWtx3jQ=
 github.com/spf13/afero v1.16.1/go.mod h1:0S9JUKNk8IUgcjRxCWaBZ//MdQXBtIrpRlWFRhSM0/o=
-github.com/spf13/cast v1.10.0 h1:h2x0u2shc1QuLHfxi+cTJvs30+ZAHOGRic8uyGTDWxY=
-github.com/spf13/cast v1.10.0/go.mod h1:jNfB8QC9IA6ZuY2ZjDp0KtFO2LZZlg4S/7bzP6qqeHo=
+github.com/spf13/cast v1.11.0 h1:EFF3w++V0KrZDc2v645Lq6zeJYwOM++DErVPEbeZ3GA=
+github.com/spf13/cast v1.11.0/go.mod h1:jNfB8QC9IA6ZuY2ZjDp0KtFO2LZZlg4S/7bzP6qqeHo=
 github.com/spf13/cobra v1.10.2 h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=
 github.com/spf13/cobra v1.10.2/go.mod h1:7C1pvHqHw5A4vrJfjNwvOdzYu0Gml16OCs2GRiTUUS4=
 github.com/spf13/pflag v1.0.9/go.mod h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3An2Bg=
@@ -686,8 +686,8 @@ gitlab.com/phpboyscout/go/chat v0.44.0 h1:WlUN+4VS6kAD+2PGnINw2jLvzmA6Rz1v96mVHJ
 gitlab.com/phpboyscout/go/chat v0.44.0/go.mod h1:zZ7e1+esI6UzX49QXSNBHpTiXk8KoFspux60JrWitgs=
 gitlab.com/phpboyscout/go/clientlifecycle v0.3.0 h1:zSrBugtDWdtMHGWtmDhTepkAu7cXnXrf1evTna++CQI=
 gitlab.com/phpboyscout/go/clientlifecycle v0.3.0/go.mod h1:NBhSVPXppy0pXxRFaO2YQnRmjT4jlnLQHl2bVaHGz4k=
-gitlab.com/phpboyscout/go/config v0.23.0 h1:tgxdOvS5yKTydZepUpB2jK72C64PgwSaPog9d7IBX1Q=
-gitlab.com/phpboyscout/go/config v0.23.0/go.mod h1:wz2si2dy42KlM9bJfGM07nthJwBhk5nrV/zup2/0gBc=
+gitlab.com/phpboyscout/go/config v0.24.0 h1:tnNMPDvi1c5lkKg4W7EQMQmmY2m74VGugjjYsHND1zQ=
+gitlab.com/phpboyscout/go/config v0.24.0/go.mod h1:Ku/0GuNMdMZ6EnUIkR42bIzDymVT2RlB+zojRK7+MSY=
 gitlab.com/phpboyscout/go/config-afero v0.1.19 h1:lS511nnHWfJQZVLd6xD+wnl9wIETwBdqoGB5bbOM83E=
 gitlab.com/phpboyscout/go/config-afero v0.1.19/go.mod h1:ealVCBMrj9H5/5N4rIoiKG1Quvs5a6ua+EsulKwPbE4=
 gitlab.com/phpboyscout/go/config-aws-s3 v0.3.20 h1:ZdskQ1daBvqhmN29uY7TyXgWdtoagNL2Ivovh+AU8g8=

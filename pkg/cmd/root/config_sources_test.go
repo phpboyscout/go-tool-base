@@ -393,6 +393,9 @@ func TestWrapSource_Capabilities(t *testing.T) {
 			}
 
 			if isWritable {
+				_, err := got.Load(t.Context(), nil)
+				require.NoError(t, err)
+
 				pending, err := w.Prepare(t.Context(), []config.Edit{{Path: "a", Value: 2}})
 				require.NoError(t, err)
 				require.NoError(t, pending.Discard(t.Context()))
