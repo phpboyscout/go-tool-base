@@ -2,6 +2,7 @@ package templates
 
 import (
 	"bytes"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"strings"
@@ -357,6 +358,41 @@ func TestGetConstantValue_NonNumericKindsHaveNone(t *testing.T) {
 	assert.Contains(t, renderStatement(t, jen.Id("n").Op("=").Add(getIntConstantValue(CommandFlag{Name: "n", Default: "4"}))), "n = 4",
 		"an untyped flag is an int and needs no conversion")
 	assert.Zero(t, parseDuration(""))
+}
+
+// A staged regenerate never runs go fmt, so the text has to be formatted as it
+// is rendered.
+func TestCommandExecution_IsFormatted(t *testing.T) {
+	t.Parallel()
+
+	base := CommandData{Package: "widget", PascalName: "Widget", Name: "widget"}
+
+	for name, change := range map[string]func(*CommandData){
+		"a command":        func(*CommandData) {},
+		"a group":          func(d *CommandData) { d.PureGroup = true },
+		"a group, pre-run": func(d *CommandData) { d.PureGroup, d.PreRun = true, true },
+		"a group, flags":   func(d *CommandData) { d.PureGroup, d.FlagsHook = true, true },
+		"every hook": func(d *CommandData) {
+			d.PersistentPreRun, d.PreRun, d.FlagsHook, d.WithInitializer = true, true, true, true
+		},
+		"logic with bad style": func(d *CommandData) { d.Logic = "  return   nil" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			data := base
+			change(&data)
+
+			src := CommandExecution(data)
+			formatted, err := format.Source([]byte(src))
+			require.NoError(t, err)
+			assert.Equal(t, string(formatted), src)
+		})
+	}
+
+	broken := base
+	broken.Logic = "return )"
+	assert.Contains(t, CommandExecution(broken), "return )", "logic that does not parse still reaches the file")
 }
 
 func TestCommandExecution_ContentSources(t *testing.T) {

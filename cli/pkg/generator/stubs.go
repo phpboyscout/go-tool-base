@@ -366,6 +366,21 @@ func (g *Generator) onlyCalled(cmdDir string, data templates.CommandData) templa
 	return data
 }
 
+// withCalled is data with every function a file kept beside main.go still
+// calls, such as the Init<Name> of an init.go whose initialiser is now off.
+// Leaving one out of a rewritten main.go would not compile.
+func (g *Generator) withCalled(cmdDir string, data templates.CommandData) templates.CommandData {
+	called := g.onlyCalled(cmdDir, data)
+
+	data.PureGroup = data.PureGroup && called.PureGroup
+	data.PersistentPreRun = data.PersistentPreRun || called.PersistentPreRun
+	data.PreRun = data.PreRun || called.PreRun
+	data.FlagsHook = data.FlagsHook || called.FlagsHook
+	data.WithInitializer = data.WithInitializer || called.WithInitializer
+
+	return data
+}
+
 func (g *Generator) siblingFiles(cmdDir, pkg string) []*dst.File {
 	entries, err := afero.ReadDir(g.props.FS, cmdDir)
 	if err != nil {

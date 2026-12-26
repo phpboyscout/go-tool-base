@@ -2,6 +2,7 @@ package templates
 
 import (
 	"fmt"
+	"go/format"
 	"sort"
 	"strconv"
 	"strings"
@@ -845,6 +846,12 @@ func CommandExecution(data CommandData) string {
 		sb.WriteString("\t// TODO: Implement custom initialization logic for " + data.Name + "\n")
 		sb.WriteString("\treturn nil\n")
 		sb.WriteString("}\n")
+	}
+
+	// A staged run never reaches go fmt. Logic that does not parse is left for
+	// the compiler to report.
+	if formatted, err := format.Source([]byte(sb.String())); err == nil {
+		return string(formatted)
 	}
 
 	return sb.String()

@@ -172,7 +172,7 @@ func (g *Generator) handleExecutionFile(ctx context.Context, cmdDir string, data
 		return nil
 	}
 
-	wanted := g.withoutDeclared(cmdDir, *data)
+	wanted := g.withoutDeclared(cmdDir, g.withCalled(cmdDir, *data))
 
 	if g.hasMainFile(cmdDir) {
 		return g.updateExecutionFile(ctx, mainFile, wanted)

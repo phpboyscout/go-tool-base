@@ -257,6 +257,71 @@ func TestDropInitializerFile_SaysAKeptInitialiserStillRuns(t *testing.T) {
 	assert.True(t, buf.Contains("so it still runs"))
 }
 
+// --force writes main.go afresh, and what a kept file beside it calls has to be
+// in the new one or the package does not compile.
+func TestGenerateCommandFile_ForceKeepsWhatAKeptFileCalls(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		main  string
+		group bool
+	}{
+		"a command": {main: "package widget\n\nfunc InitWidget() {}\n"},
+		"a group":   {main: "package widget\n\nfunc InitWidget() {}\n", group: true},
+		"no main.go, and nothing else for one to hold": {group: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fs := afero.NewMemMapFs()
+			g := newFilesGenerator(t, fs, nil)
+			g.config.Force = true
+
+			mainFile := filepath.Join(filesCmdDir(), "main.go")
+			initFile := filepath.Join(filesCmdDir(), "init.go")
+			edited := renderInitialiser(t, "widget") + "\n// mine\n"
+
+			require.NoError(t, afero.WriteFile(fs, initFile, []byte(edited), DefaultFileMode))
+
+			if tt.main != "" {
+				require.NoError(t, afero.WriteFile(fs, mainFile, []byte(tt.main), DefaultFileMode))
+			}
+
+			data := widgetData()
+			data.HasSubcommands = tt.group
+
+			require.NoError(t, g.GenerateCommandFile(context.Background(), filesCmdDir(), data))
+
+			assert.Equal(t, edited, contentOf(t, fs, initFile))
+			assert.Contains(t, contentOf(t, fs, mainFile), "func InitWidget(ctx context.Context")
+			assert.False(t, data.WithInitializer, "the manifest still records the initialiser as off")
+		})
+	}
+
+	t.Run("a cmd.go under a rule, with its hooks since turned off", func(t *testing.T) {
+		t.Parallel()
+
+		fs := afero.NewMemMapFs()
+		g := newFilesGenerator(t, fs, nil)
+		g.config.Force = true
+
+		mainFile := filepath.Join(filesCmdDir(), "main.go")
+		require.NoError(t, afero.WriteFile(fs, filepath.Join(filesCmdDir(), "cmd.go"),
+			[]byte("package widget\n\nvar _ = []any{RunWidget, PreRunWidget, PersistentPreRunWidget, FlagsWidget}\n"), DefaultFileMode))
+		require.NoError(t, afero.WriteFile(fs, mainFile, []byte("package widget\n"), DefaultFileMode))
+		writeRule(t, fs, "pkg/cmd/widget/cmd.go")
+
+		data := widgetData()
+		data.HasSubcommands = true // a group, so its own Run is left out
+
+		require.NoError(t, g.GenerateCommandFile(context.Background(), filesCmdDir(), data))
+
+		for _, fn := range []string{"RunWidget", "PreRunWidget", "PersistentPreRunWidget", "FlagsWidget"} {
+			assert.Contains(t, contentOf(t, fs, mainFile), "func "+fn+"(")
+		}
+	})
+}
+
 // Spec 0234 D5: a plain rule covers a main.go that is not there, unless another
 // file of the package calls a function nothing declares.
 func TestHandleExecutionFile_PlainRuleCreatesOnlyWhatIsCalled(t *testing.T) {
