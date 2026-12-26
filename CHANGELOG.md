@@ -1,5 +1,342 @@
 # Changelog
 
+## [v0.59.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.0)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.58.0...v0.59.0)
+
+### Notes
+
+- gtb refuses to write a project's Go files or its MCP settings when the project builds with go-tool-base older than v0.59.0, unless the same command updates `go.mod`; it names the `go get` command to run, which you need when `.gtb/ignore` covers `go.mod`.
+
+- `config set`, `config unset`, `telemetry enable` and `telemetry disable` refuse with a conflict, rather than overwrite, when somebody else changed the file after it was read.
+
+- the Linux and macOS install script says so at the start when `awk` is not installed.
+
+- `gtb enable mcp <path>` and `gtb disable mcp <path>` warn when gtb can't find the command, because a mistyped path stops the built tool's `mcp` commands from starting.
+
+- `--force` no longer writes a `main.go` that leaves out a function a kept `init.go` or `cmd.go` still calls, and `regenerate project --force` writes a group's `main.go` formatted, so the lint step passes.
+
+- turning a feature on or off, or regenerating, keeps a Go file you wrote yourself at a path that feature uses, such as `cmd/<name>/mcp.go`. The run names it. To have gtb's file there, move yours and run the command again.
+
+- Running a plugin with a command it doesn't have names that command, and `plugin trust` gives up fetching the plugin revocation list after 10 seconds.
+
+- `doctor` fails when a tool's plugin revocation list revokes the version you're running, and `plugin trust` refuses a plugin named after one of the tool's own commands.
+
+- A tool's static release channel must have an `https` base URL. Plain `http` is accepted only for a loopback address such as `127.0.0.1`.
+
+- gtb stops with an error when a project's `.gtb/ignore` cannot be read, or links to a missing file, before it changes any of the project's generated files.
+
+- `ci` and `update.check_interval` in a project-local config file now apply only after `config trust`. The environment, flags and your own config file work as before.
+
+- `config set` masks a credential in the line that confirms the write, as `config get` does. A tool that builds the command itself passes a `Masker` to `config.NewCmdSet`.
+
+- a tool newer than the latest release is no longer told to update, asked to, or blocked by the `enabled` update policy.
+
+- `gtb template add`, `update` and `remove` now ask before the first fetch of any remote source in the manifest that has no pinned commit.
+
+- warnings about an untrusted project file suggest `config trust` only in a tool that has the `config` command. It's off by default, so run `gtb enable config` if your users need a project file to set trusted keys or plugin settings.
+
+- a generated GitHub project's docs workflow now publishes to GitHub Pages. Set **Settings > Pages > Source** to **GitHub Actions** first, and run `gtb regenerate project` to update an existing project.
+
+- `gtb regenerate manifest` reads a command's `Use`, `Short` and `Long` from a constant in the same file, and names the file when it can't work out the command's name.
+
+- `gtb regenerate project` now fetches a git template source at its pinned commit when it isn't cached, and asks first if the source has no pin yet. A source's ref can be a tag or a commit as well as a branch.
+
+- a folder rule in .gtb/ignore, such as docs/ or /docs, now covers every file in the folder. Run `gtb ignore list` to see what each rule covers.
+
+- gtb no longer writes or deletes project files through a symbolic link when it generates. Replace the link with a real file or folder, or add a .gtb/ignore rule for it.
+
+- `config get` on a section and `config list` now mask each value whose own key is sensitive, inside sections and lists too, and a credential inside a URL. An ordinary value that looks like a credential, such as a SHA-256, can be redacted as well, so a script should read it with `config get --unmask`.
+
+- A tool now keeps its telemetry files only in its own config folder (`~/.<tool>`, or `$XDG_CONFIG_HOME/<tool>`). `telemetry.ResolveDataDir` and `ResolveDataDirFromProps` are removed; use `setup.TelemetryDir`.
+
+- On the static release channel, a self-update download can now take up to five minutes. It used to stop after 30 seconds.
+
+- A generated GitHub project now builds pull requests in a separate `snapshot` job with a read-only token and no secrets, and pins its actions to commits. Run `gtb regenerate project` in each project on GitHub, and if a branch rule requires the `goreleaser` check, change it to `snapshot`.
+
+- A revoke fetched from a tool's keys site is kept for every later run, except when the tool's config directory is inside a git checkout. There it lasts for that run only, so build the list into the next release as well.
+
+- `gtb enable signing` warns when `--public-key` names a file outside `internal/trustkeys/keys/`, the only release keys a tool embeds.
+
+- New projects no longer get a release-rotation key directory or its release steps. A project that already holds a key keeps it working.
+
+- `gtb enable plugins --revocation-authority` sets the key that signs a tool's plugin revocation lists. The tool must sign its own releases first.
+
+- `props.Tool.Plugins.RevocationAuthority` holds the key that signs a tool's plugin revocation lists. Keys in `props.Tool.Signing.RotationAuthorityKeys` don't sign them.
+
+- A tool built with plugin signature checks off reads no revocation list, and `doctor` says so.
+
+- A plugin can refuse to run under a revoked version of its tool, and the user sees the plugin's own reason.
+
+- A tool's plugin revocation list can revoke a plugin key, a single build or a version of the tool. A revoke is permanent, and `gtb enable plugins --revocation-list` refuses a list that leaves one out.
+
+- A plugin's definition is checked by the plugin library's own rules when it is trusted and at each run (so a flag a parent command already passes down, or a config key that fills no field, is refused, even in a plugin already trusted by a build from source), a plugin flag that clashes with one of the tool's own is refused by name, and a protocol version mismatch says which side to update.
+
+- the one-line install works again on Linux, macOS and Windows, and checks the archive against the release's checksums before installing it.
+
+- requires go/config v0.23.0; code that calls config.WithFlags, NewFlagBackend, BindFlag or FlagOption uses With, NewBackend, Bind and Option from go/config/cliflags instead.
+
+- The Target() of a connection from grpc.DialLocal or DialLocalFromReader is now "passthrough:///localhost:<port>". A resolver passed with grpc.WithResolvers is used only if it is registered for the passthrough scheme.
+
+- setup.ExcludeFromMCP keeps a framework command, and the framework's defaults beneath it, off MCP. gtb disable mcp no longer says "Already off" for a command it cannot see.
+
+- gtb refuses a version.go or --go-version that go.mod would not accept, such as go1.27, and an MCP title in the manifest that gtb annotate would refuse.
+
+- The AI repair step after generate command --script or --prompt asks before it changes a file the run didn't write, and never changes one a .gtb/ignore rule covers.
+
+- Commands that change an existing project no longer let the linter rewrite your files; they report what it finds, and only generate project into a new folder still fixes.
+
+- gtb template, enable, disable, set, unset, attach, detach and wizard now ask before they replace a file you have edited, and keep it when there is no terminal; pass --overwrite allow to replace it without a question.
+
+- `regenerate project --force` no longer deletes images and extra pages from `docs/commands` and `docs/packages` when it migrates a flat docs layout, and `generate docs --package` keeps the prose around the packages index table.
+
+- `regenerate project` no longer adds a second Run function to main.go when you have moved yours to another file, and leaves a protected command's main.go alone unless something calls a function that is missing.
+
+- The project wizard and `gtb generate docs --help` no longer point at `gtb init`, which gtb does not have. To let gtb call a model in projects that do not say, set `generator.ai: true` in `~/.gtb/config.yaml` or `GTB_GENERATOR_AI=true`. A CI run ignores both, so there set `properties.generator.ai: true` in `.gtb/manifest.yaml` or pass `--ai`.
+
+- A plugin takes the tool settings it reads from a project-local config file only after `config trust`. Until then each run warns on stderr and says where the plugin's value comes from instead.
+
+- `gtb remove command` now refuses, and changes nothing, when it would delete a file that a `.gtb/ignore` rule covers or that is not in the last git commit. `--force` deletes those files too, but never a sealed one, and `--dry-run` lists what would go. A script that removes a command it has just generated has to commit first or pass `--force`.
+
+- A protected command keeps its files through `gtb regenerate project --force`: `protected: true` in the manifest becomes a rule in `.gtb/ignore` the first time gtb writes the manifest, and `generate command` over a protected command now fails instead of exiting 0.
+
+- The generator follows `.gtb/ignore` when it writes or deletes skeleton, adapter and signing files, keeps an edited file it no longer needs, reports a replaced framework file from every command, and no longer loses a `replaces` template's own file in a run that cannot ask.
+
+- Regenerating a command no longer deletes an init.go you wrote or edited, and `--force` no longer replaces a main.go that a rule in .gtb/ignore covers.
+
+- A plugin's commands run in the folder you run the tool from, so relative paths work as they do for any other command.
+
+- `gtb generate command --args`, and `args` in the manifest, now accept only `NoArgs`, `ArbitraryArgs`, `OnlyValidArgs`, `ExactArgs(n)`, `MinimumNArgs(n)`, `MaximumNArgs(n)` and `RangeArgs(min, max)`. A manifest with any other value has to be corrected before it regenerates.
+
+- gtb now refuses a manifest with a `hashes` key that is not a clean relative path. gtb never writes such a key, so only a hand-edited manifest is affected.
+
+- A custom template source may hold only regular files and directories. One with a symbolic link in it is refused, so commit a copy of the file instead.
+
+- A template source that is a git checkout no longer overwrites the project's own `.git`. If you used a local git checkout as a template source with an earlier version, check the project's remotes and branch.
+
+- `gtb template add` and `gtb template update` work with a git template source again. They stopped with `overlay path "." escapes the project root`.
+
+- A project generated for github.com no longer sets `github_urls` in `.goreleaser.yaml`, which pointed releases at an address that does not exist. Run `gtb regenerate project` in an existing github.com project, or delete the block by hand.
+
+- Settings under `plugins` in a project-local config file now apply only after `config trust`.
+
+- A project-local config file is now looked for only up to the git repository's root, or in the working directory alone outside a repository. One in a temporary directory is never read, and one another user owns needs `config trust`. `setup.FindProjectConfig` takes the tool and returns a `ProjectConfig`. See the migration note "Where a project file is looked for".
+
+- A project-local config file now needs `config trust` before it can choose a forge or AI provider, their addresses, where telemetry is sent, or the update asset names. Set them in your own config, the environment or flags otherwise.
+
+- Security fix: an environment variable could still set a key declared file-only (`Tool.Config.FileOnly`) when the tool read that section into a struct. Upgrade if your tool declares file-only keys by name.
+
+- Plugins ship as a preview while the plugin transport's credentials are under review. They run on Linux, macOS and Windows.
+
+- No MCP list can publish plugin trust or a plugin: mcp refuses to serve while the enable list names one, and gtb enable mcp refuses plugin and plugin trust.
+
+- A plugin can read declared fields from host config sections, lists and maps, and plugin trust now lists every config path it reads.
+
+- A generated project no longer fails to start its MCP server when an MCP list names a built-in whose feature is off, except a withheld path whose root an attached or adapter command could own; gtb leaves the path out of the root until the feature is back on.
+
+- gtb generate command leaves a new command off the MCP surface unless --mcp-enabled is given; generate project and regenerate project decide built-ins with --mcp-enable and --mcp-withhold, and the wizard on its MCP page.
+
+- gtb enable mcp and gtb disable mcp decide built-in commands too, through the new properties.mcp.enable list, and both take --subtree.
+
+- MCP exposure is opt-in: a tool serves only the read-only built-ins until its author enables more, and commands that were exposed only by default are off after upgrading (see the v0.x-mcp-exposure-is-opt-in migration note).
+
+- A generated GitLab project that signs its releases now carries a committed rotation manifest. Existing projects move the cicd pin to v0.68.3 or later and run gtb enable signing again.
+
+- An MCP client can no longer pass `--unmask` to `config get`, so an agent sees stored credentials only masked.
+
+- gtb remove now takes a top-level command out of a root with the external command adapter attached, instead of leaving its registration behind.
+
+- `plugin trust <name> --system --as <user>` trusts a plugin for every user, describing it as that user and writing only once you agree (or with --yes when unattended).
+
+- A generator run that fails to rewrite a parent command's cmd.go now leaves the file as it was, rather than empty.
+
+- An update.* environment variable such as MYTOOL_UPDATE_REQUIRE_SIGNATURE now takes effect when the config file does not name the key.
+
+- A plugin config key that names a host credential at any depth, such as github.auth.value, is refused at plugin trust and at run, and a key outside the plugin's own section can no longer fill a map, Struct or other field read whole.
+
+- A tool can declare config keys that no project-local file may set, trusted or not, with ConfigSpec.NotFromProject.
+
+- `gtb enable plugins --revocation-list` builds a signed plugin revocation list into a plugin host, and `--revocation-url` names the keys site the host fetches newer lists from; both need release signing.
+
+- `gtb regenerate manifest` follows a registration through a `var`, inside a block of its parent's constructor, or through a dot import, and stops rather than silently drop a command it cannot follow; `gtb remove` takes a variable's registration out with the variable, and stops without changing anything when it cannot take a registration out or another file still imports the command (a sealed parent is still never written).
+
+- A file-only `telemetry.enabled`, `telemetry.local_only` or `ai.provider` now also ignores `TELEMETRY_ENABLED`, `TELEMETRY_LOCAL` or `AI_PROVIDER`, with a warning.
+
+- A tool that hosts plugins now runs them on Linux and macOS: `<tool> <plugin> <command>` starts the trusted plugin, relays its output and exits with its code. New settings `plugin_host.grace_period`, `plugin_host.proxy` and `plugin_host.ca_file` are described in the plugins docs.
+
+- **Breaking (generator):** the MCP publication mode is now the `mcp`
+  feature's `mode` option. `gtb generate project --mcp-mode`,
+  `gtb set mcp.mode` and `properties.mcp.mode` in the manifest are removed.
+  A manifest that still sets `properties.mcp.mode` is refused until it is
+  moved: delete the line, and for `direct` run
+  `gtb set features.mcp.mode direct`. Generated code is unchanged. See
+  docs/reference/migration/v0.x-feature-options.md.
+
+- gtb can now be installed and upgraded with apt or dnf; see "Install gtb from the apt or yum repository".
+
+### Features
+
+- **plugins**: name an unknown plugin command and wait less for the keys site ([b9a73d1](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b9a73d13568468985589b09a460d41c834344ec9))
+- **plugins**: check the tool's own version, command names and list address ([60738a9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/60738a9f8504fdf1e68041d15f960f9e324e97bc))
+- **root**: start the update-check steps before the updater is built ([bc3902a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/bc3902a018217f4a2fed55a55bc71078d8a469c7))
+- **generator**: warn when the release public key is not one the tool embeds ([9f22485](https://gitlab.com/phpboyscout/go-tool-base/-/commit/9f22485ec64fcc162300fb3e33d84dc72fa49848))
+- **generator**: stop setting up a release-rotation key for new projects ([4a5e221](https://gitlab.com/phpboyscout/go-tool-base/-/commit/4a5e2218afc5b5d3e3cb37900c5b171b9f5c1034))
+- **plugins**: set the revocation key with gtb enable plugins ([0b3e88b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/0b3e88bed1d7aa28e63f9ef9b75c963ed4d1a84a))
+- **plugins**: give plugin revocation lists a key and record of their own ([5e09d0d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5e09d0d882f1c048776d56520b5e976b75de6d9b))
+- **plugins**: read no revocation list when verification is off ([4d4eba7](https://gitlab.com/phpboyscout/go-tool-base/-/commit/4d4eba7320eac0226671036f41f1386cbd655e8f))
+- **plugins**: pass revocation lists to plugins and show why one refuses ([94d86f5](https://gitlab.com/phpboyscout/go-tool-base/-/commit/94d86f51534d58069bef2212db7bcc9f3a34d817))
+- **plugins**: read revocation lists that withdraw keys, builds and versions ([642f89a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/642f89a01646e57c1c2f5df64d0ab2de71832406))
+- **plugins**: check a plugin with the same rules its author's build does ([a0de323](https://gitlab.com/phpboyscout/go-tool-base/-/commit/a0de323938947b1a78338a3b8c61ed9c35491db0))
+- **plugins**: ignore a plugin revocation list that adds a key ([fef3f06](https://gitlab.com/phpboyscout/go-tool-base/-/commit/fef3f06e551c77a83d3b965a5d1e88b75973519c))
+- **mcp**: keep a command its author excluded off MCP ([db03215](https://gitlab.com/phpboyscout/go-tool-base/-/commit/db03215ca4698bbcf9d709cf4a8a954cb79b49f0))
+- **generator**: refuse a project write that skips the file rules ([496bfac](https://gitlab.com/phpboyscout/go-tool-base/-/commit/496bfac1d72611a233dc5f5e196f5bbbb6c4c0c5))
+- **generator**: ask before the repair step changes an existing file ([283c763](https://gitlab.com/phpboyscout/go-tool-base/-/commit/283c763326a167e51bddf32d694666fc0b0bc97a))
+- **generator**: ask before any command replaces an edited file ([73ebc0f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/73ebc0f63c9dec7366b1c70b8ed18bf6fe27e3f1))
+- **plugins**: keep an untrusted project file's values from a plugin ([d3c64a2](https://gitlab.com/phpboyscout/go-tool-base/-/commit/d3c64a24c525ad07dcc6b3dfe0c9fa99e54590c1))
+- **generator**: check everything a command removal deletes first ([5782ccb](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5782ccb1b86edb10c1a5e027fe8a26b4ffe34b9d))
+- **config**: look for a project file only inside the project ([b5ebab3](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b5ebab3991e07a0f11bed80ff7926220c23613e3))
+- **mcp**: keep the plugin host's commands off MCP whatever the lists say ([c77eb5b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/c77eb5bda79ba35eaed3afec36c6b6c83bd6d853))
+- **pluginhost**: read only the fields a plugin declares from host config ([62997b1](https://gitlab.com/phpboyscout/go-tool-base/-/commit/62997b1a10a132208235e387c04295d0bc9ebfb7))
+- **generator**: new commands start off the MCP surface, and the wizard decides built-ins ([0f57f82](https://gitlab.com/phpboyscout/go-tool-base/-/commit/0f57f8261bfc899abb96ccfe5298abcc7de29051))
+- **generator**: enable and disable built-in commands on the MCP surface ([205dc5f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/205dc5f9345e8cf5049404f99e9d0e751224c324))
+- **mcp**: a command is on the MCP surface only when it is enabled ([f8cb25f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f8cb25f78c3453f17ed487a38156c63e75756d1f))
+- **generator**: a generated GitLab project carries its rotation manifest ([e93af3f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e93af3fac379ef4105f2770cef49145bde8fbaa6))
+- **pluginhost**: trust a plugin for every user, described as a named user ([796ee0c](https://gitlab.com/phpboyscout/go-tool-base/-/commit/796ee0c2403ec1ce48165705abc8d80df5e6194b))
+- **pluginhost**: refuse a plugin config key that names a host credential ([a886a02](https://gitlab.com/phpboyscout/go-tool-base/-/commit/a886a0286c84ddcb85359985bcf15aa2b8a5fff5))
+- **generator**: carry not_from_project in the manifest ([7eb8f33](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7eb8f33e2578e684f3199d66c8786917de7428a2))
+- **config**: a tool can declare keys a project file may never set ([27f94f9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/27f94f91e281a3feade3febb2bc8665cae111c28))
+- **generator**: gtb enable plugins embeds a plugin revocation list and names the keys site ([bd60135](https://gitlab.com/phpboyscout/go-tool-base/-/commit/bd60135819096a1d29d85cc858953a5f08ea2bc9))
+- **pluginhost**: doctor and plugin trust report the plugin revocation list ([8fb1217](https://gitlab.com/phpboyscout/go-tool-base/-/commit/8fb12175cdb3598bf5725a91236b4d6c37adcc44))
+- **pluginhost**: the update check fetches and stores the plugin revocation list ([a362ae9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/a362ae9fdcb4fb0675673afd169ee238df6d2b91))
+- **root**: run features' update-check steps beside the version probe ([5aa33e1](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5aa33e120835e3516179deba165207a230392d5a))
+- **pluginhost**: check the keys-site URL before fetching a revocation list ([65ef791](https://gitlab.com/phpboyscout/go-tool-base/-/commit/65ef791f76db08ac5b8e61568f3cc9493676140b))
+- **pluginhost**: a second Ctrl-C kills the plugin before the tool exits ([04e5e91](https://gitlab.com/phpboyscout/go-tool-base/-/commit/04e5e9105139e1878e56385b735455ac6b328f42))
+- **root**: a second signal runs the force-quit hooks before the exit ([ad06799](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ad067996c5a3c2a3531591a217e38f26684d49b1))
+- **pluginhost**: a plugin's own -h or --help is its flag ([0807908](https://gitlab.com/phpboyscout/go-tool-base/-/commit/0807908682b436a294b5363a36a7e2ca5ef56238))
+- **pluginhost**: keep the plugin revocation record in the host's user directory ([7ff451d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7ff451d6b4f8fe22714f1dc0fdd58bb9bc911c33))
+- **pluginhost**: refuse a plugin binary larger than 1 GiB ([e939b30](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e939b301be447b297f01ca579f20ab721f7713cb))
+- **pluginhost**: give a plugin's help a context when cobra has none ([83ecb43](https://gitlab.com/phpboyscout/go-tool-base/-/commit/83ecb43c38d7dca42f542a2181600fe2597e9ed8))
+- **pluginhost**: keep a revoked key's revoke date when keys are revoked again ([1f0a6e8](https://gitlab.com/phpboyscout/go-tool-base/-/commit/1f0a6e89a59579e1a26995159d616792e1f31a15))
+- **pluginhost**: read the plugin file the checks ran on, not its link ([2c94ba5](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2c94ba5884dbc6974fac3216d6bd51c14ee73958))
+- **pluginhost**: exit 70 when a plugin reports a code outside 1 to 255 ([e165512](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e165512f6e5c91cd31230139a2f167e3f0c6fe8a))
+- **pluginhost**: refuse a dotted JSON name below a plugin's secret ([0f373b4](https://gitlab.com/phpboyscout/go-tool-base/-/commit/0f373b4dd569f38c6f3c0625361ee5ba71af6d9e))
+- **config**: file-only keys also block the variables gtb reads by name ([ab7748a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ab7748a87c0067e6d2fd4655ebe79b9bee4f1b65))
+- **pluginhost**: read a plugin's arguments with cobra, against its declared types and bounds ([e05a0fd](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e05a0fdbc3bd281096ffaf39e335d48a67ba2173))
+- **pluginhost**: read a plugin's well-known types as the host defines them ([917661b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/917661b77066edfe3f863a18f9c28724c787cb1c))
+- **pluginhost**: lock the trust file while a trust or forget updates it ([9fa97e1](https://gitlab.com/phpboyscout/go-tool-base/-/commit/9fa97e1a301cd3ae6914138d3211946cf76a2278))
+- **pluginhost**: drain a plugin's stdout, and bound its listening line ([de1e083](https://gitlab.com/phpboyscout/go-tool-base/-/commit/de1e08358fa1881f067acafa054f92de1dfc4065))
+- **pluginhost**: refuse a plugin whose flags would panic help and completion ([872e00f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/872e00f8023d93d9724c250ae22f4cc451351fbd))
+- **pluginhost**: mark what a re-trusted build newly asks for, and disclose a proxy password ([bbbcbb7](https://gitlab.com/phpboyscout/go-tool-base/-/commit/bbbcbb746ea6183fb5ea89aacbef637e07f7f450))
+- **pluginhost**: refuse plugin trust --system until it can run as the named user ([b8b6658](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b8b6658f2c9ae4299c44f383a46f6d15b047d7a8))
+- **pluginhost**: retry removing a run directory Windows refuses for a moment ([5863548](https://gitlab.com/phpboyscout/go-tool-base/-/commit/58635486a6d91a53587b5ccbd2e8de39c8569f3c))
+- **pluginhost**: warn when a plugin's run does not end cleanly ([2bda162](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2bda162e4fb082d0b9bd22e830fbb440c69dbc34))
+- **pluginhost**: end a plugin's job before removing its run directory on Windows ([5a4ee0c](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5a4ee0c277679bc43acde92695a41d8c14313686))
+- **pluginhost**: a child that holds a plugin's stderr no longer holds the run ([03fdfa5](https://gitlab.com/phpboyscout/go-tool-base/-/commit/03fdfa5e816947f6059a7bfd83ec0cd392c3cc12))
+- **pluginhost**: launch plugins on Windows ([960b9b6](https://gitlab.com/phpboyscout/go-tool-base/-/commit/960b9b6aea5ac0827cccacec8a39e0735466fea5))
+- **pluginhost**: complete a plugin's persistent flags, and keep the tool's flags out of completion ([2bab854](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2bab854b303dbbfe53d7d08fe5487f9d0e03739d))
+- **pluginhost**: send a plugin its config as its typed payload ([953d4a0](https://gitlab.com/phpboyscout/go-tool-base/-/commit/953d4a085aa63d5df6dbbc0c896529e433aa9ff8))
+- **pluginhost**: help and completion for a plugin's commands ([46038d3](https://gitlab.com/phpboyscout/go-tool-base/-/commit/46038d3a6903208431660dc6224dc5ab87c74209))
+- **pluginhost**: record a plugin's commands and asks when it is trusted ([d1fb04e](https://gitlab.com/phpboyscout/go-tool-base/-/commit/d1fb04e63bcbce56b6b0e731b1d28ed428d9fed9))
+- **pluginhost**: answer only the secrets a plugin's trust record approves ([93495a2](https://gitlab.com/phpboyscout/go-tool-base/-/commit/93495a2a5d34710fe49fa65c0a2c3bea3f4a9df8))
+- **pluginhost**: keep the tool's own flags out of a plugin's arguments ([e59619a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e59619aec3588a7c42e3a87aa5020b7f89c03ead))
+- **pluginhost**: bound Describe, and refuse a downloaded plugin while unverified ([e216c1e](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e216c1e5ec288063fdcfe241490f882b0ecffb34))
+- **pluginhost**: run a plugin's command and relay it ([472baed](https://gitlab.com/phpboyscout/go-tool-base/-/commit/472baed758424468915861634806c551d408bb1c))
+- **pluginhost**: start a plugin and connect to it over its transport ([69aa015](https://gitlab.com/phpboyscout/go-tool-base/-/commit/69aa01565537b5ec7690eefe3c256968b2ebf512))
+- **generator**: offer to make the plugin key when generating a host ([5a408ff](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5a408ff90484afa12d63cc626ccc3d1e854ee9ef))
+- **generator**: add gtb enable plugins to embed plugin keys ([604ff4a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/604ff4a0a0c47d809c4bb5cf22a83e3c7597b058))
+- **generator**: offer the plugin host as a preview feature ([ac43f04](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ac43f0404b79bc8efdcee68a4f91e3eefd5710c1))
+- **pluginhost**: describe the plugin host to the generator ([680546e](https://gitlab.com/phpboyscout/go-tool-base/-/commit/680546e5ef6b463eb5ae210b637bb3f8f8359f12))
+- **generator**: make the MCP publication mode the mcp feature's option ([10179aa](https://gitlab.com/phpboyscout/go-tool-base/-/commit/10179aa08722d3c16b5145a52e6bcf88e18458cc))
+- **generator**: let a described feature take options ([316c5e9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/316c5e95788a44f203ec62fac2c01cc1525afcd1))
+- **generator**: scaffold a described feature's files, constants and tool fields ([a87a7aa](https://gitlab.com/phpboyscout/go-tool-base/-/commit/a87a7aac1eaf7fe10c7593e75d40d3d9de3972ee))
+- **scaffold**: offer mcp and the keychain to the generator without linking them ([9efa8e7](https://gitlab.com/phpboyscout/go-tool-base/-/commit/9efa8e7afcaee68d6b58530eebbec29831e65805))
+- **props**: let a link feature be opt-in for generated projects ([f3ce8b2](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f3ce8b23881db531449bb4e21299086d9c5e4a15))
+- **release**: publish gtb's apt and yum repositories ([7c8636b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7c8636bf5c1722875936eeda559c1542e4334821))
+- **config**: keep plugin host keys out of untrusted project files ([2764d05](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2764d05f837a82cbe4ae0aa607bc21c45f5e94c5))
+- **pluginhost**: link the plugin host and its trust command ([0b0d806](https://gitlab.com/phpboyscout/go-tool-base/-/commit/0b0d8064cd0346bbfb7670829b7d534ea1f71e75))
+- **pluginhost**: check a plugin before it runs, and trust one ([2191de3](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2191de354b0f476347526bfbdbc792c3320ded51))
+- **setup**: attach commands found at run time after every other ([ae6d6ba](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ae6d6ba56de6da00fb0e7c284d20f91bbfa5f032))
+- **pluginhost**: revoke plugin keys through a signed list ([6eccb26](https://gitlab.com/phpboyscout/go-tool-base/-/commit/6eccb26d65ccf54d31821ee45645c851bd43eea7))
+- **pluginhost**: verify a plugin against the keys the tool was built with ([142a883](https://gitlab.com/phpboyscout/go-tool-base/-/commit/142a883dc872a1bd44cfa0de7fbc9d4c7390bc25))
+- **pluginhost**: find plugins in the plugin directory ([584894a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/584894a0bd214c5beb44f89aef4e169e9325eebd))
+- **pluginhost**: read and select plugin trust records ([ebb3c57](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ebb3c5741493064508344ff608bcfba5b5438b3c))
+
+### Bug Fixes
+
+- **generator**: refuse a project whose framework is older than the code needs ([4c33f76](https://gitlab.com/phpboyscout/go-tool-base/-/commit/4c33f762edb30003d8a1e5823e17cdfd0de377f2))
+- **deps**: update go/config to v0.24.0 ([f2b04e1](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f2b04e1d1e7e0d22234aaa5aade1299812e272f9))
+- **install**: name awk when it is missing ([46a1503](https://gitlab.com/phpboyscout/go-tool-base/-/commit/46a1503db75ec24a16fd0b2d000c305a1fab4f7e))
+- **mcp**: warn about a command path gtb cannot find ([f33f392](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f33f39249943f00c750ab4e1458e9a25544dea33))
+- **generator**: write a main.go that compiles and is formatted under --force ([1665a84](https://gitlab.com/phpboyscout/go-tool-base/-/commit/1665a8498be855d5f18228c8afc2be087a0df179))
+- **generator**: keep an author's Go file that has a name a feature uses ([03c9926](https://gitlab.com/phpboyscout/go-tool-base/-/commit/03c9926c89fff0c646ec5dbf16dea66d93858342))
+- **update**: require https for the static release channel ([efc511d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/efc511d3848b8ad81495e5fc6d0222c580b5c540))
+- **generator**: stop when .gtb/ignore cannot be read ([9940611](https://gitlab.com/phpboyscout/go-tool-base/-/commit/99406118079614d7c9324f31f4721fe39baf961b))
+- **config**: take ci and the update interval from a project file only once it is trusted ([7bff1c9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7bff1c9bbc5c996e18f044be36163f1c94902b6f))
+- **config**: mask a credential in the line config set prints ([2924815](https://gitlab.com/phpboyscout/go-tool-base/-/commit/292481590d03770829c5c1da3bad59f49aa346a8))
+- **update**: leave a tool newer than the latest release alone ([08ae8db](https://gitlab.com/phpboyscout/go-tool-base/-/commit/08ae8db0dac31d15799839944f557a0ab5b487ef))
+- **template**: ask before the first fetch of any source with no pin ([7509c0e](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7509c0e5d76c2810ed66d049dea1fa454c7029a6))
+- **config**: only suggest config trust in a tool that has it ([3d7676b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/3d7676bcade05762ebb8006277576c8b688e5a71))
+- **generator**: publish a GitHub project's docs with Pages actions ([58647b2](https://gitlab.com/phpboyscout/go-tool-base/-/commit/58647b2de88fa0a0188864963a905ad2239fc93f))
+- **generator**: read a command's name from a constant ([fa09eca](https://gitlab.com/phpboyscout/go-tool-base/-/commit/fa09eca7fa83a7ea88075f5cf8a1244fe699bb5f))
+- **generator**: fetch a git template source when regenerating ([56d0808](https://gitlab.com/phpboyscout/go-tool-base/-/commit/56d0808dfa5ef68b893bd41f35986ad048bb7e87))
+- **generator**: let a folder rule in .gtb/ignore cover the folder's files ([07e439a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/07e439a205e63ef4a56b83cb5c0995e1e0cbccbc))
+- **generator**: leave files behind a symbolic link alone ([55cf4c3](https://gitlab.com/phpboyscout/go-tool-base/-/commit/55cf4c3b1eb3592f84102399e7fbceaccab8b7c0))
+- **config**: mask each value inside a section or a list ([cb663d9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/cb663d9eefce313ea5f5bec5d207797c448b2309))
+- **telemetry**: keep telemetry's files in the tool's own config folder ([b2a2da9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b2a2da9afe0b1514864991df1718f8d2685b9d78))
+- **update**: let a self-update download take longer than 30 seconds ([ba49ef0](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ba49ef0a3ac7e8840e35ad32a517af003db7e989))
+- **generator**: build pull requests in a job of their own on GitHub ([3644e9a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/3644e9a5bcd642e8210ce2d2ec473f822807a04a))
+- **install**: download the archive itself and check it before installing ([14bbca5](https://gitlab.com/phpboyscout/go-tool-base/-/commit/14bbca5a7c61fa1539017725eba999c693de5c82))
+- **deps**: update go modules ([37b7f95](https://gitlab.com/phpboyscout/go-tool-base/-/commit/37b7f952d3a5e2b2ccda49085f7d3f3c048f3bbf))
+- **deps**: update module gitlab.com/phpboyscout/go/repo to v0.9.9 ([ffe83f1](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ffe83f139c77df94e316803b3ff7ebfbb08c09e4))
+- **generator**: stop the linter rewriting an existing project ([6277ffe](https://gitlab.com/phpboyscout/go-tool-base/-/commit/6277ffe1548fa587da3db3b6f5394d374abfbb15))
+- **generator**: keep every docs file a person added ([3f5d437](https://gitlab.com/phpboyscout/go-tool-base/-/commit/3f5d437dfcf45df9a6533c1ac5eaa5841bc41b56))
+- **generator**: leave a run function where its author moved it ([7aa7970](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7aa7970a9fa6c7b4dedceb411760f829de6e1aec))
+- **generate**: stop sending people to gtb init ([78b32f9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/78b32f9105bb51b06e1262834e8f13fafdd7fa94))
+- **generator**: keep a protected command with a .gtb/ignore rule ([cc9ab48](https://gitlab.com/phpboyscout/go-tool-base/-/commit/cc9ab487076f2e8aa69b96a3dac6141beb391195))
+- **generator**: follow .gtb/ignore for skeleton, adapter and signing files ([1ccd482](https://gitlab.com/phpboyscout/go-tool-base/-/commit/1ccd482ce008ecd45daea92141d2c2f3215eed5b))
+- **generator**: leave a command's own files alone unless gtb wrote them ([fd1a09a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/fd1a09a5fa354a88debc2337771305d0b27af1a9))
+- **plugins**: run a plugin's commands in the user's folder ([a99009f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/a99009f9fa5116a198ef72ce3dc756815c62d04d))
+- **generator**: accept only cobra's own argument validators ([8041018](https://gitlab.com/phpboyscout/go-tool-base/-/commit/8041018ebbcce3bdea431f721c6dbf25435b856c))
+- **generator**: require clean relative paths in the manifest's hashes ([126613b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/126613b5c15cd47d967e944be68224d183a4f460))
+- **templates**: refuse anything but a regular file in a template source ([5178f44](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5178f44fdcee008c9df0d15ae35c23ce70cdf6d9))
+- **generator**: never copy a template source's version control into a project ([b911722](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b91172219133a845e362f3cc58f9be00f4618ffd))
+- **generator**: keep the template cache out of a run's buffered filesystem ([420d045](https://gitlab.com/phpboyscout/go-tool-base/-/commit/420d0451a5e02580be17b81858fb61e608b85bf6))
+- **generator**: leave goreleaser its own URLs for a github.com project ([b440ac2](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b440ac2d523ea245ea1c393831aa99a8c5b796d7))
+- **plugins**: ask for trust before a project file sets plugin settings ([190869f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/190869f8c06048731b79795147b6949eb5b6ac06))
+- **config**: ask for trust before a project file sets where the tool connects ([f75f846](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f75f846ea9b1d8948ec33bc842636eb32d7fd535))
+- **plugins**: keep a plugin from replacing the help and completion commands ([3fce109](https://gitlab.com/phpboyscout/go-tool-base/-/commit/3fce109411b99b5acb544597a19554a13260c935))
+- **config**: keep the environment out of file-only keys in a decoded struct ([0c1b2d2](https://gitlab.com/phpboyscout/go-tool-base/-/commit/0c1b2d2502297846f85a68232d99139b3e66394e))
+- **deps**: update go modules ([897862f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/897862f889b542bfe4c7b67aba20132d2a24ee81))
+- **deps**: update go modules ([e90f41f](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e90f41f88fd6849c1de37d0b6085035af79e1a4c))
+- **generator**: leave a built-in whose feature is off out of the rendered MCP lists ([b0c8121](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b0c81213ba0773c57923d332f1c66c995fa2348c))
+- **mcp**: never publish --unmask to an MCP client ([99c3d0e](https://gitlab.com/phpboyscout/go-tool-base/-/commit/99c3d0efb082ac2eae6c7267aacc122f4b8d7bc2))
+- **generator**: remove a top-level command from an adapter root ([99874de](https://gitlab.com/phpboyscout/go-tool-base/-/commit/99874deb3e1f5618834e7c5b3c6d9094dfa41bf6))
+- **deps**: update go modules ([e7cedcb](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e7cedcbd1d99097a35edad02d910fdae9169a9e6))
+- **generator**: leave a parent's cmd.go intact when its rewrite fails ([281c0d6](https://gitlab.com/phpboyscout/go-tool-base/-/commit/281c0d69eb36bc2fb7a18a286c51cc6f1fbcee2b))
+- **update**: let update variables reach keys the config file omits ([34d4ec9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/34d4ec99f5f17bf2eb87f4e62819895080cd8db6))
+- **deps**: update go modules ([d5fafda](https://gitlab.com/phpboyscout/go-tool-base/-/commit/d5fafda9fdff4625585af18490c399275e72fc27))
+- **deps**: update go modules ([38fe43d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/38fe43dc15054d2d26e983791b7b56c8a9c195e9))
+- **deps**: update module github.com/azure/azure-sdk-for-go/sdk/data/azappconfig/v2 to v2.3.2 ([f29d2da](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f29d2da952aaaf2e0a98a308c45d671bdf75cb6c))
+- **generator**: regenerate manifest refuses a registration it cannot follow ([f178298](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f178298a603b9e394499ba2db70615a6b54756fb))
+- **update**: the enabled policy blocks every command until the tool is updated ([b060c9d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/b060c9d24068314253f7aa9e51ea202741e88dd4))
+- **deps**: update aws-sdk-go-v2 monorepo ([2337edb](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2337edb2009a0b3bb99ec647ba9787f69cf90f60))
+- **deps**: update go modules ([20f5e93](https://gitlab.com/phpboyscout/go-tool-base/-/commit/20f5e938007c315a2e4a02365167a0a5925e1fb4))
+- **deps**: update go modules ([5b373b8](https://gitlab.com/phpboyscout/go-tool-base/-/commit/5b373b884ef74305f861fe17bca6d1a0b797d195))
+- **deps**: update go modules ([447e3fd](https://gitlab.com/phpboyscout/go-tool-base/-/commit/447e3fd99ca9ecd4333bead65cf64d040a54aedb))
+- **deps**: update go modules ([f4650aa](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f4650aa945a1bb1860e7cd549d2d776821463377))
+- **deps**: update go modules ([232caf0](https://gitlab.com/phpboyscout/go-tool-base/-/commit/232caf0d163000be47ebd91b0619978ab11a2f9d))
+- **deps**: update go modules ([ca4e908](https://gitlab.com/phpboyscout/go-tool-base/-/commit/ca4e908f4bbe0910bb7135e3249908fe8aabcbd8))
+- **deps**: update module go.opentelemetry.io/contrib/bridges/otelslog to v0.21.1 ([5768661](https://gitlab.com/phpboyscout/go-tool-base/-/commit/576866129de75ba340215f57650c588cbd576f63))
+- **deps**: update go modules ([650c800](https://gitlab.com/phpboyscout/go-tool-base/-/commit/650c800d7b067e826cd8d2064330b92c25b4670b))
+- **deps**: update go modules ([930d5c3](https://gitlab.com/phpboyscout/go-tool-base/-/commit/930d5c32562577be72412efc96af5f2e8034ae21))
+- **deps**: update opentelemetry-go monorepo ([368f507](https://gitlab.com/phpboyscout/go-tool-base/-/commit/368f507e21c214643d1b4fc9d2d973b3eb545814))
+- **deps**: update aws-sdk-go-v2 monorepo ([2e635cb](https://gitlab.com/phpboyscout/go-tool-base/-/commit/2e635cb262ab739677e3665aa874e148e478a283))
+- **deps**: update go modules ([184bc61](https://gitlab.com/phpboyscout/go-tool-base/-/commit/184bc6197fae2f12f1ad2a4477f483797cbc7cf9))
+
+### Other
+
+- **root**: build the flag layer with go/config's cliflags package ([8fbd52b](https://gitlab.com/phpboyscout/go-tool-base/-/commit/8fbd52b5a3ec1baff08c90b95baf4b98639bed16))
+
 ## [v0.58.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.58.0)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.57.0...v0.58.0)
