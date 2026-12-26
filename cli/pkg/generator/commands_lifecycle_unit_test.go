@@ -32,7 +32,7 @@ func TestAddCommand_Lifecycle(t *testing.T) {
 	root := "/work"
 	_ = fs.MkdirAll(root+"/.gtb", 0755)
 	_ = afero.WriteFile(fs, root+"/.gtb/manifest.yaml", []byte("properties:\n  name: mytool\nversion:\n  gtb: v1.0.0\n"), 0644)
-	_ = afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n"), 0644)
+	_ = afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0644)
 
 	// Add root cmd.go as it's required for registration
 	_ = fs.MkdirAll(root+"/pkg/cmd/root", 0755)
@@ -81,7 +81,7 @@ func TestRegenerateProject_Lifecycle(t *testing.T) {
 	root := "/work"
 	_ = fs.MkdirAll(root+"/.gtb", 0755)
 	_ = afero.WriteFile(fs, root+"/.gtb/manifest.yaml", []byte("properties:\n  name: mytool\nversion:\n  gtb: v1.0.0\ncommands:\n  - name: existing\n"), 0644)
-	_ = afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n"), 0644)
+	_ = afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0644)
 
 	// Add root cmd.go
 	_ = fs.MkdirAll(root+"/pkg/cmd/root", 0755)
@@ -113,7 +113,7 @@ func TestRegenerateProject_DropsAPre0200GoModHash(t *testing.T) {
 	root := "/work"
 	_ = fs.MkdirAll(root+"/.gtb", 0o755)
 	_ = afero.WriteFile(fs, root+"/.gtb/manifest.yaml", []byte("properties:\n  name: mytool\nversion:\n  gtb: v1.0.0\ncommands: []\nhashes:\n  go.mod: deadbeef\n  justfile: cafe\n"), 0o644)
-	_ = afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n"), 0o644)
+	_ = afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0o644)
 	_ = fs.MkdirAll(root+"/pkg/cmd/root", 0o755)
 	_ = afero.WriteFile(fs, root+"/pkg/cmd/root/cmd.go", []byte("package root\nfunc NewCmdRoot(p interface{}) {}\n"), 0o644)
 
@@ -146,7 +146,7 @@ func TestRegenerateManifest_Lifecycle(t *testing.T) {
 	root := "/work"
 	_ = fs.MkdirAll(root+"/.gtb", 0755)
 	_ = afero.WriteFile(fs, root+"/.gtb/manifest.yaml", []byte("properties:\n  name: mytool\nversion:\n  gtb: v1.0.0\n"), 0644)
-	_ = afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n"), 0644)
+	_ = afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0644)
 
 	// Create a dummy cmd file to scan with correct signature
 	_ = fs.MkdirAll(root+"/pkg/cmd/scanned", 0755)

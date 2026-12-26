@@ -184,6 +184,8 @@ type Generator struct {
 
 	// editingCommand is set while RegenerateEditedCommand re-renders a command.
 	editingCommand bool
+	// frameworkWarned is set once a run has said the version went unchecked.
+	frameworkWarned bool
 
 	// lintRetryDelay overrides the wait before the lint pass's one retry when
 	// another golangci-lint holds the lock; nil means the default. Tests set
@@ -378,6 +380,15 @@ func PascalCase(s string) string {
 }
 
 func (g *Generator) verifyProject() error {
+	return g.verify(raisesFramework)
+}
+
+// verifyProjectAsIs is verifyProject for a run that leaves go.mod alone.
+func (g *Generator) verifyProjectAsIs() error {
+	return g.verify(leavesFramework)
+}
+
+func (g *Generator) verify(framework frameworkWrite) error {
 	manifestPath := filepath.Join(g.config.Path, ".gtb", "manifest.yaml")
 
 	if _, err := g.props.FS.Stat(manifestPath); os.IsNotExist(err) {
@@ -396,7 +407,11 @@ func (g *Generator) verifyProject() error {
 		return err
 	}
 
-	return g.checkManifestVersion(m)
+	if err := g.checkManifestVersion(m); err != nil {
+		return err
+	}
+
+	return g.checkFramework(framework)
 }
 
 func (g *Generator) checkManifestVersion(m *Manifest) error {

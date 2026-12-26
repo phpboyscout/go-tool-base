@@ -103,7 +103,7 @@ func addChildToHelloRecording(t *testing.T, parentOnDisk string, hashes map[stri
 
 	require.NoError(t, fs.MkdirAll(root+"/.gtb", 0o755))
 	require.NoError(t, afero.WriteFile(fs, root+"/.gtb/manifest.yaml", raw, 0o644))
-	require.NoError(t, afero.WriteFile(fs, root+"/go.mod", []byte("module example.com/tool\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, root+"/go.mod", []byte("module example.com/tool\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0o644))
 	require.NoError(t, fs.MkdirAll(root+"/pkg/cmd/hello", 0o755))
 	require.NoError(t, afero.WriteFile(fs, root+"/pkg/cmd/hello/cmd.go", []byte(parentOnDisk), 0o644))
 

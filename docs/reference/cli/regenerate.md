@@ -73,6 +73,34 @@ yourself is never touched. It also drops the
 became installed binaries, and keeps the framework's own (`cmd/changelog`,
 `cmd/docs`). `go mod tidy` then owns the result.
 
+#### The framework version check
+
+The code gtb writes needs go-tool-base v0.59.0 or later: from that version, a
+command is offered to AI agents over MCP only when you enable it. So every gtb
+command that writes a project's Go files or its MCP settings first works out
+which version the project builds with, from `go.mod`, any `go.work` that uses the
+project, and their `replace` directives. If a `go.work` applies, the version has
+to be new enough both with it and without it, because CI and release builds
+usually don't have it.
+
+| The project builds with | What gtb does |
+|---|---|
+| v0.59.0 or later, pre-releases included | Carries on. |
+| An older version, and this command updates `go.mod` | Raises it and carries on. `regenerate project`, `set`, `enable` and `disable` for a feature or signing, `attach`, `detach` and `template` do this. |
+| An older version otherwise | Exits 1 and changes nothing. `--force` and `--overwrite` don't skip this. |
+| A local folder, through `replace` or `go.work` | Warns that the version wasn't checked, and carries on. With `go.work`, the version in `go.mod` is still checked. |
+| A version it can't tell: no line for the framework, a `replace` with another module, a file that doesn't parse, or `-modfile` in `GOFLAGS` | Exits 1 and changes nothing. A development build of gtb only warns when the line is missing. |
+
+The message names the fix. It is usually this, run in the project's folder:
+
+```bash
+go get gitlab.com/phpboyscout/go-tool-base@v0.59.0 && go mod tidy
+```
+
+In a workspace, the printed command has `GOWORK=off` in front of each part. Then
+run the gtb command again. You need this when `.gtb/ignore` covers `go.mod`,
+because gtb then never updates it.
+
 #### Exit codes: emitted is not verified
 
 After the files are written, `go mod tidy` and `golangci-lint run` run over

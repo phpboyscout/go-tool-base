@@ -215,6 +215,7 @@ func initGeneratorSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the project output does not contain "([^"]*)"$`, theProjectOutputDoesNotContain)
 	ctx.Step(`^the project manifest contains "([^"]*)"$`, theProjectManifestContains)
 	ctx.Step(`^the project has a file "([^"]*)"$`, theProjectHasAFile)
+	ctx.Step(`^the project's go\.mod requires go-tool-base "([^"]*)"$`, theProjectRequiresGoToolBase)
 	ctx.Step(`^the project has a file "([^"]*)" holding '([^']*)'$`, theProjectHasAFileHolding)
 	ctx.Step(`^I set the project manifest chat providers to none$`, iSetTheProjectManifestChatProvidersToNone)
 	ctx.Step(`^I remove the line "([^"]*)" from the project manifest$`, iRemoveTheLineFromTheProjectManifest)
@@ -341,7 +342,7 @@ func aGTBProjectWithACommandWithMetadata(ctx context.Context, command string) (c
 	w.projectDir = dir
 
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"),
-		[]byte("module example.com/test-project\n\ngo 1.24\n"), 0o644); err != nil {
+		[]byte("module example.com/test-project\n\ngo 1.24\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0o644); err != nil {
 		return ctx, fmt.Errorf("write go.mod: %w", err)
 	}
 
@@ -612,7 +613,7 @@ func aGTBProjectWithACommand(ctx context.Context, command string) (context.Conte
 	w.projectDir = dir
 
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"),
-		[]byte("module example.com/test-project\n\ngo 1.24\n"), 0o644); err != nil {
+		[]byte("module example.com/test-project\n\ngo 1.24\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0o644); err != nil {
 		return ctx, fmt.Errorf("write go.mod: %w", err)
 	}
 
@@ -1098,4 +1099,9 @@ func manifestContains(ctx context.Context, substr string, want bool) error {
 	}
 
 	return nil
+}
+
+func theProjectRequiresGoToolBase(ctx context.Context, version string) error {
+	return theProjectHasAFileHolding(ctx, "go.mod",
+		"module example.com/test-project\n\ngo 1.24\n\nrequire gitlab.com/phpboyscout/go-tool-base "+version)
 }

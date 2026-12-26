@@ -28,7 +28,7 @@ func commandProject(t *testing.T) (*props.Props, afero.Fs) {
 	require.NoError(t, fs.MkdirAll(filepath.Join(commandProjectRoot, "pkg/cmd/root"), 0o755))
 	require.NoError(t, fs.MkdirAll(filepath.Join(commandProjectRoot, ".gtb"), 0o755))
 	require.NoError(t, afero.WriteFile(fs, filepath.Join(commandProjectRoot, "go.mod"),
-		[]byte("module github.com/test-org/test-project\n"), 0o644))
+		[]byte("module github.com/test-org/test-project\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0o644))
 	require.NoError(t, afero.WriteFile(fs, filepath.Join(commandProjectRoot, "pkg/cmd/root/cmd.go"), []byte(`package root
 
 import (

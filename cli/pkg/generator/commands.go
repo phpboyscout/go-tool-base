@@ -95,7 +95,7 @@ func (g *Generator) Generate(ctx context.Context) error {
 }
 
 func (g *Generator) generate(ctx context.Context) error {
-	if err := g.verifyProject(); err != nil {
+	if err := g.verifyProjectAsIs(); err != nil {
 		return err
 	}
 
@@ -192,7 +192,7 @@ func (g *Generator) reshapeParent(ctx context.Context, parent ManifestCommand, g
 
 // GenerateDryRun previews what Generate would do without writing to disk.
 func (g *Generator) GenerateDryRun(ctx context.Context) (*DryRunResult, error) {
-	if err := g.verifyProject(); err != nil {
+	if err := g.verifyProjectAsIs(); err != nil {
 		return nil, err
 	}
 

@@ -56,7 +56,7 @@ func newPerimeterTestProject(t *testing.T, manifest string) (*Generator, afero.F
 	root := "/work"
 	require.NoError(t, fs.MkdirAll(root+"/.gtb", 0o755))
 	require.NoError(t, afero.WriteFile(fs, root+"/.gtb/manifest.yaml", []byte(manifest), 0o644))
-	require.NoError(t, afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, root+"/go.mod", []byte("module test-mod\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0o644))
 	require.NoError(t, fs.MkdirAll(root+"/pkg/cmd/root", 0o755))
 	require.NoError(t, afero.WriteFile(fs, root+"/pkg/cmd/root/cmd.go",
 		[]byte("package root\nfunc NewCmdRoot(p interface{}) {}\n"), 0o644))

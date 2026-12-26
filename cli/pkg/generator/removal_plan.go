@@ -50,7 +50,7 @@ func (g *Generator) planRemoval(ctx context.Context) (removalPlan, error) {
 		return removalPlan{}, err
 	}
 
-	if err := g.verifyProject(); err != nil {
+	if err := g.verifyProjectAsIs(); err != nil {
 		return removalPlan{}, err
 	}
 

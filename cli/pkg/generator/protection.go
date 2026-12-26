@@ -217,6 +217,10 @@ func (g *Generator) CheckCommandEditable(commandPath string) error {
 		return err
 	}
 
+	if err := g.checkFramework(leavesFramework); err != nil {
+		return err
+	}
+
 	return refuseCovered(commandPath, g.ignoreRules().covering(commandFileOf(commandPath)))
 }
 

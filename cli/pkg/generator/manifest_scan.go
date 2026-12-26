@@ -69,6 +69,10 @@ func (g *Generator) RegenerateManifest(ctx context.Context) error {
 		return ErrNoCommandsDirectory
 	}
 
+	if err := g.checkFramework(leavesFramework); err != nil {
+		return err
+	}
+
 	// Only the file: a manifest that can't be read is what this run may repair.
 	if _, err := readIgnoreRules(g.props.FS, g.config.Path); err != nil {
 		return err

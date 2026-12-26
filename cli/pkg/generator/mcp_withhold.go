@@ -136,6 +136,10 @@ func (g *Generator) SetMCPExposure(ctx context.Context, paths []string, exposed 
 		return MCPExposureReport{}, err
 	}
 
+	if err := g.checkFramework(leavesFramework); err != nil {
+		return MCPExposureReport{}, err
+	}
+
 	m, err := g.loadManifest()
 	if err != nil {
 		return MCPExposureReport{}, err

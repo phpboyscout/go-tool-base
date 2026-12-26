@@ -39,7 +39,7 @@ func TestAddFlag_PreservesCommandMetadata(t *testing.T) {
 	projectRoot := "/project"
 	require.NoError(t, fs.MkdirAll(projectRoot, 0o755))
 	require.NoError(t, afero.WriteFile(fs, filepath.Join(projectRoot, "go.mod"),
-		[]byte("module example.com/test-project\n"), 0o644))
+		[]byte("module example.com/test-project\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0o644))
 
 	// Manifest with a command that has: aliases, a required+shorthand flag,
 	// and a persistent pre-run hook. A deliberately stale cmd.go hash lets us
@@ -136,7 +136,7 @@ commands:
 	fs := afero.NewMemMapFs()
 	p := &props.Props{FS: fs, Logger: logger.NewNoop(), Version: version.NewInfo("v1.0.0", "", "")}
 	path := "/project/.gtb/manifest.yaml"
-	require.NoError(t, afero.WriteFile(fs, "/project/go.mod", []byte("module example.com/test-project\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/project/go.mod", []byte("module example.com/test-project\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0o644))
 	require.NoError(t, afero.WriteFile(fs, path, []byte(manifest), 0o644))
 
 	opts := AddFlagOptions{CommandName: "keys", FlagName: "flag-set", FlagType: "string", Persistent: true, Path: "/project"}
@@ -157,7 +157,7 @@ func TestAddFlag_RefusesACommandWithArgsItCannotRender(t *testing.T) {
 	fs := afero.NewMemMapFs()
 	p := &props.Props{FS: fs, Logger: logger.NewNoop(), Version: version.NewInfo("v1.0.0", "", "")}
 	path := "/project/.gtb/manifest.yaml"
-	require.NoError(t, afero.WriteFile(fs, "/project/go.mod", []byte("module example.com/test-project\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/project/go.mod", []byte("module example.com/test-project\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.59.0\n"), 0o644))
 	require.NoError(t, afero.WriteFile(fs, path, []byte(manifest), 0o644))
 
 	opts := AddFlagOptions{CommandName: "keys", FlagName: "env", FlagType: "string", Path: "/project"}

@@ -28,7 +28,7 @@ require (
 	github.com/acme/shared v1.2.3
 	github.com/spf13/afero v1.15.0
 	github.com/spf13/cobra v1.10.2
-	gitlab.com/phpboyscout/go-tool-base v0.42.0
+	gitlab.com/phpboyscout/go-tool-base v0.59.0
 	gitlab.com/phpboyscout/go/chat-anthropic v0.14.1
 	gitlab.com/phpboyscout/go/errorhandling v0.6.0
 	gitlab.com/phpboyscout/go/forge-github v0.22.0
@@ -138,7 +138,7 @@ func TestRegenerateProject_RaisesTheFrameworkToTheRunningGtb(t *testing.T) {
 	out, err := afero.ReadFile(fs, "/work/go.mod")
 	require.NoError(t, err)
 	assert.Contains(t, string(out), "gitlab.com/phpboyscout/go-tool-base v1.0.0", "the project pinned v0.42.0; the running gtb is v1.0.0")
-	assert.NotContains(t, string(out), "go-tool-base v0.42.0")
+	assert.NotContains(t, string(out), "go-tool-base v0.59.0")
 }
 
 // TestSeedGoMod_LeavesAFrameworkLineAboveTheGivenVersion: a floor raises,
@@ -153,7 +153,7 @@ func TestSeedGoMod_LeavesAFrameworkLineAboveTheGivenVersion(t *testing.T) {
 
 	out, err := afero.ReadFile(fs, "/work/go.mod")
 	require.NoError(t, err)
-	assert.Contains(t, string(out), "gitlab.com/phpboyscout/go-tool-base v0.42.0", "a line above the version given is left alone")
+	assert.Contains(t, string(out), "gitlab.com/phpboyscout/go-tool-base v0.59.0", "a line above the version given is left alone")
 }
 
 // TestRegenerateProject_NoVerifyKeepsEveryRequirement (spec 0200 D1): the
@@ -172,7 +172,7 @@ func TestRegenerateProject_NoVerifyKeepsEveryRequirement(t *testing.T) {
 	s := string(out)
 	for _, line := range []string{
 		"github.com/acme/shared v1.2.3",
-		"gitlab.com/phpboyscout/go-tool-base v0.42.0",
+		"gitlab.com/phpboyscout/go-tool-base v0.59.0",
 		"gitlab.com/phpboyscout/go/chat-anthropic v0.14.1",
 		"gitlab.com/phpboyscout/go/forge-github v0.22.0",
 		"golang.org/x/text v0.31.0 // indirect",

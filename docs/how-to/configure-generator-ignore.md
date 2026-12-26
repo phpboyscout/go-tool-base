@@ -80,6 +80,13 @@ does not compile. It holds only the functions that are missing. When nothing
 calls into it, as with a hand-written `cmd.go`, it stays gone. Use `sealed` when
 you mean it should stay gone whatever calls it.
 
+### Keeping `go.mod` to yourself
+
+A rule on `go.mod` means gtb never raises the framework's version there. When the
+version falls below what gtb needs, gtb refuses to write the project's Go files or
+its MCP settings, and prints the `go get` command that updates it. See
+[the framework version check](../reference/cli/regenerate.md#the-framework-version-check).
+
 ### Protect a whole command
 
 `gtb generate command protect <path>` adds the plain rule `pkg/cmd/<path>/*`,

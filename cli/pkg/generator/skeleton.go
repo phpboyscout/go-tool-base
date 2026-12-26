@@ -598,6 +598,10 @@ func (g *Generator) GenerateSkeleton(ctx context.Context, config SkeletonConfig)
 func (g *Generator) GenerateSkeletonDryRun(ctx context.Context, config SkeletonConfig) (*DryRunResult, error) {
 	g.props.Logger.Info("dry run: previewing skeleton", "name", config.Name, "path", config.Path)
 
+	if err := g.checkFrameworkIn(config.Path, raisesFramework); err != nil {
+		return nil, err
+	}
+
 	result, err := g.withDryRunOverlay(ctx, config.Path, func() error {
 		return g.generateSkeletonFiles(config)
 	}, g.dryRunChecks(g.lintModeFor(config.Path)))
@@ -656,6 +660,10 @@ func (g *Generator) generateSkeleton(ctx context.Context, config SkeletonConfig)
 	g.useProjectPath(config.Path)
 
 	if err := g.checkIgnoreRules(); err != nil {
+		return err
+	}
+
+	if err := g.checkFramework(raisesFramework); err != nil {
 		return err
 	}
 
