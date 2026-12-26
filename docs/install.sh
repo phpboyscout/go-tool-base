@@ -38,7 +38,7 @@ else
 fi
 
 # Check for required tools
-for tool in curl jq uname tar mkdir mv; do
+for tool in curl jq uname tar mkdir mv awk; do
   if ! command -v "${tool}" >/dev/null 2>&1; then
     echo "Error: Required command '${tool}' is not installed or not in PATH."
     exit 1
