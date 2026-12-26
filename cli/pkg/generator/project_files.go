@@ -5,9 +5,13 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
+	"github.com/dave/dst"
+	"github.com/dave/dst/decorator"
 	"github.com/spf13/afero"
 
 	"gitlab.com/phpboyscout/go/errors"
@@ -36,7 +40,8 @@ const (
 	commandConfig
 	starterFile
 	// frameworkFile is rewritten from the manifest and records no hash, so
-	// different content in one is reported rather than asked about.
+	// different content in one is reported rather than asked about. One that
+	// authorWrote is kept.
 	frameworkFile
 	// sharedLines is a file gtb edits its own lines of. The caller has kept the
 	// rest, so there is nothing to ask, and any rule stops the edit.
@@ -152,11 +157,79 @@ func (p projectFiles) decideFramework(path string, content []byte) (conflictDeci
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
 		return conflictDecision{}, errors.Newf("failed to read %s: %w", relPath, err)
+	case authorWrote(relPath, existing):
+		p.g.conflicts.recordKeep(filepath.ToSlash(relPath), keepReasonNoHeader+p.g.stillNeeded(path, content))
+
+		return conflictDecision{Outcome: conflictKeep}, nil
 	case !bytes.Equal(existing, content):
 		p.g.conflicts.recordReplaced(relPath, existing)
 	}
 
 	return decision, nil
+}
+
+// inEveryProject lists the Go files gtb writes whatever the settings. A project
+// has them from the start, so none can be an author's file that happens to have
+// the name, and the signing checks count on the root being gtb's or ruled.
+var inEveryProject = []string{
+	rootCommandRelPath, "pkg/cmd/root/generate.go", "internal/version/version.go",
+}
+
+// authorWrote reports whether the file at a framework file's path is the
+// author's own: Go, without the header gtb gives every Go file it writes.
+func authorWrote(relPath string, content []byte) bool {
+	relPath = filepath.ToSlash(relPath)
+	if path.Ext(relPath) != ".go" || path.Base(relPath) == "main.go" || slices.Contains(inEveryProject, relPath) {
+		return false
+	}
+
+	for line := range bytes.Lines(content) {
+		line = bytes.TrimSpace(line)
+
+		if string(line) == generatedGoHeader {
+			return false
+		}
+
+		if bytes.HasPrefix(line, []byte("package ")) {
+			return true
+		}
+	}
+
+	return len(bytes.TrimSpace(content)) > 0
+}
+
+// stillNeeded says which functions of gtb's version, which other files call, the
+// package lacks when the author's file stays in its place.
+func (g *Generator) stillNeeded(path string, content []byte) string {
+	if filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
+		return ""
+	}
+
+	wanted, err := decorator.Parse(content)
+	if err != nil {
+		return ""
+	}
+
+	siblings := g.siblingFiles(filepath.Dir(path), wanted.Name.Name)
+
+	var names []string
+
+	for _, d := range wanted.Decls {
+		fn, ok := d.(*dst.FuncDecl)
+		if !ok || fn.Recv != nil || !fn.Name.IsExported() {
+			continue
+		}
+
+		if !slices.ContainsFunc(siblings, func(f *dst.File) bool { return declares(f, fn.Name.Name) }) {
+			names = append(names, fn.Name.Name)
+		}
+	}
+
+	if len(names) == 0 {
+		return ""
+	}
+
+	return ". The project won't build until this package has " + strings.Join(names, ", ")
 }
 
 func (p projectFiles) unlessRuled(path string) conflictDecision {
@@ -356,16 +429,31 @@ func (p projectFiles) cleanUp(path, storedHash string) (bool, error) {
 }
 
 // cleanUpFramework deletes a framework file the manifest no longer calls for,
-// and the folders that leaves empty, unless a rule covers it.
+// and the folders that leaves empty, unless a rule covers it or the author
+// wrote it.
 func (p projectFiles) cleanUpFramework(relPath string) error {
 	path := filepath.Join(p.g.config.Path, relPath)
 	if _, err := p.contain(path); err != nil {
 		return err
 	}
 
-	exists, err := p.exists(path)
-	if err != nil || !exists || !p.managed(relPath) {
-		return err
+	content, err := afero.ReadFile(p.g.props.FS, path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return errors.Wrapf(err, "reading %s", relPath)
+	}
+
+	if !p.managed(relPath) {
+		return nil
+	}
+
+	if authorWrote(relPath, content) {
+		p.g.conflicts.recordKeep(filepath.ToSlash(relPath), keepReasonNoHeader)
+
+		return nil
 	}
 
 	if err := p.remove(path); err != nil {

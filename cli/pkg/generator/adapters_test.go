@@ -184,7 +184,7 @@ func TestSyncAdapterFiles(t *testing.T) {
 		t.Parallel()
 
 		g, fs := newPureGenerator(t, &Config{Path: "/proj"})
-		require.NoError(t, afero.WriteFile(fs, "/proj/cmd/tool/chat.go", []byte("package main\n"), 0o644))
+		require.NoError(t, afero.WriteFile(fs, "/proj/cmd/tool/chat.go", []byte(generatedGoHeader+"\n\npackage main\n"), 0o644))
 
 		m := &Manifest{Properties: ManifestProperties{
 			Name:     "tool",
@@ -227,7 +227,7 @@ func TestSyncAdapterFiles(t *testing.T) {
 		t.Parallel()
 
 		g, fs := newPureGenerator(t, &Config{Path: "/proj"})
-		require.NoError(t, afero.WriteFile(fs, "/proj/cmd/tool/forge.go", []byte("package main\n"), 0o644))
+		require.NoError(t, afero.WriteFile(fs, "/proj/cmd/tool/forge.go", []byte(generatedGoHeader+"\n\npackage main\n"), 0o644))
 
 		m := &Manifest{Properties: ManifestProperties{Name: "tool"}}
 

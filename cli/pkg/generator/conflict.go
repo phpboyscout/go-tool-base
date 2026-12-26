@@ -38,7 +38,8 @@ const (
 	// with no recorded hash: the developer's own, never gtb's (#113).
 	keepReasonNotCreatedByGtb = "not created by gtb"
 
-	keepReasonEdited = "edited since gtb wrote it"
+	keepReasonNoHeader = keepReasonNotCreatedByGtb + ": it has no generated header; to have gtb's file here, move yours and run this again"
+	keepReasonEdited   = "edited since gtb wrote it"
 )
 
 // conflictDecision is the resolver's answer for one file.

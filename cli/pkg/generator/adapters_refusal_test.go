@@ -41,7 +41,7 @@ func TestSyncAdapterFiles_RefusalFailsTheSync(t *testing.T) {
 
 			g, fs := newPureGenerator(t, &Config{Path: "/proj"})
 			if strings.HasPrefix(tt.name, "removing") {
-				require.NoError(t, afero.WriteFile(fs, tt.refuse, []byte("package main\n"), DefaultFileMode))
+				require.NoError(t, afero.WriteFile(fs, tt.refuse, []byte(generatedGoHeader+"\n\npackage main\n"), DefaultFileMode))
 			}
 
 			g.props.FS = faultFs{Fs: fs, refuse: tt.refuse}

@@ -18,8 +18,8 @@ import (
 
 const (
 	gtbWrote   = "package widget\n"
-	authorEdit = "package widget // edited\n"
-	incoming   = "package widget // incoming\n"
+	authorEdit = generatedGoHeader + "\n\npackage widget // edited\n"
+	incoming   = generatedGoHeader + "\n\npackage widget // incoming\n"
 )
 
 // recordHash gives the widget command a manifest entry with one file hash.

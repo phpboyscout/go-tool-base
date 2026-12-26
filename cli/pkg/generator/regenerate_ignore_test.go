@@ -317,7 +317,9 @@ func TestRegenerateProject_WarnsAKeptFileLacksTheSigningPosture(t *testing.T) {
 func writeOldSigningGo(t *testing.T, fs afero.Fs) {
 	t.Helper()
 
-	require.NoError(t, afero.WriteFile(fs, "/work/"+signingGoPath, []byte(`package root
+	require.NoError(t, afero.WriteFile(fs, "/work/"+signingGoPath, []byte(generatedGoHeader+`
+
+package root
 
 import "gitlab.com/phpboyscout/go/signing/verify"
 

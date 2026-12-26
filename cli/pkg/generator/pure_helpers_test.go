@@ -482,7 +482,7 @@ func TestRemoveGeneratedSigningGo(t *testing.T) {
 		g, fs := newPureGenerator(t, &Config{Path: "/proj"})
 		full := "/proj/" + signingGoPath
 		require.NoError(t, fs.MkdirAll("/proj/pkg/cmd/root", 0o755))
-		require.NoError(t, afero.WriteFile(fs, full, []byte("package root"), 0o644))
+		require.NoError(t, afero.WriteFile(fs, full, []byte(generatedGoHeader+"\n\npackage root\n"), 0o644))
 
 		require.NoError(t, g.removeGeneratedSigningGo())
 
