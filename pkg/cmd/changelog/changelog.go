@@ -27,7 +27,7 @@ const changelogAssetPath = "assets/CHANGELOG.md"
 
 // NewCmdChangelog creates the changelog command that displays version history
 // from the embedded assets. The CHANGELOG.md must be included in the tool's
-// props.Assets under any mount point. Returns nil if no assets are configured.
+// props.Assets under any mount point. Without one the command reports an error when it runs.
 func NewCmdChangelog(p *props.Props) *setup.Command {
 	var version string
 

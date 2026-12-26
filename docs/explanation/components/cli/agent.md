@@ -28,12 +28,14 @@ The agent has no shell. It works through the fixed set of tools in `tools.go`.
 | Tool Name | Purpose | Implementation Details |
 | :--- | :--- | :--- |
 | `list_dir` | Explore the project structure | Lists files in the project. |
-| `read_file` | Read code content | Returns file contents to the LLM context. |
+| `tree` | See the whole layout | Lists the project's files in one call. |
+| `read_file`, `read_files` | Read code content | Returns one file, or several in one call, to the LLM context. |
 | `write_file` | Create or update code | Writes a file this run wrote, or a new one. Any other file is [asked about first](#which-files-it-may-change). |
 | `go_build` | Verify compilation | Runs `go build ./...` and captures `stderr`. |
 | `go_test` | Verify functionality | Runs `go test ./...` and captures output. |
 | `go_get` | Fix dependencies | Runs `go get <package>` to resolve missing imports. Refused when `go.mod` or `go.sum` is sealed in `.gtb/ignore`, as is `go_mod_tidy`. |
 | `golangci_lint` | Enforce standards | Runs the project's linter configuration. It reports and never fixes. |
+| `query_user` | Settle a design choice | Asks the person at the terminal. Only offered when there is one. |
 
 ## The Repair Loop
 
@@ -44,16 +46,15 @@ The repair process follows a **ReAct (Reason + Act)** pattern:
 3.  **Analyze**: If verification fails, the agent reads the error logs (compiler errors, test failures).
 4.  **Reason**: The agent determines the root cause (e.g., "undefined variable", "import missing").
 5.  **Act**: The agent calls `write_file` to patch the code or `go_get` to add a dependency.
-6.  **Loop**: Steps 2-5 repeat until success or the maximum step limit (default: 15) is reached.
+6.  **Loop**: Steps 2-5 repeat until success or the step limit is reached (20, or what `--max-steps` says).
 
 ## Integration with Generator
 
 The `cli/pkg/generator` package orchestrates this agent.
 
-1.  `generator.go` initializes the project structure.
-2.  It delegates to `ai.go` to create a `ChatClient` and an `Agent`.
-3.  The `Agent` is initialized with the `props.FS` (Filesystem) and `props.Logger`.
-4.  The loop executes, modifying the implementation files (`main.go`) directly.
+1.  `ai.go` and `commands.go` create the chat client.
+2.  `verifier/agent.go` registers the tools, scoped to the project root, and sends the prompt.
+3.  The chat client runs the loop, calling the tools until the model answers `SUCCESS` or `FAILURE`.
 
 ### Which files it may change
 
@@ -76,18 +77,8 @@ report what you need to change.
 
 The file tools only accept paths under a `basePath` (typically the project root). The `ensurePathAllowed` helper enforces this, which prevents directory traversal attacks (`../`). Code the agent runs with `go_test` isn't held to it.
 
-```go
-func ensurePathAllowed(basePath, targetPath string) error {
-    // changing /abs/base/../etc/passwd -> /etc/passwd
-    absReq, _ := filepath.Abs(targetPath)
-
-    // Check prefix
-    if !strings.HasPrefix(absReq, absBase) {
-        return ErrPathInvalid
-    }
-    return nil
-}
-```
+It makes both paths absolute and resolves every symlink in them before it
+compares them, so a link inside the project that points outside it is refused.
 
 ### Security Strategy: Subprocess Output Redaction
 
@@ -98,7 +89,7 @@ which:
 
 - caps the retained text to a head + tail window (50 lines each) so a noisy
   build can't flood the model context, and
-- routes the retained window through `pkg/redact.String`, so a credential
+- routes the retained window through `redact.String` from go/redact, so a credential
   echoed by a tool (an `Authorization:` header, a `user:pass@host` URL, a
   `sk-`/`ghp_`/`AIza` token) is scrubbed **before** it can leave the
   process for a third-party AI endpoint.
@@ -112,130 +103,64 @@ flag and injected into the `go get` subprocess (e.g. `-modcacherw` or a
 future value-carrying flag). A rejected value returns
 `ErrInvalidPackageName`.
 
-## Tutorial: Building a New Agent Tool
+## Adding a tool
 
-This tutorial demonstrates how to add a `grep_search` tool to the agent, allowing the LLM to search for patterns in files.
-
-### 1. Define the Tool Factory
-
-Create a new file `cli/pkg/agent/search_tool.go` or add to `tools.go`.
+A tool is a function in `cli/pkg/agent` that returns a `chat.Tool` from
+[go/chat](https://chat.go.phpboyscout.uk). It takes the filesystem and the
+project root, and holds every path it's given to that root. This one counts the
+lines in a file:
 
 ```go
-package agent
+// CountLinesTool returns a tool that counts the lines in a file.
+func CountLinesTool(afs afero.Fs, basePath string) gochat.Tool {
+	return gochat.Tool{
+		Name:        "count_lines",
+		Description: "Counts the lines in the file at the given path.",
+		Parameters: jsonschema.Reflect(struct {
+			Path string `json:"path" jsonschema:"description=The absolute path to the file"`
+		}{}),
+		Handler: func(_ context.Context, args json.RawMessage) (any, error) {
+			var params struct {
+				Path string `json:"path"`
+			}
+			if err := json.Unmarshal(args, &params); err != nil {
+				return nil, errors.Wrap(err, "invalid arguments")
+			}
 
-import (
-    "context"
-    "encoding/json"
-    "fmt"
-    "os/exec"
+			resolvedPath, err := ensurePathAllowed(afs, basePath, params.Path)
+			if err != nil {
+				return nil, err
+			}
 
-    "github.com/invopop/jsonschema"
-    "gitlab.com/phpboyscout/go/chat"
-)
+			content, err := afero.ReadFile(afs, resolvedPath)
+			if err != nil {
+				return nil, errors.Wrap(err, "failed to read file")
+			}
 
-// GrepTool returns a tool for searching file contents
-func GrepTool(basePath string) chat.Tool {
-    return chat.Tool{
-        Name:        "grep_search",
-        Description: "Search for a string pattern in files recursively.",
-
-        // 1. Define Parameters Schema using reflection
-        Parameters: jsonschema.Reflect(struct {
-            Pattern string `json:"pattern" jsonschema:"description=Regex pattern to search for"`
-            Path    string `json:"path" jsonschema:"description=Directory to search in"`
-        }{}),
-
-        // 2. Implement the Handler
-        Handler: func(ctx context.Context, args json.RawMessage) (interface{}, error) {
-            // A. Parse Arguments
-            var params struct {
-                Pattern string `json:"pattern"`
-                Path    string `json:"path"`
-            }
-            if err := json.Unmarshal(args, &params); err != nil {
-                return nil, fmt.Errorf("invalid args: %w", err)
-            }
-
-            // B. Enforce Sandbox
-            if err := ensurePathAllowed(basePath, params.Path); err != nil {
-                return nil, err
-            }
-
-            // C. Execute Logic (ripgrep / grep)
-            cmd := exec.CommandContext(ctx, "grep", "-r", params.Pattern, params.Path)
-            output, err := cmd.CombinedOutput()
-            if err != nil {
-                // Return output even on failure (grep returns non-zero if not found)
-                return fmt.Sprintf("Search completed (err=%v):\n%s", err, string(output)), nil
-            }
-
-            return string(output), nil
-        },
-    }
+			return bytes.Count(content, []byte("\n")), nil
+		},
+	}
 }
 ```
 
-### 2. Register Your Tool
-
-Update `cli/pkg/agent/ai.go` (or wherever the agent is initialized) to include your new tool in the definition list.
+Then add it to the list in `VerifyAndFix`, in `cli/pkg/generator/verifier/agent.go`:
 
 ```go
-// cli/pkg/agent/ai.go
-
-func NewAgent(prop *props.Props) *chat.Agent {
-    basePath := prop.Cwd
-
-    tools := []chat.Tool{
-        ListDirTool(basePath),
-        ReadFileTool(basePath),
-        GrepTool(basePath), // <--- Register here
-    }
-
-    return chat.NewAgent(client, tools)
+tools := []gochat.Tool{
+	agent.ReadFileTool(v.props.FS, projectRoot),
+	// ...
+	agent.CountLinesTool(v.props.FS, projectRoot),
 }
 ```
 
-## Architecture for Custom Agents
+Three things to keep to:
 
-If you are building your own agent-based tool using this library as a foundation, follow these design patterns:
-
-### 1. The Context-Tool-loop
-
-The core loop is managed by the `chat.Client` (pkg/chat), but the *semantics* are defined here.
-
-1.  **State**: Maintain a conversation history (`[]chat.Message`).
-2.  **Iteration**:
-    -   Send history to LLM.
-    -   LLM responds with a `ToolCall`.
-    -   Execute the tool locally.
-    -   Append the `ToolResult` to history.
-    -   Repeat.
-
-### 2. Stateless vs Stateful Tools
-
--   **Stateless**: Most tools should be stateless functions (like `read_file`).
--   **Stateful**: If you need state (e.g., a "current selection"), pass a state object into the tool factory closure.
-
-### 3. Error Handling as Feedback
-
-Don't just log errors; return them to the LLM. The error message is often the most valuable feedback for the model to self-correct.
-
-```go
-if err != nil {
-    // Return the error string so the LLM sees it
-    return nil, fmt.Errorf("compilation failed: %w", err)
-}
-```
-
-By treating errors as data, you enable the ReAct loop to actually work.
-
-## Extending the Agent
-
-To add new capabilities to the autonomous agent:
-
-1.  **Define the Tool**: Add a new function definition in `cli/pkg/agent/tools.go`.
-2.  ** Implement Logic**: Implement the handler that executes the tool (e.g., executing a new CLI command).
-3.  **Register**: Add the tool definition to the tool registry passed to the LLM provider.
+- **Return an error the model can act on.** The loop hands it back as the tool's
+  result, so "failed to read file: no such file" lets the model try another path.
+- **Write files only through the `FileWriter` the verifier passes in.** It applies
+  the [file rules above](#which-files-it-may-change).
+- **Pass subprocess output through `truncateOutput`.** It shortens the output and
+  removes credentials before the model sees them.
 
 !!! note "What the tools limit"
     The tools decide which files the agent edits directly. They don't limit what a test it writes can do when `go_test` runs it.

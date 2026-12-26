@@ -286,8 +286,18 @@ A model is called when the run passes `--ai`, `--prompt` or `--script`, otherwis
 
 Add a new flag to an existing command (see [Add Flags](../../how-to/framework-cli/add-flags.md)).
 
-`--overwrite` (`ask` by default, or `allow` or `deny`) says what to do with a `cmd.go` that was edited by hand. A kept
-`cmd.go` records the flag in the manifest, does not get it, and fails the run. A command whose `cmd.go` a `.gtb/ignore` rule covers is refused, and nothing changes.
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-c, --command` | — | Command to add the flag to. Use a slash path (`parent/child`) for a nested one. |
+| `-n, --name` | — | Flag name. |
+| `-t, --type` | `string` | `string`, `bool`, `int`, `float64`, `stringSlice` or `intSlice`. |
+| `-d, --description` | — | Flag description. |
+| `-s, --shorthand` | — | Single-letter shorthand, such as `v` for `-v`. |
+| `--persistent` | `false` | Make the flag available to subcommands too. |
+| `--overwrite` | `ask` | What to do with a `cmd.go` that was edited by hand: `allow`, `deny` or `ask`. |
+| `-p, --path` | `.` | Project root. |
+
+When an edited `cmd.go` is kept, the flag is recorded in the manifest but not added to the file, and the run fails. A command whose `cmd.go` a `.gtb/ignore` rule covers is refused, and nothing changes.
 With `--dry-run` a kept `cmd.go` fails the preview too.
 
 ### `generate docs`

@@ -16,7 +16,7 @@ Each scenario maps to a requirement in [`0054-credential-storage-hardening`](htt
 Build the binary:
 
 ```bash
-just build-e2e           # or: go build -o bin/e2e ./cmd/e2e
+go build -o bin/e2e ./cli/cmd/e2e
 ```
 
 A reachable OS keychain is required for most scenarios. Support matrix:
@@ -112,7 +112,7 @@ Inspect the resolved config:
 # → e2e/anthropic.api
 ```
 
-The resolver itself is not directly exercised by any `gtb` subcommand: the e2e binary doesn't expose an `ai chat`-style invocation. To see a real resolution trace, run a tiny ad-hoc program that imports the library:
+The resolver itself is not directly exercised by any `gtb` subcommand: the e2e binary doesn't expose an `ai chat`-style invocation. To see a real resolution trace, run a small program from the root of this checkout:
 
 ```bash
 cat > /tmp/resolve_check.go <<'EOF'
@@ -124,22 +124,26 @@ import (
 
 	"github.com/spf13/afero"
 
-	_ "gitlab.com/phpboyscout/go/credentials/keychain"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/chat"
-	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	gochat "gitlab.com/phpboyscout/go/chat"
+	_ "gitlab.com/phpboyscout/go/chat-anthropic"
+	"gitlab.com/phpboyscout/go/config"
+	configafero "gitlab.com/phpboyscout/go/config-afero"
+	_ "gitlab.com/phpboyscout/go/credentials/keychain"
 )
 
 func main() {
-	cfg, err := config.LoadFilesContainer(afero.NewOsFs(),
-		config.WithConfigFiles("/tmp/e2etest/config.yaml"))
+	ctx := context.Background()
+
+	store, err := config.NewStore(ctx, config.WithFiles(configafero.Wrap(afero.NewOsFs()), "/tmp/e2etest/config.yaml"))
 	if err != nil {
 		panic(err)
 	}
-	p := &props.Props{Logger: logger.NewNoop(), Config: cfg}
-	client, err := chat.New(context.Background(), p,
-		chat.Config{Provider: chat.ProviderClaude})
+
+	p := &props.Props{Logger: logger.NewNoop(), Config: store}
+	client, err := chat.NewFromProps(ctx, p, gochat.Config{Provider: gochat.ProviderClaude})
 	fmt.Printf("client=%v err=%v\n", client != nil, err)
 }
 EOF
@@ -222,37 +226,45 @@ bitbucket:
 EOF
 ```
 
-No e2e subcommand exercises the Bitbucket resolver directly, so drive it with a tiny ad-hoc program that calls `bitbucket.SettingsFromConfig` (from the extracted `gitlab.com/phpboyscout/go/forge-bitbucket` module): the config→settings adapter performs the keychain resolution and surfaces any error:
+No e2e subcommand exercises the Bitbucket resolver directly, so run a small program from the root of this checkout. It asks for both halves of the credential the way `update` does, and prints any error but never the values:
 
 ```bash
 cat > /tmp/bb_check.go <<'EOF'
 package main
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/afero"
 
-	_ "gitlab.com/phpboyscout/go/credentials/keychain"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/vcs"
 	"gitlab.com/phpboyscout/go/config"
+	configafero "gitlab.com/phpboyscout/go/config-afero"
+	_ "gitlab.com/phpboyscout/go/credentials/keychain"
 	"gitlab.com/phpboyscout/go/forge"
-	bitbucket "gitlab.com/phpboyscout/go/forge-bitbucket"
 )
 
 func main() {
-	cfg, err := config.LoadFilesContainer(afero.NewOsFs(),
-		config.WithConfigFiles("/tmp/e2etest-bb/config.yaml"))
+	ctx := context.Background()
+
+	store, err := config.NewStore(ctx, config.WithFiles(configafero.Wrap(afero.NewOsFs()), "/tmp/e2etest-bb/config.yaml"))
 	if err != nil {
 		panic(err)
 	}
-	_, err = bitbucket.SettingsFromConfig(forge.ReleaseSourceConfig{Private: true}, cfg)
-	fmt.Printf("err=%v\n", err)
+
+	endpoint := forge.Endpoint{Type: forge.SourceTypeBitbucket}
+	opts := forge.NewOptions(vcs.CredentialOptions(endpoint, vcs.ConfigFromReader(store.View()), "")...)
+
+	_, userErr := opts.Username(ctx)
+	_, passErr := opts.Credential(ctx)
+	fmt.Printf("username err=%v\napp password err=%v\n", userErr, passErr)
 }
 EOF
 go run /tmp/bb_check.go
 ```
 
-With the valid blob from above, `err=<nil>` (resolution succeeded; both the username and app-password fields resolved from the keychain).
+With the valid blob from above, both lines end in `err=<nil>`: the username and the app password both came from the keychain.
 
 ### Corrupt-blob abort (R3)
 
@@ -274,7 +286,7 @@ Replace the entry with malformed JSON:
       -w '{"username":"alice'
     ```
 
-Re-run the ad-hoc program above. It must print an error containing `"not valid JSON"` rather than silently using a literal fallback. This is the R3 guarantee: a broken keychain entry is not masked by stale literals.
+Re-run the ad-hoc program above. Both lines must carry an error containing `is not the username and app password blob` rather than silently using a literal fallback. This is the R3 guarantee: a broken keychain entry is not masked by stale literals.
 
 ## Scenario 6: Regulated-build strips keychain entirely
 
@@ -282,7 +294,7 @@ Confirm that deleting the opt-in import really removes every keychain code path:
 
 ```bash
 rm cli/cmd/e2e/keychain.go
-go build -o bin/e2e-regulated ./cmd/e2e
+go build -o bin/e2e-regulated ./cli/cmd/e2e
 go tool nm bin/e2e-regulated | grep -cE "zalando|godbus"
 # → 0
 ```

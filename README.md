@@ -89,7 +89,7 @@ Much of what GTB once implemented now lives in the standalone [phpboyscout Go to
 
 ## 🛠️ Built-in Commands
 
-Every tool built on GTB inherits these essential capabilities:
+The framework provides these commands:
 
 - **`init`**: Bootstraps local environments, configures GitHub/GitLab auth, and manages SSH keys.
 - **`version`**: Reports the current version and checks for available updates.

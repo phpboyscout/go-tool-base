@@ -34,13 +34,12 @@ This will create a new directory `mytool` with the following structure:
 Instead of writing the boilerplate manually, use the command generator:
 
 ```bash
-gtb generate command --name hello --summary "A simple greeting"
+gtb generate command --name hello --short "A simple greeting"
 ```
 
 The generator will:
-1. Create `pkg/cmd/hello/hello.go`.
-2. Register the command in your `main.go`.
-3. Add a placeholder test file.
+1. Create `pkg/cmd/hello/main.go` for your code, and `pkg/cmd/hello/cmd.go`, which gtb regenerates.
+2. Register the command in `pkg/cmd/root/cmd.go`.
 
 ## Step 4: Run it!
 

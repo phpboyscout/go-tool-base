@@ -63,6 +63,7 @@ them. The exact defaults for a given tool are printed by `<tool> --help`.
 | `--debug` | bool | `false` | Force debug-level logging. |
 | `--ci` | bool | `false` | Treat the run as a CI invocation. |
 | `--output` | string | `text` | Output format for commands that render structured results. |
+| `--accessible` | bool | `false` | Ask a wizard's questions one line at a time, for a screen reader or a plain terminal. `GTB_ACCESSIBLE=true` does the same. |
 | `-h`, `--help` | bool | `false` | Print help for the command and exit. |
 
 ### `--config`: naming a file replaces the defaults

@@ -17,7 +17,12 @@ The `doctor` command runs diagnostic checks to validate configuration, connectiv
 ```bash
 mytool doctor
 mytool doctor --output json
+mytool doctor --fail-on warn
 ```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--fail-on` | `warn` in CI, `fail` otherwise | The result that makes `doctor` exit non-zero: `none`, `fail` or `warn`. `warn` also covers `fail`, and leaves out checks that are [only advice](../../how-to/add-doctor-check.md). The report prints in full either way. |
 
 ## Description
 

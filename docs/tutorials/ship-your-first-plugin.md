@@ -84,7 +84,8 @@ INFO  Embedded internal/trustkeys/plugins/plugin-key.asc
 ```
 
 That writes `cmd/mytool/plugins.go`, which links the host into the binary, and
-copies the key into `internal/trustkeys/plugins/`. Commit both.
+copies the key into `internal/trustkeys/plugins/`. It also updates the root command,
+`go.mod`, `go.sum` and `.gtb/manifest.yaml`. Commit everything `git status` shows.
 
 Rebuild and look at the new command:
 
