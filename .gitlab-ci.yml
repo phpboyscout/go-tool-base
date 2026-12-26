@@ -17,9 +17,8 @@
 #   • Merge method: fast-forward + squash (so the tested commit is what
 #     lands on main)
 #
-# Components pinned to phpboyscout/cicd v0.11.1; Renovate (also via
-# this pipeline) keeps the pins current via the cicd preset extended in
-# renovate.json.
+# Components follow phpboyscout/cicd's main branch, except goreleaser, which is
+# pinned to a commit for the reason given beside it.
 
 include:
   # Quality gates — MR-only by default. Toolchain + tools come from each

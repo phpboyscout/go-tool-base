@@ -218,7 +218,7 @@ gtb generate project \
   --forge-backend github \
   --help-type slack \
   --slack-channel "#help" \
-  --slack-team "My Team"
+  --slack-team my-team
 ```
 
 ### Interactive wizard
@@ -347,7 +347,7 @@ also asks whether to require a signature.
 | `--help-type` | | Help channel type (`slack`, `teams`, or `none`) | `none` |
 | `--overwrite` | | How to handle file conflicts (`allow`, `deny`, or `ask`) | `ask` |
 | `--slack-channel` | | Slack channel (e.g. `#my-team-help`) | — |
-| `--slack-team` | | Slack team name (e.g. `My Team`) | — |
+| `--slack-team` | | Slack team name (letters, digits and hyphens, e.g. `my-team`) | — |
 | `--teams-channel` | | Microsoft Teams channel | — |
 | `--teams-team` | | Microsoft Teams team name | — |
 | `--env-prefix` | | Environment variable prefix for config overrides (e.g. `MY_APP`) | — |
@@ -413,7 +413,7 @@ The skeleton generator supports two built-in help channel types, which populate 
 
 **Slack**. Users are directed to a Slack channel in error messages:
 ```
-For assistance, contact My Team via Slack channel #support
+For assistance, contact my-team via Slack channel #support
 ```
 
 **Microsoft Teams**. Users are directed to a Teams channel:

@@ -311,7 +311,7 @@ otherwise supply the flags directly.`,
 	cmd.Flags().StringVar(&opts.Overwrite, "overwrite", "ask", "How to handle file conflicts: allow, deny, or ask")
 	cmd.Flags().BoolVar(&opts.NoVerify, "no-verify", false, "Skip go mod tidy and golangci-lint after generation (the run exits 0 unverified; without it a failed step exits 3)")
 	cmd.Flags().StringVar(&opts.SlackChannel, "slack-channel", "", "Slack channel for help (e.g. #my-team-help)")
-	cmd.Flags().StringVar(&opts.SlackTeam, "slack-team", "", "Slack team name (e.g. My Team)")
+	cmd.Flags().StringVar(&opts.SlackTeam, "slack-team", "", "Slack team name (letters, digits and hyphens, e.g. my-team)")
 	cmd.Flags().StringVar(&opts.TeamsChannel, "teams-channel", "", "Microsoft Teams channel for help")
 	cmd.Flags().StringVar(&opts.TeamsTeam, "teams-team", "", "Microsoft Teams team name")
 	cmd.Flags().StringVar(&opts.EnvPrefix, "env-prefix", "", "Environment variable prefix for config overrides (e.g. MY_APP)")
@@ -1882,7 +1882,7 @@ func (o *SkeletonOptions) slackGroup() *huh.Group {
 		huh.NewInput().
 			Title("Slack Team").
 			Description("The team or squad name owning this tool.").
-			Placeholder("My Team").
+			Placeholder("my-team").
 			Value(&o.SlackTeam).
 			Validate(formpage.ValidateAnswer(&o.SlackTeam, func(s string) error { return hintedValidation(generator.ValidateSlackTeam(s)) })),
 	).
