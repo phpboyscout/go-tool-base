@@ -200,7 +200,8 @@ For a path on the lists:
   because withholding it would take that command off too. Add `--subtree` to
   turn them all off.
 - gtb cannot see an attached command from the project, so it does not check
-  that the path exists. The run names the paths it changed and tells you to
+  that the path exists. It warns when it can't find a path in the project or
+  among the framework's commands. The run names the paths it changed and tells you to
   confirm with `<tool> mcp tools` after the build. A listed path that names no
   command stops the built tool's `mcp start`, `mcp stream` and `mcp tools`.
 - A path is command names separated by `/`, each of lowercase letters, digits,

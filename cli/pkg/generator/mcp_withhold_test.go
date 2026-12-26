@@ -254,6 +254,24 @@ func rootSource(t *testing.T, fs afero.Fs) string {
 	return string(src)
 }
 
+func TestPlanMCPExposure_NamesWhatItCannotFind(t *testing.T) {
+	t.Parallel()
+
+	m := &Manifest{Commands: []ManifestCommand{{Name: "hello"}}}
+	m.Properties.ExternalCommands = []ManifestExternalCommand{{Attach: []ManifestExternalAttach{{Name: "release"}}}}
+
+	paths := []string{"hello", "doctor", "config", "release", "release/cut", "mcp", "mcp/start", "completion", "help", "helo", "hello/typo", "mcp/strat"}
+
+	for _, exposed := range []bool{true, false} {
+		m.Properties.Features = []ManifestFeature{{Name: "doctor", Enabled: true}, {Name: "config", Enabled: true}}
+
+		plan, err := planMCPExposure(m, &IgnoreRules{}, paths, exposed)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"helo", "hello/typo", "mcp/strat"}, plan.report.Unseen, "exposed=%v", exposed)
+		assert.Subset(t, plan.report.Listed, plan.report.Unseen, "the decision is still recorded")
+	}
+}
+
 func TestSetMCPExposure(t *testing.T) {
 	t.Parallel()
 
@@ -264,13 +282,13 @@ func TestSetMCPExposure(t *testing.T) {
 
 		report, err := g.SetMCPExposure(context.Background(), []string{"sign", "vault/seal"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign", "vault/seal"}}, report)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign", "vault/seal"}, Listed: []string{"sign", "vault/seal"}}, report)
 		assert.Equal(t, []string{"sign", "vault/seal"}, withheldIn(t, g))
 		assert.Contains(t, rootSource(t, fs), `Withhold: []string{"sign", "vault/seal"}`)
 
 		report, err = g.SetMCPExposure(context.Background(), []string{"sign", "keys"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"keys"}, Unchanged: []string{"sign"}}, report)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign", "keys"}, Listed: []string{"keys"}, Unchanged: []string{"sign"}}, report)
 		assert.Equal(t, []string{"keys", "sign", "vault/seal"}, withheldIn(t, g))
 	})
 
@@ -295,7 +313,7 @@ func TestSetMCPExposure(t *testing.T) {
 
 		report, err := g.SetMCPExposure(context.Background(), []string{"hello", "sign"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Commands: []string{"hello"}, Listed: []string{"sign"}}, report)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Commands: []string{"hello"}, Listed: []string{"sign"}}, report)
 		assert.Equal(t, []string{"sign"}, withheldIn(t, g), "hello is not on the list")
 
 		m, err := g.loadManifest()
@@ -323,7 +341,7 @@ func TestSetMCPExposure(t *testing.T) {
 
 		report, err := g.SetMCPExposure(context.Background(), []string{"sign"}, true, MCPExposureOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign"}}, report)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Listed: []string{"sign"}}, report)
 		assert.Equal(t, []string{"vault/seal"}, withheldIn(t, g))
 		assert.Equal(t, []string{"sign"}, enabledIn(t, g))
 		assert.Contains(t, rootSource(t, fs), `Withhold: []string{"vault/seal"}`)
@@ -384,13 +402,13 @@ func TestSetMCPExposure(t *testing.T) {
 
 		report, err := g.SetMCPExposure(context.Background(), []string{"sign"}, true, MCPExposureOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign"}}, report)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Listed: []string{"sign"}}, report)
 		assert.Equal(t, []string{"sign"}, enabledIn(t, g))
 		assert.Contains(t, rootSource(t, fs), `Enable: []string{"sign"}`)
 
 		report, err = g.SetMCPExposure(context.Background(), []string{"sign"}, true, MCPExposureOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unchanged: []string{"sign"}}, report)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Unchanged: []string{"sign"}}, report)
 	})
 
 	t.Run("a path that is not command names is refused before anything is written", func(t *testing.T) {
@@ -415,7 +433,7 @@ func TestSetMCPExposure(t *testing.T) {
 
 		report, err := g.SetMCPExposure(context.Background(), []string{"sign", "sign"}, false, MCPExposureOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign"}}, report)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Listed: []string{"sign"}}, report)
 		assert.Equal(t, []string{"sign"}, withheldIn(t, g))
 	})
 
@@ -518,7 +536,7 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 		require.ErrorIs(t, err, ErrCommandFileKept)
 		require.ErrorContains(t, err, "hello")
 		assert.Equal(t, MCPExposureReport{
-			Tool: "mytool", Commands: []string{"bye"}, Listed: []string{"sign"}, Kept: []string{"hello"},
+			Tool: "mytool", Unseen: []string{"sign"}, Commands: []string{"bye"}, Listed: []string{"sign"}, Kept: []string{"hello"},
 		}, report)
 	})
 
@@ -530,7 +548,7 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 
 		report, err := g.SetMCPExposure(context.Background(), []string{"hello", "sign"}, false, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrCommandFileKept)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Commands: []string{"hello"}, Kept: []string{"sign"}}, report)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Commands: []string{"hello"}, Kept: []string{"sign"}}, report)
 		assert.Equal(t, []string{"sign"}, withheldIn(t, g), "the decision is recorded")
 		assert.NotContains(t, rootSource(t, fs), "Withhold")
 		assert.True(t, log.ContainsLevel(logger.WarnLevel, "unchanged for: sign. The manifest records the change."))
@@ -547,7 +565,7 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 
 			report, err := g.SetMCPExposure(context.Background(), []string{"sign"}, false, MCPExposureOptions{})
 			require.ErrorIs(t, err, ErrCommandFileKept)
-			assert.Equal(t, MCPExposureReport{Tool: "mytool", Kept: []string{"sign"}}, report)
+			assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Kept: []string{"sign"}}, report)
 		}
 	})
 
@@ -589,7 +607,7 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 			for range 2 {
 				report, err := again()
 				require.ErrorIs(t, err, ErrCommandFileKept)
-				assert.Equal(t, MCPExposureReport{Tool: "mytool", Kept: []string{"sign"}}, report)
+				assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Kept: []string{"sign"}}, report)
 				assert.Equal(t, before, rootSource(t, fs))
 			}
 
@@ -597,7 +615,7 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 
 			report, err := again()
 			require.NoError(t, err)
-			assert.Equal(t, MCPExposureReport{Tool: "mytool", Listed: []string{"sign"}}, report, "the list already had it")
+			assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Listed: []string{"sign"}}, report, "the list already had it")
 			assert.Equal(t, !exposed, strings.Contains(rootSource(t, fs), `Withhold: []string{"keys", "sign"}`))
 			assert.Equal(t, exposed, strings.Contains(rootSource(t, fs), `Enable:   []string{"sign"}`))
 
@@ -605,7 +623,7 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 
 			report, err = again()
 			require.NoError(t, err, "an ignored root that carries the list is in the state asked for")
-			assert.Equal(t, MCPExposureReport{Tool: "mytool", Unchanged: []string{"sign"}}, report)
+			assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"sign"}, Unchanged: []string{"sign"}}, report)
 		})
 	}
 
@@ -626,7 +644,7 @@ func TestSetMCPExposure_Kept(t *testing.T) {
 
 		report, err := g.SetMCPExposure(ctx, []string{"keys/publish", "hello"}, true, MCPExposureOptions{})
 		require.ErrorIs(t, err, ErrCommandFileKept)
-		assert.Equal(t, MCPExposureReport{Tool: "mytool", Commands: []string{"hello"}, Kept: []string{"keys/publish"}}, report)
+		assert.Equal(t, MCPExposureReport{Tool: "mytool", Unseen: []string{"keys/publish"}, Commands: []string{"hello"}, Kept: []string{"keys/publish"}}, report)
 	})
 
 	t.Run("a generated command an ignored root withholds", func(t *testing.T) {

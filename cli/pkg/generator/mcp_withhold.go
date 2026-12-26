@@ -46,6 +46,9 @@ type MCPExposureReport struct {
 	// Listed are the paths put on, or taken off, properties.mcp.enable or
 	// properties.mcp.withhold.
 	Listed []string
+	// Unseen are the paths given that gtb finds neither in the project nor
+	// among the framework's commands. Only the built tool can confirm them.
+	Unseen []string
 	// Unchanged are the paths already in the state asked for.
 	Unchanged []string
 	// Kept are the paths whose change is recorded in the manifest but not
@@ -352,9 +355,27 @@ func (p *mcpPlanner) plan(path string) error {
 		return p.unavailable(path, builtin)
 	}
 
+	p.noteUnseen(path, generated != nil || isBuiltin)
+
 	p.record(path, generated != nil, decide(p.withhold, p.enable, path, p.exposed, builtin, generated != nil))
 
 	return nil
+}
+
+// noteUnseen records a path that gtb does not know and nothing attaches.
+func (p *mcpPlanner) noteUnseen(path string, known bool) {
+	if !known && !slices.Contains(unservedCommands, path) && !p.m.attaches(path) {
+		p.report.Unseen = append(p.report.Unseen, path)
+	}
+}
+
+// attaches reports whether path is an attached command or lies beneath one.
+func (m *Manifest) attaches(path string) bool {
+	root, _, _ := strings.Cut(path, "/")
+
+	return slices.ContainsFunc(m.Properties.ExternalCommands, func(ec ManifestExternalCommand) bool {
+		return slices.ContainsFunc(ec.Attach, func(a ManifestExternalAttach) bool { return a.Name == root })
+	})
 }
 
 // unavailable refuses to expose a built-in whose feature is off, and reports

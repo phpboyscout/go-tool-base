@@ -62,6 +62,18 @@ var builtinMCPCommands = []BuiltinMCPCommand{
 	{Path: "version", Default: true, ReadOnly: true},
 }
 
+// unservedCommands are the commands every tool with MCP has that never sit on
+// the surface, so the catalogue leaves them out. A list may still name one.
+// TestUnservedCommands_MatchTheRoot pins it to the framework.
+var unservedCommands = []string{
+	"completion", "completion/bash", "completion/fish", "completion/powershell", "completion/zsh",
+	"help",
+	"mcp", "mcp/start", "mcp/stream", "mcp/tools",
+	"mcp/claude", "mcp/claude/disable", "mcp/claude/enable", "mcp/claude/list",
+	"mcp/cursor", "mcp/cursor/disable", "mcp/cursor/enable", "mcp/cursor/list",
+	"mcp/vscode", "mcp/vscode/disable", "mcp/vscode/enable", "mcp/vscode/list",
+}
+
 // BuiltinMCPCommands returns the framework commands a project with these
 // features can put on or take off MCP, in path order.
 func BuiltinMCPCommands(features []ManifestFeature) []BuiltinMCPCommand {

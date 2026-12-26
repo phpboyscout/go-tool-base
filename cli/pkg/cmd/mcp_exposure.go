@@ -78,6 +78,12 @@ func ReportMCPExposure(p *props.Props, report generator.MCPExposureReport, enabl
 			strings.Join(report.Listed, ", "), report.Tool))
 	}
 
+	if len(report.Unseen) > 0 {
+		p.Logger.Warn(fmt.Sprintf("gtb cannot find %s in this project or among the framework's commands. "+
+			"The setting is recorded. If the built tool has no command at that path, its `%s mcp` commands refuse to start, so check the spelling.",
+			strings.Join(report.Unseen, ", "), report.Tool))
+	}
+
 	if len(report.Unchanged) > 0 {
 		p.Logger.Info(fmt.Sprintf("%s: %s.", unchanged, strings.Join(report.Unchanged, ", ")))
 	}

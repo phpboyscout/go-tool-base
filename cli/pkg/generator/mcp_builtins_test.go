@@ -31,6 +31,37 @@ func TestBuiltinMCPCommands_MatchTheRoot(t *testing.T) {
 	assert.ElementsMatch(t, builtinMCPCommands, builtinsUnder(root.NewCmdRoot(p).Command, nil))
 }
 
+func TestUnservedCommands_MatchTheRoot(t *testing.T) {
+	t.Parallel()
+
+	p, err := props.New(props.Tool{Name: "w"}, logger.NewNoop(), afero.NewMemMapFs())
+	require.NoError(t, err)
+
+	tree := root.NewCmdRoot(p).Command
+	tree.InitDefaultHelpCmd()
+	tree.InitDefaultCompletionCmd()
+
+	var got []string
+
+	var walk func(*cobra.Command)
+
+	walk = func(cmd *cobra.Command) {
+		got = append(got, strings.ReplaceAll(strings.TrimPrefix(cmd.CommandPath(), "w "), " ", "/"))
+
+		for _, child := range cmd.Commands() {
+			walk(child)
+		}
+	}
+
+	for _, cmd := range tree.Commands() {
+		if slices.Contains([]string{"mcp", "help", "completion"}, cmd.Name()) {
+			walk(cmd)
+		}
+	}
+
+	assert.ElementsMatch(t, unservedCommands, got)
+}
+
 // builtinsUnder reads the catalogue's view of every runnable command beneath
 // parent, which needs features already.
 func builtinsUnder(parent *cobra.Command, features []string) []BuiltinMCPCommand {
