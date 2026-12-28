@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.59.1](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.1)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.59.0...v0.59.1)
+
+### Notes
+
+- gtb can now be installed from its apt and yum repositories. v0.59.0 was released without them, so they start at v0.59.1.
+
+### Bug Fixes
+
+- **release**: give the package publishing job the store's keys ([3b4852a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/3b4852a866b03b7ff2ff4349763225de2e01bc71))
+
 ## [v0.59.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.0)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.58.0...v0.59.0)
