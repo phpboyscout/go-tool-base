@@ -266,7 +266,7 @@ Plugins are a preview.
 
 | Question | What it means |
 |---|---|
-| **plugins key_source** | Where your tool gets the key that plugins are checked against. `embedded` is built into the binary, and is the default. `external` looks up the published copy. `both` needs the two to match. |
+| **plugins key-source** | Where your tool gets the key that plugins are checked against. `embedded` is built into the binary, and is the default. `external` looks up the published copy. `both` needs the two to match. |
 | **plugins verification** | Leave this `on`. `off` runs any plugin without checking who signed it. |
 
 More: [plugins](../../explanation/components/plugins.md).
