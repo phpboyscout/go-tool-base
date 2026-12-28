@@ -102,6 +102,7 @@ func TestSkeletonRun(t *testing.T) {
 	release, err := afero.ReadFile(fs, "test-project/.github/workflows/release.yaml")
 	require.NoError(t, err)
 	assert.Contains(t, string(release), "COLOPHON_VERSION: "+generator.ColophonVersion)
+	assert.Contains(t, string(release), `CGO_ENABLED: "0"`, "colophon does not install with cgo on")
 	assert.Contains(t, string(release), "go install gitlab.com/phpboyscout/colophon/cmd/colophon@${COLOPHON_VERSION}")
 	assert.Contains(t, string(release), "secrets.COLOPHON_TOKEN")
 	assert.Contains(t, string(release), "fetch-depth: 0", "colophon refuses a shallow checkout")

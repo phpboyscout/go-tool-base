@@ -32,6 +32,8 @@ concurrency:
 
 env:
   COLOPHON_VERSION: {{ .ColophonVersion }}
+  # colophon has a dependency that needs a C library when cgo is on.
+  CGO_ENABLED: "0"
 
 jobs:
   # publish tags a merged release pull request; propose then opens the next
