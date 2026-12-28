@@ -16,6 +16,20 @@ guides keep a v1 in their file name from an earlier numbering.
 
 [Migrating to v1.0](v0.x-to-v1.0.md) covers the move off the v0 line.
 
+### Start here for v0.59.0
+
+Every tool: [MCP exposure](v0.x-mcp-exposure-is-opt-in.md),
+[which settings a project file may choose](v0.x-project-file-addresses-need-trust.md),
+[where a project file is looked for](v0.x-project-file-search.md) and
+[where telemetry files are kept](v0.x-telemetry-data-folder.md).
+
+A project gtb generated also needs [feature options](v0.x-feature-options.md)
+and [`.gtb/ignore`](v0.x-generator-follows-gtb-ignore.md), and a GitHub one needs
+[its new workflow](v0.x-generated-github-release-workflow.md). Commit first, run
+`gtb regenerate project`, then read the diff.
+
+### Every guide
+
 | Release | Guide |
 |---|---|
 | v0.59.0 | [`config set` hides the secret it was given](v0.x-config-set-hides-secrets.md) |
