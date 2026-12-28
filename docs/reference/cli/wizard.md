@@ -12,6 +12,8 @@ gtb wizard              # revisit the settings, write the manifest, sync the gen
 gtb wizard --dry-run    # print which settings would change, write nothing
 ```
 
+[The project wizard, screen by screen](project-wizard.md) explains each question.
+
 Every page is pre-filled from `.gtb/manifest.yaml`; accept a page to keep it,
 change an answer to change the setting. The pages keep their feature gates, so
 ticking a feature on the first page shows its pages in the same run, and
@@ -30,7 +32,7 @@ replaces a file you have edited, a command's `cmd.go` included.
 | Asks the destination path | Does not: the project is where it is. |
 | Signing page asks "require a verified checksum" | Asks that and "require a valid signature", because a signed release may have shipped by now. The description says not before it has. |
 | Ends on *Ready to generate*: every answer, then *Generate now* or *Cancel* | Ends on *Ready to apply*: *Apply now* or *Cancel*. Cancel writes nothing, like ctrl+c. |
-| MCP page asks the publication mode | Asks that and which commands are on the MCP surface: every generated command and every built-in of a selected feature, ticked when on today. A changed tick is the same write as `gtb enable mcp <path>` / `gtb disable mcp <path>`, and is refused where those verbs would refuse it. A command whose `cmd.go` a `.gtb/ignore` rule covers is named in a note and cannot be ticked. `--dry-run` names each change as `mcp surface: <path> exposed` or `withheld`. Attached commands are not on the page: `gtb enable mcp <path>` and `gtb disable mcp <path>` decide those, and a revisit keeps both lists. |
+| MCP page lists the built-ins of the selected features | Lists the project's own commands too, ticked when on today. A changed tick is the same write as `gtb enable mcp <path>` / `gtb disable mcp <path>`, and is refused where those verbs would refuse it. A command whose `cmd.go` a `.gtb/ignore` rule covers is named in a note and cannot be ticked. `--dry-run` names each change as `mcp surface: <path> exposed` or `withheld`. Attached commands are not on the page: `gtb enable mcp <path>` and `gtb disable mcp <path>` decide those, and a revisit keeps both lists. |
 
 ## Flags
 

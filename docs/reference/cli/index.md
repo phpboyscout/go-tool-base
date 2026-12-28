@@ -42,6 +42,7 @@ The `sign` and `keys` commands are no longer part of `gtb`. They live in [sigill
 | **[enable / disable](enable-disable.md)** | Toggle capabilities (signing, MCP, features) on a project. |
 | **[annotate](annotate.md)** | Record a command's MCP tool annotations (title and the four behavioural hints). |
 | **[set / unset / get](set.md)** | Change an author setting by its manifest path, with the same validation and sync as the flags. |
+| **[Project wizard guide](project-wizard.md)** | Every wizard screen explained: what it asks, when it appears and what to choose if you're unsure. |
 | **[wizard](wizard.md)** | Run the generation wizard again over an existing project, pre-filled from the manifest. |
 | **[template](template.md)** | Manage custom template-overlay sources. |
 

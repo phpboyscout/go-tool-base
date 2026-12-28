@@ -225,111 +225,15 @@ gtb generate project \
 
 You don't have to remember all the flags. Run `gtb generate project` without
 `--name` (or without `--repo` for a hosted project) in a terminal and the
-wizard asks one page at a time. Pages appear only when they apply; each is
-one `huh` group, so **shift+tab** goes back a page and **ctrl+c** cancels.
+wizard asks one screen at a time. You only see the screens your answers need.
+**shift+tab** goes back and **ctrl+c** cancels. Nothing is written until you
+choose *Generate now* on the last screen.
 
-**Start**
-: Name, description, destination path, the features to enable, whether the
-  project is *hosted on a forge* (yes by default), and the help channel.
-  Forges are not features here: the next page chooses one.
-
-**Forge** *(hosted on a forge: yes)*
-: Forge Backend (GitHub, GitLab, Gitea, Codeberg or Bitbucket), the host
-  (leave empty for the backend's own host, shown as the placeholder; set it
-  for a self-managed instance, and always for Gitea, which has no default
-  host), the repository as `org/repo` (or
-  `group/subgroup/repo` on GitLab), whether it is private, and any *other
-  forges to capture credentials for* (their `init <forge>` wizard and
-  adapter, never the release source). Only GitHub and GitLab have a CI
-  skeleton; the others get no CI files and the run says so.
-
-**Module** *(hosted on a forge: no)*
-: The Go module path, since there is no host and repository to derive one
-  from. A tool that is never imported can be a single word, and empty uses
-  the project name, so the page never stops you going back to choose a forge
-  after all.
-
-**Environment variable prefix**
-: A choice: the prefix derived from the project name (`my-app` gives
-  `MY_APP`, so `MY_APP_LOG_LEVEL` overrides `log.level`), which is the
-  default; *None*, so environment variables never override config; or
-  *Other*, which opens a page to type one. The flag takes the value itself
-  and empty means none.
-
-**Configuration** *(always)*
-: The config formats the tool links beyond YAML, each row saying whether it
-  can be written back, and the format of the tool's own config file, chosen
-  from the writable ones linked. Then its config sources, one page each: a kind
-  and a name (empty uses the kind, numbered `file2` and so on when another
-  slot has it), whether the tool needs it to start,
-  whether it may be written, and where it sits against the built-in layers.
-  Choose *No more config sources* to finish. Nothing here says how a source
-  connects: each user sets that with `<tool> init config <name>`. A source
-  left above the embedded defaults records no layer list, and the generator
-  places it below the user's config files.
-
-**Self-update** *(the `update` feature selected)*
-: The release channel, named for the forge chosen on the forge page and its
-  host (*GitLab releases (code.example.com)*): the tool reads that
-  repository's releases; the self-update policy (notify only,
-  prompt, enforce); and the check interval. A self-updating tool cannot be
-  generated without a channel, and the forge is the only channel in this
-  release, so a project that is not hosted on a forge is refused here: go
-  back and deselect Self-Update. A static release channel with no forge is
-  being designed under
-  [#90](https://gitlab.com/phpboyscout/go-tool-base/-/issues/90).
-
-**Chat providers** *(always)*
-: Which `go/chat` provider modules the binary links, recorded as
-  `chat.providers`: a shortcut for wiring, for the tool's own code or for the
-  `ai` feature, and independent of it. Per module: `codex-local` links
-  `chat-openai`, which registers `openai` and `openai-compatible` too. Nothing
-  is ticked unless `ai` was selected on the flags, in which case the default set
-  is; the `ai` feature needs at least one.
-
-**AI defaults** *(the `ai` feature selected)*
-: The default provider and optionally a model, for the AI-based features the
-  `ai` flag switches (`docs ask`, `init ai`). One linked provider is its own
-  default; between several you choose, the wizard never does. The default
-  select narrows to what is ticked. See
-  [chat defaults](../../reference/cli/generate.md#chat-defaults).
-
-**AI endpoint** *(the default is `openai-compatible` or `azure-openai`)*
-: The API endpoint (HTTPS), and for Azure the dated API version.
-
-**AI cloud addressing** *(the default is `gemini-vertex` or `bedrock`)*
-: Optional project and region; the modules fall back to the platform's environment.
-
-**Telemetry** *(the `telemetry` feature selected)*
-: Where usage events and OpenTelemetry data go; both optional.
-
-**MCP** *(the `mcp` feature selected)*
-: The publication mode, compact (three discovery tools, the default) or direct
-  (one native tool per command). The page also lists the built-ins of the
-  selected features, and on `gtb wizard` the project's commands, ticked when
-  they are on the MCP surface. On a new project only the read-only built-ins
-  start ticked.
-
-**Help channel** *(Slack or Teams chosen)*
-: Slack channel and team, or Teams channel and team.
-
-**Release signing** *(the `update` feature selected)*
-: Whether to verify self-update downloads, and if so the WKD email, key
-  source, key id, and whether to require a verified checksum on every update.
-  Requiring a signature is not asked on a first run (it breaks every update
-  until a signed release exists); `--signing-require-signature` and
-  `gtb enable signing --require-signature` set it. Answering No after entering
-  details discards them.
-
-**Ready to generate** *(always, last)*
-: Every answer in one list, then *Generate now* or *Cancel*. Cancel, like
-  ctrl+c, generates nothing; shift+tab goes back to change an answer.
+[The project wizard, screen by screen](../../reference/cli/project-wizard.md)
+explains every question, when it appears and what to choose if you're unsure.
 
 The same wizard runs again on an existing project as
-[`gtb wizard`](../../reference/cli/wizard.md), pre-filled from the manifest;
-there the name is shown rather than asked, there is no destination page, the
-MCP page also lists the project's own commands, and the signing page
-also asks whether to require a signature.
+[`gtb wizard`](../../reference/cli/wizard.md), with your answers filled in.
 
 ### Available Flags
 
