@@ -230,11 +230,13 @@ goreleaser:
 #
 # package-index builds the indexes from what is on the store and signs
 # Release and repomd.xml with the release key, under the goreleaser job's
-# OIDC identity. The store's keys are group variables, which job variables
-# cannot override, so they are kept out of the signer's environment instead.
+# OIDC identity. It reads the store over HTTPS and is given no store keys. env -u
+# keeps any static AWS key from being used in place of that identity.
 #
 # package-publish writes the indexes with the store's keys and no OIDC
-# identity. Run it again after a failure; if it says the indexes moved, run
+# identity. The keys are the group's R2_RELEASE_ variables, mapped in the job to
+# the AWS_ names the script reads, as the goreleaser component does in its own.
+# Run it again after a failure; if it says the indexes moved, run
 # package-index again first. The resource_group keeps two tags apart.
 .package-repositories:
   stage: release
@@ -274,6 +276,9 @@ package-publish:
   needs:
     - job: package-index
       artifacts: true
+  variables:
+    AWS_ACCESS_KEY_ID: "$R2_RELEASE_ACCESS_KEY_ID"
+    AWS_SECRET_ACCESS_KEY: "$R2_RELEASE_SECRET_ACCESS_KEY"
   script:
     - scripts/publish-repos.sh dist/pkgrepo cli/pkg/trustkeys/keys/signing-key-v2.asc "$R2_RELEASE_ENDPOINT/pbs-release-binaries/go-tool-base"
 
