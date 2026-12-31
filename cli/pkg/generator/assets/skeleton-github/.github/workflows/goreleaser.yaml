@@ -51,7 +51,7 @@ jobs:
         with:
           python-version: 3.15.3
       - name: Install documentation tools
-        run: pip install zensical==0.1.7
+        run: pip install zensical==0.1.8
 
       - name: Run GoReleaser (snapshot)
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
@@ -91,7 +91,7 @@ jobs:
         with:
           python-version: 3.15.3
       - name: Install documentation tools
-        run: pip install zensical==0.1.7
+        run: pip install zensical==0.1.8
 {{- if .Signing.SignsReleases }}
 
       # The signs block in .goreleaser.yaml calls sigillum.
