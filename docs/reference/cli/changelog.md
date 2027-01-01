@@ -56,6 +56,8 @@ GTB uses a pure-Go changelog generator (`go tool changelog generate`) to produce
 
 For generated tools, the CI pipeline runs `go tool changelog generate --output CHANGELOG.md` before `go build` so the embed picks it up. The tool is declared as a Go `tool` directive in `go.mod`.
 
+The generator exits non-zero when it can't read the history or write the file, so the build stops instead of embedding no changelog or an old one. The usual cause is a shallow clone, which needs `git fetch --unshallow --tags` or a full checkout in CI (`GIT_DEPTH: "0"` on GitLab, `fetch-depth: 0` on GitHub). Outside a git repository, such as in a source archive, it prints a warning and exits 0.
+
 The same `pkg/cmd/root/generate.go` carries `go tool docs --project-root ../../.. --target-dir pkg/cmd/root/assets`, which fills `assets/docs` for the `docs` command; `go generate ./...` runs both, and the generated release pipeline runs it before every build. A project generated before the docs directive existed gains it on its next `regenerate project`.
 
 ## Integration with Update
