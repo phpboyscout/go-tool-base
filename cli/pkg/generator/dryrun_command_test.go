@@ -143,6 +143,30 @@ func TestGenerateDryRun_LeavesOutAPageAModelWouldRewrite(t *testing.T) {
 	}
 }
 
+func TestRegenerateProjectDryRun_ListsTheDocsPages(t *testing.T) {
+	t.Parallel()
+
+	const page = "docs/reference/cli/deploy.md"
+
+	fs := projectWithDeploy(t)
+	require.NoError(t, fs.Remove("/work/"+page))
+
+	g := newSkeletonGeneratorForTest(t, fs)
+	*g.config = Config{Path: "/work", NonInteractive: true, DryRun: true}
+
+	result, err := g.RegenerateProjectDryRun(context.Background())
+	require.NoError(t, err)
+	assert.Contains(t, pathsOf(result.Created), page)
+
+	g = newSkeletonGeneratorForTest(t, fs)
+	*g.config = Config{Path: "/work", NonInteractive: true}
+	require.NoError(t, g.RegenerateProject(context.Background()))
+
+	written, err := afero.Exists(fs, "/work/"+page)
+	require.NoError(t, err)
+	assert.True(t, written, "the real run writes the page the preview named")
+}
+
 // No model is set up here, so the run writes the page again itself.
 func TestRegenerateProjectDryRun_ListsAPageUpdateDocsRewrites(t *testing.T) {
 	t.Parallel()
