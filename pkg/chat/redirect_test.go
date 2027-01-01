@@ -1,11 +1,13 @@
 package chat
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,7 +45,11 @@ func post(t *testing.T, url string) (int, error) {
 	settings, err := SettingsFromProps(&props.Props{}, gochat.Config{Provider: gochat.ProviderClaude})
 	require.NoError(t, err)
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader("the prompt"))
+	// A redirect loop with no limit would otherwise run for minutes.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader("the prompt"))
 	require.NoError(t, err)
 
 	for _, header := range []string{"X-Api-Key", "X-Goog-Api-Key", "Api-Key", "Authorization"} {
@@ -70,7 +76,7 @@ func TestChatClient_RefusesARedirectAwayFromTheEndpoint(t *testing.T) {
 
 		_, err := post(t, gateway.URL)
 		require.Error(t, err, status)
-		assert.Contains(t, err.Error(), other.URL, status)
+		assert.Contains(t, err.Error(), "from the AI endpoint to "+other.URL, status)
 		assert.Contains(t, errors.FlattenHints(err), "ai.base_url", status)
 
 		other.Close()
