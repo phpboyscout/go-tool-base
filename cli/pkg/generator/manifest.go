@@ -269,6 +269,10 @@ type ManifestCommand struct {
 	RequiredTogether  [][]string        `yaml:"required_together,omitempty"`
 	Flags             []ManifestFlag    `yaml:"flags,omitempty"`
 	Commands          []ManifestCommand `yaml:"commands,omitempty"`
+
+	// unreadHelp names the help fields a scan found set to something it can't
+	// read, so they aren't taken for empty.
+	unreadHelp []string `yaml:"-"`
 }
 
 // ManifestMCPHints is the manifest spelling of [setup.MCPHints]: the display

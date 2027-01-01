@@ -104,7 +104,7 @@ func (g *Generator) RegenerateManifest(ctx context.Context) error {
 		return errors.Newf("failed to read manifest: %w", readErr)
 	}
 
-	m.Commands = mergeScannedCommands(m.Commands, commands)
+	m.Commands = g.mergeScannedCommands(m.Commands, commands)
 
 	// The generated root cmd.go is the source of truth ONLY for name,
 	// description, and release_source. Every other property is manifest-only
@@ -184,7 +184,8 @@ type commandEntry struct {
 //   - hashes, the drift-detection baseline that 0187 D10 taught doctor to read;
 //   - hidden, which the template writes into cmd.go but the extractor never
 //     reads back;
-//   - protected, which is manifest-only and reaches no generated file at all.
+//   - protected, which is manifest-only and reaches no generated file at all;
+//   - help text set to something the scan can't read, such as a function call.
 //
 // Assigning the scan result wholesale discarded every one of them. On keryx
 // that was all 67 command hashes in a single run, leaving nothing tracked and
@@ -198,7 +199,7 @@ type commandEntry struct {
 // A command the scan found but the manifest did not know about picks up the
 // zero value for each of these, which is what a newly-discovered command
 // should have.
-func mergeScannedCommands(existing, scanned []ManifestCommand) []ManifestCommand {
+func (g *Generator) mergeScannedCommands(existing, scanned []ManifestCommand) []ManifestCommand {
 	prior := make(map[string]ManifestCommand, len(existing))
 	for _, cmd := range existing {
 		prior[cmd.Name] = cmd
@@ -213,12 +214,38 @@ func mergeScannedCommands(existing, scanned []ManifestCommand) []ManifestCommand
 		cmd.Hashes = old.Hashes
 		cmd.Hidden = old.Hidden
 		cmd.Protected = old.Protected
-		cmd.Commands = mergeScannedCommands(old.Commands, cmd.Commands)
+		g.keepUnreadHelp(old, &cmd)
+		cmd.Commands = g.mergeScannedCommands(old.Commands, cmd.Commands)
 
 		merged = append(merged, cmd)
 	}
 
 	return merged
+}
+
+// keepUnreadHelp keeps old's help text where the scan couldn't read cmd's.
+// Recorded as empty, it would be wiped from the code by the next regenerate
+// project (#393).
+func (g *Generator) keepUnreadHelp(old ManifestCommand, cmd *ManifestCommand) {
+	for _, field := range cmd.unreadHelp {
+		kept := old.Description
+		if field == "Long" {
+			kept = old.LongDescription
+			cmd.LongDescription = kept
+		} else {
+			cmd.Description = kept
+		}
+
+		message := "can't read a command's help text, so the manifest keeps the text it had"
+		if kept == "" {
+			message = "can't read a command's help text, so the manifest has none and regenerate project would remove it"
+		}
+
+		g.props.Logger.Warn(message, "command", cmd.Name, "field", field,
+			"hint", "set it to a string, or to a constant declared in the same file")
+	}
+
+	cmd.unreadHelp = nil
 }
 
 func (g *Generator) scanCommands(dir string) ([]ManifestCommand, error) {

@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -156,7 +157,7 @@ func unquoteLiteral(raw string) string {
 func resolveText(expr dst.Expr, constants map[string]string) (string, bool) {
 	switch e := expr.(type) {
 	case *dst.BasicLit:
-		return unquoteLiteral(e.Value), true
+		return unquoteLiteral(e.Value), e.Kind == token.STRING
 	case *dst.Ident:
 		text, ok := constants[e.Name]
 
@@ -293,7 +294,11 @@ func (g *Generator) applyCobraLiteralFields(composite *dst.CompositeLit, constru
 			continue
 		}
 
-		val, _ := resolveText(kve.Value, constants)
+		val, read := resolveText(kve.Value, constants)
+		if !read && (key.Name == "Short" || key.Name == "Long") {
+			cmd.unreadHelp = append(cmd.unreadHelp, key.Name)
+		}
+
 		g.processCobraKey(key.Name, val, kve.Value, constructor, cmd)
 	}
 }
@@ -620,8 +625,45 @@ func (g *Generator) detectConfigValidation(path string, cmd *ManifestCommand) {
 	}
 }
 
+// extractConstants are the values the file's constants and variables are
+// declared with, where the source alone gives one.
 func extractConstants(f *dst.File) map[string]string {
-	constants := make(map[string]string)
+	constants, texts := make(map[string]string), make(map[string]string)
+	unread := make(map[string]dst.Expr)
+
+	for name, value := range declaredValues(f) {
+		if lit, ok := value.(*dst.BasicLit); ok && lit.Kind == token.STRING {
+			texts[name] = unquoteLiteral(lit.Value)
+		} else if val, ok := resolveConstantValue(value); ok {
+			constants[name] = val
+		} else {
+			unread[name] = value
+		}
+	}
+
+	// Go lets a constant use one declared after it, so go round until nothing new
+	// can be read.
+	for read := true; read; {
+		read = false
+
+		for name, value := range unread {
+			if text, ok := resolveText(value, texts); ok {
+				texts[name], read = text, true
+
+				delete(unread, name)
+			}
+		}
+	}
+
+	maps.Copy(constants, texts)
+
+	return constants
+}
+
+// declaredValues are the file's top-level constants and variables that are given
+// a value of their own.
+func declaredValues(f *dst.File) map[string]dst.Expr {
+	values := make(map[string]dst.Expr)
 
 	for _, decl := range f.Decls {
 		gd, ok := decl.(*dst.GenDecl)
@@ -636,18 +678,14 @@ func extractConstants(f *dst.File) map[string]string {
 			}
 
 			for i, name := range vs.Names {
-				if i >= len(vs.Values) {
-					continue
-				}
-
-				if val, ok := resolveConstantValue(vs.Values[i]); ok {
-					constants[name.Name] = val
+				if i < len(vs.Values) {
+					values[name.Name] = vs.Values[i]
 				}
 			}
 		}
 	}
 
-	return constants
+	return values
 }
 
 func resolveConstantValue(expr dst.Expr) (string, bool) {

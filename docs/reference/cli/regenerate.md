@@ -232,6 +232,11 @@ trip reproduces the manifest byte for byte. The same rebuild reads `version.go`
 back from the go directive in `go.mod`, and `properties.chat.default` from the
 defaults bundle under `cmd/<name>/chat/assets/`.
 
+`Use`, `Short` and `Long` are read from a string, or from constants and
+variables declared in the same file, joined with `+` or not. A `Use` set to
+anything else stops the run. A `Short` or `Long` set to anything else, such as a
+function call, logs a warning and the manifest keeps the text it had.
+
 A Go file or directory under `pkg/cmd` that cannot be read or parsed stops the
 run before the manifest is written, and the error names it. Without that, the
 manifest would lose the command and everything beneath it. The scan leaves out
