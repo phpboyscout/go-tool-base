@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"gitlab.com/phpboyscout/go/regexutil"
+
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 )
 
@@ -435,6 +437,49 @@ func TestModel_SearchNoResults(t *testing.T) {
 
 	press(m, keyCode(tea.KeyEnter))
 	assert.True(t, m.showSearchResults, "enter with no results does nothing")
+}
+
+func TestModel_RegexSearchSaysWhyAPatternIsRefused(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct{ query, want string }{
+		"syntax":   {"foo(", "not a valid regular expression: missing closing )."},
+		"too long": {strings.Repeat("a", 1021), "too long to search with. The limit is 1020 bytes."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			m := newSizedModel(t)
+			m.useRegex = true
+
+			m.Update(m.performSearch(tt.query)())
+
+			view := strings.Join(strings.Fields(viewContent(m)), " ")
+			assert.Contains(t, view, tt.want)
+			assert.NotContains(t, view, "No results found.")
+
+			m.Update(m.performSearch("zz+top")())
+			assert.Contains(t, viewContent(m), "No results found.", "the next search starts clean")
+		})
+	}
+}
+
+func TestModel_RegexSearchTakesAPatternAtTheLimit(t *testing.T) {
+	t.Parallel()
+
+	m := newSizedModel(t)
+	m.useRegex = true
+
+	m.Update(m.performSearch(strings.Repeat("a", 1020))())
+	assert.Contains(t, viewContent(m), "No results found.")
+}
+
+func TestRefusedPattern(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "That pattern took too long to prepare. Try a simpler one.", refusedPattern("a+", regexutil.ErrPatternCompileTimeout))
+	assert.Equal(t, "That is not a valid regular expression.", refusedPattern("a+", regexutil.ErrPatternInvalid))
+	assert.Equal(t, "That pattern can't be searched for: it is odd.", refusedPattern("a+", errors.New("it is odd")))
 }
 
 func TestModel_RegexSearchWithoutMatch(t *testing.T) {

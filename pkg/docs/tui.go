@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 	"unicode/utf8"
 
@@ -13,6 +14,7 @@ import (
 	"charm.land/glamour/v2"
 	"charm.land/lipgloss/v2"
 
+	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/regexutil"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
@@ -129,6 +131,7 @@ type Model struct {
 	lastQuery         string
 	lastRegex         *regexp.Regexp
 	useRegex          bool
+	searchErr         error
 	searchViewport    viewport.Model
 
 	// Ask state
@@ -361,6 +364,8 @@ func (m *Model) Init() tea.Cmd {
 type SearchResultMessage struct {
 	Results []SearchResult
 	Query   string
+	// err is why a regex query was refused; nothing was searched.
+	err error
 }
 
 // AskResultMsg is a Bubble Tea message carrying the AI Q&A response.
@@ -427,9 +432,9 @@ func (m *Model) performSearch(query string) tea.Cmd {
 			// User-supplied search query — bound compile time against
 			// ReDoS. Closes H-3 from
 			// docs/development/reports/security-audit-2026-04-17.md.
-			re, err := regexutil.CompileBoundedTimeout("(?i)"+query, regexutil.DefaultCompileTimeout)
+			re, err := regexutil.CompileBoundedTimeout(ignoreCase+query, regexutil.DefaultCompileTimeout)
 			if err != nil {
-				return SearchResultMessage{Results: results, Query: query}
+				return SearchResultMessage{Results: results, Query: query, err: err}
 			}
 
 			lastRegex = re
@@ -566,10 +571,11 @@ func (m *Model) handleAskResult(msg AskResultMsg) {
 func (m *Model) handleSearchResultMsg(msg SearchResultMessage) {
 	m.searchResults = msg.Results
 	m.lastQuery = msg.Query
+	m.searchErr = msg.err
 
-	if m.useRegex && msg.Query != "" {
+	if m.useRegex && msg.Query != "" && msg.err == nil {
 		// Bounded compile — see performSearch; same H-3 mitigation.
-		m.lastRegex, _ = regexutil.CompileBoundedTimeout("(?i)"+msg.Query, regexutil.DefaultCompileTimeout)
+		m.lastRegex, _ = regexutil.CompileBoundedTimeout(ignoreCase+msg.Query, regexutil.DefaultCompileTimeout)
 	} else {
 		m.lastRegex = nil
 	}
@@ -1177,6 +1183,39 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) tea.Cmd {
 	return m.handleContentCmd(msg)
 }
 
+const (
+	// ignoreCase is put before every regex query.
+	ignoreCase      = "(?i)"
+	maxRegexpLength = regexutil.MaxPatternLength - len(ignoreCase)
+)
+
+// refusedPattern says why a regex query was not searched for.
+func refusedPattern(query string, err error) string {
+	switch {
+	case errors.Is(err, regexutil.ErrPatternInvalid):
+		return "That is not a valid regular expression" + syntaxReason(query) + "."
+	case errors.Is(err, regexutil.ErrPatternTooLong):
+		return fmt.Sprintf("That pattern is too long to search with. The limit is %d bytes.", maxRegexpLength)
+	case errors.Is(err, regexutil.ErrPatternCompileTimeout):
+		return "That pattern took too long to prepare. Try a simpler one."
+	default:
+		return fmt.Sprintf("That pattern can't be searched for: %v.", err)
+	}
+}
+
+// syntaxReason parses query again, because the refusal quotes the pattern with
+// the flags the search added to it.
+func syntaxReason(query string) string {
+	_, err := syntax.Parse(query, syntax.Perl)
+
+	var bad *syntax.Error
+	if !errors.As(err, &bad) {
+		return ""
+	}
+
+	return ": " + bad.Code.String()
+}
+
 func (m *Model) updateSearchResults() {
 	var s strings.Builder
 
@@ -1188,9 +1227,12 @@ func (m *Model) updateSearchResults() {
 
 	s.WriteString("\n\n")
 
-	if len(m.searchResults) == 0 {
+	switch {
+	case m.searchErr != nil:
+		s.WriteString(refusedPattern(m.lastQuery, m.searchErr))
+	case len(m.searchResults) == 0:
 		s.WriteString("No results found.")
-	} else {
+	default:
 		for i, res := range m.searchResults {
 			cursor := " "
 			if i == m.searchCursor {
