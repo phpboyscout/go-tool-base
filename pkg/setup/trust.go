@@ -181,7 +181,7 @@ func saveTrustStore(fs afero.Fs, tool props.Tool, store *trustStore) error {
 		return errors.Wrap(err, "encoding trust store")
 	}
 
-	if err := afero.WriteFile(fs, path, data, filePermTrust); err != nil {
+	if err := replaceFile(fs, path, data); err != nil {
 		return errors.Wrap(err, "writing trust store")
 	}
 

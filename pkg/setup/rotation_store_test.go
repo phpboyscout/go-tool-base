@@ -137,7 +137,29 @@ func TestRotationStore_SaveNamesEveryRevokeItWouldDrop(t *testing.T) {
 // stored one.
 type failingFs struct {
 	afero.Fs
-	failWrite, failRename bool
+	failWrite, failSync, failClose, failRename bool
+}
+
+type failingFile struct {
+	afero.File
+	sync, close bool
+}
+
+func (f failingFile) Sync() error {
+	if f.sync {
+		return errInjected
+	}
+
+	return f.File.Sync()
+}
+
+func (f failingFile) Close() error {
+	err := f.File.Close()
+	if f.close {
+		return errInjected
+	}
+
+	return err
 }
 
 var errInjected = errors.New("injected failure")
@@ -147,7 +169,12 @@ func (f failingFs) OpenFile(name string, flag int, perm os.FileMode) (afero.File
 		return nil, errInjected
 	}
 
-	return f.Fs.OpenFile(name, flag, perm)
+	file, err := f.Fs.OpenFile(name, flag, perm)
+	if err != nil || !strings.HasSuffix(name, ".tmp") {
+		return file, err
+	}
+
+	return failingFile{File: file, sync: f.failSync, close: f.failClose}, nil
 }
 
 func (f failingFs) Rename(oldname, newname string) error {

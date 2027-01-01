@@ -158,12 +158,7 @@ func (s *fileRotationStore) Save(_ context.Context, rec trust.RotationRecord) er
 		return errors.Wrap(err, "creating the config directory for the rotation record")
 	}
 
-	tmp := s.path + ".tmp"
-	if err := afero.WriteFile(s.fs, tmp, data, filePermTrust); err != nil {
-		return errors.Wrap(err, "writing the rotation record")
-	}
-
-	return errors.Wrap(s.fs.Rename(tmp, s.path), "replacing the rotation record")
+	return errors.Wrap(replaceFile(s.fs, s.path, data), "writing the rotation record")
 }
 
 func (s *fileRotationStore) read() (trust.RotationRecord, error) {
