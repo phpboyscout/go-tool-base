@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -140,6 +141,37 @@ func TestGenerateDryRun_LeavesOutAPageAModelWouldRewrite(t *testing.T) {
 
 	for _, path := range changed {
 		assert.False(t, strings.HasPrefix(path, "docs/") && strings.Contains(path, "deploy"), path)
+	}
+}
+
+// An unknown provider makes the model step fail, and a failure is written into
+// the command's file.
+func TestGenerateDryRun_AsksNoModelToWriteTheCommand(t *testing.T) {
+	t.Parallel()
+
+	script := filepath.Join(t.TempDir(), "backup.sh")
+	require.NoError(t, os.WriteFile(script, []byte("echo hi\n"), 0o600))
+
+	for name, cfg := range map[string]Config{
+		"a prompt": {Prompt: "back it up"},
+		"a script": {ScriptPath: script},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			g := newSkeletonGeneratorForTest(t, projectWithDeploy(t))
+			cfg.Path, cfg.NonInteractive, cfg.Name, cfg.Short, cfg.Parent = "/work", true, "backup", "Back up", "root"
+			cfg.AIProvider = "no-such-provider"
+			*g.config = cfg
+
+			result, err := g.GenerateDryRun(context.Background())
+			require.NoError(t, err)
+			require.Contains(t, pathsOf(result.Created), "pkg/cmd/backup/main.go")
+
+			for _, file := range result.Created {
+				assert.NotContains(t, string(file.Content), "AI generation failed", file.Path)
+			}
+		})
 	}
 }
 
