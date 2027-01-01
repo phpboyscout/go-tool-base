@@ -909,12 +909,15 @@ Re-running the command is safe: credentials that already have a target configura
 
 			cancel()
 
+			trust := watchTrust(props)
+
 			result, err := Migrate(cmd.Context(), props, opts)
 			if err != nil {
 				return err
 			}
 
 			PrintResult(cmd.OutOrStdout(), result, opts.DryRun)
+			trust.report(cmd.ErrOrStderr(), props)
 
 			return nil
 		},

@@ -71,11 +71,14 @@ their native types; everything else is stored as a string.`,
 				return nil
 			}
 
+			trust := watchTrust(props)
+
 			if err := applyAndHarden(cmd.Context(), props, change); err != nil {
 				return persistError(err, setup.ConfigDir(props.Tool))
 			}
 
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "set %s = %v\n", key, masker.MaskTree(key, rawVal))
+			trust.report(cmd.ErrOrStderr(), props)
 
 			return nil
 		},

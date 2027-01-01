@@ -177,6 +177,8 @@ func persistEdit(cmd *cobra.Command, props *p.Props, fs afero.Fs, target editTar
 		return errors.WithHintf(err, "your edit is preserved at %s; original left unchanged", tmpPath)
 	}
 
+	trust := watchTrust(props)
+
 	if err := writeConfigAtomic(fs, path, edited); err != nil {
 		return err
 	}
@@ -190,6 +192,7 @@ func persistEdit(cmd *cobra.Command, props *p.Props, fs afero.Fs, target editTar
 	}
 
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "saved %s\n", path)
+	trust.report(cmd.ErrOrStderr(), props)
 
 	return nil
 }

@@ -172,3 +172,35 @@ Feature: Project-local config trust
       | .    | .gtb/config.yaml   |
       | sub  | sub/.gtb/config.yaml |
       | ~    | ~/.gtb/config.yaml |
+
+  Scenario Outline: Changing a trusted project file says that it is no longer trusted
+    Given a project-local config file with:
+      """
+      telemetry:
+        enabled: true
+      log:
+        level: debug
+      """
+    When I run gtb in the project directory with "config trust"
+    Then the exit code is 0
+    When I run gtb in the project directory with "<command>"
+    Then the exit code is 0
+    And stderr contains "no longer trusted"
+    And stderr contains "gtb config trust"
+
+    Examples:
+      | command                   |
+      | config set log.level info |
+      | config unset log.level    |
+
+  Scenario: Setting a value a trusted project file already has keeps it trusted
+    Given a project-local config file with:
+      """
+      log:
+        level: debug
+      """
+    When I run gtb in the project directory with "config trust"
+    Then the exit code is 0
+    When I run gtb in the project directory with "config set log.level debug"
+    Then the exit code is 0
+    And stderr does not contain "no longer trusted"

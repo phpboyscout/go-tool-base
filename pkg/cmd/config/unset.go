@@ -52,9 +52,13 @@ file untouched.`,
 				return errors.Newf("config key %q not found", key)
 			}
 
+			trust := watchTrust(props)
+
 			if err := persistUnset(cmd.Context(), props, key); err != nil {
 				return err
 			}
+
+			trust.report(cmd.ErrOrStderr(), props)
 
 			if ocobra.IsJSONOutput(cmd) {
 				return ocobra.Emit(cmd, output.Response{
