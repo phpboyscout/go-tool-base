@@ -56,7 +56,8 @@ const bindCfgPath = "/etc/bindtool/config.yaml"
 
 // TestBindBoundFlags_RootOption exercises WithBoundFlags end-to-end through the
 // real PersistentPreRunE path: a changed flag overrides config; an unset flag
-// does not (verification plan items 1).
+// does not (verification plan items 1). The flag's name differs from its key, or
+// the hyphen-to-dot convention would bind it anyway.
 func TestBindBoundFlags_RootOption(t *testing.T) {
 	t.Parallel()
 
@@ -67,7 +68,7 @@ func TestBindBoundFlags_RootOption(t *testing.T) {
 	}{
 		{
 			name:     "changed flag overrides config",
-			args:     []string{"--server-port", "9090", "probe"},
+			args:     []string{"--listen", "9090", "probe"},
 			wantPort: 9090,
 		},
 		{
@@ -96,12 +97,12 @@ func TestBindBoundFlags_RootOption(t *testing.T) {
 			}
 
 			portFlags := pflag.NewFlagSet("bound", pflag.ContinueOnError)
-			portFlags.Int("server-port", 0, "server port")
+			portFlags.Int("listen", 0, "server port")
 
 			rootCmd := root.NewCmdRootWithOptions(props,
 				root.WithSubcommands(setup.Wrap("", probe)),
 				root.WithBoundFlags(map[string]*pflag.Flag{
-					"server.port": portFlags.Lookup("server-port"),
+					"server.port": portFlags.Lookup("listen"),
 				}),
 			)
 

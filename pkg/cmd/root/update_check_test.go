@@ -77,10 +77,27 @@ func TestCheckForUpdates_AheadOfTheLatestRelease(t *testing.T) {
 				assert.False(t, result.ShouldExit, run)
 				assert.False(t, log.Contains("a newer"), run)
 				assert.False(t, log.Contains("out of date"), run)
+				assert.Equal(t, "v2.0.0", setup.GetCheckedVersion(props.FS, props.Tool), run)
 				assert.Equal(t, run == "checked", log.Contains("reports v2.0.0 as latest but you are running v3.0.0"), run)
 			}
 		})
 	}
+}
+
+// A binary known not to be the latest counts as behind when the latest version
+// can't be read.
+func TestReportVersionCheck_BehindWhenTheLatestIsUnreadable(t *testing.T) {
+	t.Parallel()
+
+	props := newUpdateProps(t, "v3.0.0", forgetest.New())
+
+	updater, err := setup.NewUpdater(t.Context(), props, "", false)
+	require.NoError(t, err)
+
+	_, err = updater.GetLatestVersionString(t.Context())
+	require.Error(t, err)
+
+	assert.True(t, reportVersionCheck(t.Context(), props, updater, false, "not the latest"))
 }
 
 // TestCheckForUpdates_SkippedWhenDevelopment proves the skip path: a
