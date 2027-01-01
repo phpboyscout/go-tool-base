@@ -384,10 +384,11 @@ go-test-e2e:
 # go-tools: the scaffold targets the toolchain that
 # generated it (go 1.27 today), and only go-tools carries a golangci-lint
 # built against a Go new enough to lint that target; the repo's own lint
-# job runs there for the same reason.
+# job runs there for the same reason. The multiarch tag spares the arm64 runner
+# from emulating amd64 (cicd spec 0151).
 generated-project-builds:
   stage: test
-  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.7.1
+  image: registry.gitlab.com/phpboyscout/images/go-tools:v0.7.1-multiarch
   needs: []
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
