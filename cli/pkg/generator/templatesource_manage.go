@@ -1,10 +1,11 @@
 package generator
 
 // Manifest-editing operations behind the `gtb template {add,update,remove,
-// list}` command group. Each mutates the project manifest's
-// Properties.Templates list and then regenerates so the overlay (and any
-// `replaces:` suppression) is applied or undone. The manifest-edit + regenerate
-// path is the source of truth; these are ergonomics over it.
+// list}` command group. Each changes the project manifest's
+// Properties.Templates list as part of a regenerate, so the overlay (and any
+// `replaces:` suppression) is applied or undone with it, or neither is. The
+// manifest-edit + regenerate path is the source of truth; these are ergonomics
+// over it.
 
 import (
 	"context"
@@ -67,25 +68,9 @@ func (g *Generator) AddTemplateSource(ctx context.Context, ts TemplateSource) er
 		}
 	}
 
-	prior := m.Properties.Templates
-	next := append(append([]TemplateSource{}, prior...), ts)
-
-	if err := g.saveManifestTemplates(next); err != nil {
-		return err
-	}
-
-	// Regenerate validates the overlay actually applies (containment,
-	// denylist, render). On failure, roll the manifest back so a rejected
-	// source does not linger in the manifest.
-	if err := g.RegenerateProject(ctx); err != nil {
-		if rbErr := g.saveManifestTemplates(prior); rbErr != nil {
-			g.props.Logger.Warn("failed to roll back manifest after a rejected template add", "error", rbErr)
-		}
-
-		return err
-	}
-
-	return nil
+	return g.regenerateEdited(ctx, func(m *Manifest) {
+		m.Properties.Templates = append(m.Properties.Templates, ts)
+	})
 }
 
 // UpdateTemplateSource re-resolves a named git source's ref to a new SHA
@@ -104,13 +89,9 @@ func (g *Generator) UpdateTemplateSource(ctx context.Context, name string) error
 	}
 
 	// Clear the pin so resolveGitSource re-resolves the ref to a fresh SHA.
-	m.Properties.Templates[idx].Resolved = ""
-
-	if err := g.saveManifestTemplates(m.Properties.Templates); err != nil {
-		return err
-	}
-
-	return g.RegenerateProject(ctx)
+	return g.regenerateEdited(ctx, func(m *Manifest) {
+		m.Properties.Templates[idx].Resolved = ""
+	})
 }
 
 // RemoveTemplateSource drops a named source from the manifest and regenerates.
@@ -132,19 +113,20 @@ func (g *Generator) RemoveTemplateSource(ctx context.Context, name string) error
 
 	removed := m.Properties.Templates[idx]
 
-	m.Properties.Templates = append(m.Properties.Templates[:idx], m.Properties.Templates[idx+1:]...)
-
-	if err := g.saveFullManifest(m); err != nil {
-		return err
-	}
-
 	// The hashes stay until the regenerate has run: they are how it tells the
 	// source's untouched output, which the skeleton replaces, from an edit.
-	if err := g.RegenerateProject(ctx); err != nil {
+	err = g.regenerateEdited(ctx, func(m *Manifest) {
+		m.Properties.Templates = slices.Delete(m.Properties.Templates, idx, idx+1)
+	})
+	if g.config.DryRun || (err != nil && !errors.Is(err, ErrProjectNotVerified)) {
 		return err
 	}
 
-	return g.forgetOverlayHashes(removed)
+	if forgetErr := g.forgetOverlayHashes(removed); forgetErr != nil {
+		return errors.Join(err, forgetErr)
+	}
+
+	return err
 }
 
 // forgetOverlayHashes drops the hashes of a removed source's files that nothing
@@ -167,23 +149,7 @@ func (g *Generator) forgetOverlayHashes(removed TemplateSource) error {
 	return g.saveFullManifest(m)
 }
 
-// saveManifestTemplates persists only the Properties.Templates list back to the
-// manifest, preserving everything else.
-func (g *Generator) saveManifestTemplates(sources []TemplateSource) error {
-	manifestPath := ManifestPathFor(g.config.Path)
-
-	m, err := g.decodeManifestFile(manifestPath)
-	if err != nil {
-		return err
-	}
-
-	m.Properties.Templates = sources
-
-	return g.marshalManifestFile(manifestPath, m)
-}
-
-// saveFullManifest persists the whole manifest (used by remove, which also
-// edits Hashes).
+// saveFullManifest persists the whole manifest.
 func (g *Generator) saveFullManifest(m *Manifest) error {
 	return g.marshalManifestFile(ManifestPathFor(g.config.Path), m)
 }
