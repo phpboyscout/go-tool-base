@@ -1,55 +1,73 @@
 ---
 title: Framework Comparison
-description: Compare Go Tool Base (GTB) with Cobra, Viper, urfave/cli, and understand the "wrong comparisons".
-date: 2026-03-23
+description: How Go Tool Base (GTB) compares with Cobra, Viper and urfave/cli, with versions and sources, and when to pick fang, kong or go-selfupdate instead.
+date: 2027-01-01
 tags: [comparison, overview, alternative]
 authors: [Matt Cockayne <matt@phpboyscout.com>]
 ---
 
 # Framework Comparison
 
-To understand where **Go Tool Base (GTB)** fits in the Go ecosystem, it helps to compare it directly to existing command-line routing libraries and utility frameworks.
+GTB is a framework for a whole tool: commands, config, self-update, documentation and a project generator. The libraries below each do one part of that, and GTB itself uses [Cobra](https://github.com/spf13/cobra) for commands. Pick GTB when you want the parts already joined up. Pick a library when you need only one.
+
+Checked on 1 January 2027 against these releases:
+
+| Project | Version | What it says it does |
+| :--- | :--- | :--- |
+| `flag` | Go 1.27 | [package documentation](https://pkg.go.dev/flag) |
+| Cobra | [v1.10.2](https://github.com/spf13/cobra/releases/tag/v1.10.2) | [README](https://github.com/spf13/cobra/blob/v1.10.2/README.md) |
+| Viper | [v1.21.0](https://github.com/spf13/viper/releases/tag/v1.21.0) | [README](https://github.com/spf13/viper/blob/v1.21.0/README.md) |
+| urfave/cli | [v3.17.1](https://github.com/urfave/cli/releases/tag/v3.17.1) | [README](https://github.com/urfave/cli/blob/v3.17.1/README.md) |
+| cli-altsrc | [v3.1.0](https://github.com/urfave/cli-altsrc/releases/tag/v3.1.0) | [README](https://github.com/urfave/cli-altsrc/blob/v3.1.0/README.md) |
+| GTB | [v0.59.1](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.1) | this site |
 
 ## The Feature Grid
 
-This grid compares GTB against the most common tools developers consider when starting a new CLI project in Go.
+"Add-on" means a separate module from the same project or its author. "Not included" means the README or package documentation linked above doesn't offer it. You can still write it yourself or add another library.
 
-| Feature / Capability | `flag` (stdlib) | Cobra + Viper | `urfave/cli` | **GTB** |
+| Capability | `flag` | Cobra + Viper | urfave/cli | **GTB** |
 | :--- | :--- | :--- | :--- | :--- |
-| **Command Routing** | Manual | ✅ Built-in | ✅ Built-in | ✅ Built-in |
-| **Nested Subcommands** | ❌ None | ✅ Supported | ✅ Supported | ✅ Supported |
-| **Config File Loading** | Manual | Manual (Viper API) | ❌ None | ✅ Built-in |
-| **Asset Embedding** | ❌ None | ❌ None | ❌ None | ✅ `Props.Assets` |
-| **Auto-Updating** | ❌ None | ❌ None | ❌ None | ✅ `update` command |
-| **Version Syncing (VCS)** | ❌ None | ❌ None | ❌ None | ✅ `version` command |
-| **TUI Documentation** | ❌ None | ❌ None | ❌ None | ✅ `docs` command |
-| **AI Question & Answer** | ❌ None | ❌ None | ❌ None | ✅ `docs ask` |
-| **Agentic AI Tools** | ❌ None | ❌ None | ❌ None | ✅ Agent loop orchestration |
-| **MCP Server Export** | ❌ None | ❌ None | ❌ None | ✅ `mcp` command |
-| **Project Scaffolding** | ❌ None | cobra-cli (Basic) | ❌ None | ✅ Full Skeleton Gen |
-| **Testable Interfaces / DI** | ❌ None | Partial | ❌ None | ✅ `Props` Injection |
+| **Subcommands** | By hand, with a [`FlagSet`](https://pkg.go.dev/flag#FlagSet) for each | [Yes](https://github.com/spf13/cobra/blob/v1.10.2/README.md) | [Yes](https://github.com/urfave/cli/blob/v3.17.1/README.md) | [Yes, through Cobra](../how-to/nested-subcommands.md) |
+| **Config files** | Not included | [Add-on: Viper](https://github.com/spf13/viper/blob/v1.21.0/README.md) reads JSON, TOML, YAML, HCL, INI, envfile and Java properties | [Add-on: cli-altsrc](https://github.com/urfave/cli-altsrc/blob/v3.1.0/README.md) reads flags from JSON, YAML and TOML ([example](https://cli.urfave.org/v3/examples/flags/value-sources/)) | [Yes](../how-to/configure-the-config-stack.md): YAML, and other formats you link |
+| **Man pages** | Not included | [Yes](https://github.com/spf13/cobra/blob/v1.10.2/README.md) | [Add-on: cli-docs](https://github.com/urfave/cli-docs) | [Yes](../explanation/components/docs.md#man-page-generation) |
+| **Self-update** | Not included | Not included | Not included | [`update`](../reference/cli/update.md) |
+| **Check for a newer release** | Not included | Not included | Not included | [`version`](../reference/cli/version.md) |
+| **Documentation browser** | Not included | Not included | Not included | [`docs`](../reference/cli/docs.md) |
+| **Questions answered from the docs by AI** | Not included | Not included | Not included | [`docs ask`](../reference/cli/docs.md) |
+| **MCP server** | Not included | Not included | Not included | [`mcp`](../reference/cli/mcp.md) |
+| **Project generator** | Not included | [Add-on: cobra-cli](https://github.com/spf13/cobra-cli/blob/v1.3.0/README.md) creates an application and adds commands | Not included | [`gtb generate`](../reference/cli/generate.md) creates a project with config, tests and release pipelines, and can regenerate it |
 
 ---
 
-## Narrative Comparisons
+## When to Pick Something Else
 
-### GTB vs. Cobra & Viper
+### Cobra, with or without Viper
 
-**Cobra** is an industry-standard library for parsing and routing CLI commands. **Viper** manages configuration loading. Both are phenomenal libraries: GTB uses Cobra internally, and for configuration it goes a step further: the extracted [go/config](https://config.go.phpboyscout.uk) module replaces Viper with a layered Store that keeps reads coherent under reload, preserves your comments when it writes, and can tell you exactly which layer supplied any value.
+Pick [Cobra](https://github.com/spf13/cobra) when you want command routing and would rather choose the rest yourself. Add [Viper](https://github.com/spf13/viper) for config files, environment variables and remote config.
 
-**The Difference:** If you use Cobra and Viper directly, you are essentially buying the raw materials to build a house. You still have to figure out how to wire configuration into Cobra's commands securely, how to structure your files, how to implement auto-updates across multiple OS architectures, and how to distribute documentation.
+GTB uses Cobra, so a Cobra command works in a GTB tool. For config it uses [go/config](https://config.go.phpboyscout.uk) instead of Viper. What GTB adds is the wiring between the parts, and its opinions about how they fit.
 
-**GTB is the fully built house.** It provides a heavily structured, opinionated implementation of the Cobra command router seamlessly integrated with the go/config Store. It gives you the destination: the unified `Props` container, the filesystem abstractions (`afero`), the unified logger abstraction (with charmbracelet as the default backend), and the AI service layer, pre-wired and ready for production logic.
+### urfave/cli
 
-### GTB vs. urfave/cli
+Pick [urfave/cli](https://cli.urfave.org) when you want commands, flags and shell completion with no dependencies beyond the standard library. Its flags can read environment variables and plain files. With [cli-altsrc](https://github.com/urfave/cli-altsrc) they can also read JSON, YAML and TOML.
 
-`urfave/cli` is a fantastic, lightweight CLI framework for Go. It is excellent for simple, single-purpose utilities.
+### fang
 
-**The Difference:** GTB goes far beyond routing. `urfave/cli` does not provide an application lifecycle, embedded assets, robust configuration management from multiple sources, or native AI integrations. GTB is built for complex, enterprise-grade developer tooling that requires a comprehensive "Micro-RAD" scaffolding approach.
+Pick [fang](https://github.com/charmbracelet/fang/blob/v2.1.0/README.md) (v2.1.0) when you have a Cobra application and want it to look better. It adds styled help and errors, a `--version` flag, a man page command and shell completion. Its authors call it small and experimental. It has no config, self-update or generator.
 
-### GTB vs. The Go Standard Library (`flag`)
+### kong
 
-The Go standard library's `flag` package operates globally, lacks built-in support for nested subcommands without complex hackery, and requires entirely manual implementation for features like ENV var overrides or configuration file parsing. `flag` is appropriate for 50-line single-file scripts; GTB is built for long-living, team-maintained software products.
+Pick [kong](https://github.com/alecthomas/kong/blob/v1.17.0/README.md) (v1.17.0) when you would rather describe the command line as Go structs and tags than build it with calls. It loads defaults from JSON files, and [YAML, TOML and HCL](https://github.com/alecthomas/kong/blob/v1.17.0/README.md#configurationloader-paths---load-defaults-from-configuration-files) through add-ons. GTB can't use a kong command line, because it is built on Cobra.
+
+### go-selfupdate
+
+Pick [go-selfupdate](https://github.com/creativeprojects/go-selfupdate/blob/v1.7.2/README.md) (v1.7.2) when self-update is the only thing you need. It is a library you call from any Go program. It finds the latest release on GitHub, GitLab, Gitea or an HTTP server, checks a hash or signature, and puts the old binary back if the update fails.
+
+GTB's [`update`](../reference/cli/update.md) comes as a finished command, with its own [signature checks and key rotation](../how-to/secure-releases.md).
+
+### The standard library's `flag`
+
+Pick [`flag`](https://pkg.go.dev/flag) for a small program with a few options. It needs no dependency. Subcommands, config files and environment variables are yours to write.
 
 ---
 

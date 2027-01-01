@@ -19,7 +19,7 @@ It provides the "batteries included" experience of a macro-framework (like Rails
 - **A full-lifecycle application framework** for Go: covering configuration, versioning, auto-updates, embedded documentation, error handling, and AI integration.
 - **A framework for three shapes of application**: command-line tools, long-running processes and binaries with their own UI, often all in one binary. Every shape gets the same built-in commands (`init`, `version`, `update`, `doctor`, `docs`, `mcp`).
 - **A dependency injection container**: the `Props` struct orchestrates services (config, assets, logging, VCS, AI) and is explicitly passed to commands for ultimate testability.
-- **A scaffold and generator**: `gtb generate skeleton` creates a ready-to-ship, robustly structured project in seconds.
+- **A scaffold and generator**: `gtb generate project` creates a ready-to-ship, robustly structured project in seconds.
 - **A service supervisor**: long-running work registers with [go/controls](https://controls.go.phpboyscout.uk) for ordered start-up, health probes and graceful shutdown, and a run with no terminal attached (systemd, a container, cron) starts without prompting anyone.
 
 ## ❌ What GTB is NOT
@@ -34,7 +34,7 @@ It provides the "batteries included" experience of a macro-framework (like Rails
 ## 🚀 Key Advantages & "Wow" Factors
 
 1. **Integrated AI Assistant (`docs ask`)**  
-   Your tool ships with a built-in expert. Users ask questions in natural language, and the AI answers using only your embedded docs, zero hallucination by design.
+   Your tool ships with a built-in expert. Users ask questions in natural language. The AI is given your embedded docs, and told to answer only from them and to say so when they don't cover the question. That makes invented answers less likely. It can't rule them out.
 2. **Autonomous Tool Calling (Agentic Workflows)**  
    The AI can call local Go functions, inspect state, and iterate. This allows for true ReAct-style agent loops, not just text generation.
 3. **Built-in Lifecycle Management**  

@@ -41,7 +41,7 @@ hide:
 Before diving into code, we highly recommend reading our positioning guides to understand if GTB is the right fit for your next project:
 
 - **[What is GTB?](about/why-gtb.md)**: Core philosophy, "IS / IS NOT" framing, and the 8 key advantages.
-- **[Framework Comparison](about/comparison.md)**: Direct comparisons with Cobra, Viper, urfave/cli, and web frameworks.
+- **[Framework Comparison](about/comparison.md)**: How GTB compares with Cobra, Viper and urfave/cli, and when to pick fang, kong or go-selfupdate instead.
 - **[Coming from other Ecosystems?](about/coming-from-other-ecosystems.md)**: A translation guide for developers migrating from PHP (Laravel), Ruby (Rails), or Python (Django).
 
 ## Where the documentation lives
