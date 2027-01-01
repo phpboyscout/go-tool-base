@@ -1179,11 +1179,11 @@ func (s *SelfUpdater) resolveTargetPath(ctx context.Context) (string, error) {
 	// os.Executable already gives an authoritative path. A PATH lookup
 	// failure (e.g. running ./mytool, or the tool isn't on PATH) is not
 	// fatal — fall back to the running executable. Only prompt when the
-	// lookup succeeded AND resolved to a different path.
+	// lookup succeeded AND led to a different binary.
 	execPath, lookErr := s.execLookPath(s.Tool.Name)
-	pathsDiffer := lookErr == nil && targetPath != execPath
+	otherInstall := lookErr == nil && !sameInstall(targetPath, execPath)
 
-	if !pathsDiffer {
+	if !otherInstall {
 		return targetPath, nil
 	}
 
@@ -1214,6 +1214,20 @@ func (s *SelfUpdater) resolveTargetPath(ctx context.Context) (string, error) {
 	}
 
 	return targetPath, nil
+}
+
+// sameInstall reports whether two paths lead to one binary, as they do where
+// /usr/sbin is a link to /usr/bin. Two hard links are two installs: an update
+// replaces one and leaves the other.
+func sameInstall(a, b string) bool {
+	if a == b {
+		return true
+	}
+
+	realA, errA := filepath.EvalSymlinks(a)
+	realB, errB := filepath.EvalSymlinks(b)
+
+	return errA == nil && errB == nil && realA == realB
 }
 
 // ErrManagedInstall is a binary a package manager installed. Replacing it
