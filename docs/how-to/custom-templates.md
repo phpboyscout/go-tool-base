@@ -15,6 +15,8 @@ A template **source** is a directory tree (a local folder or a git repo). The ge
 - A path that does **not** exist in the skeleton **adds** a file.
 - A path that **also** exists in the skeleton **overwrites** it: your deviation wins, unless you have edited the project's copy. gtb asks about that one, and keeps it when there is nobody to ask.
 
+A file whose first line starts with `#!` is created executable. Regenerating a file that exists leaves its mode alone.
+
 Two reserved root meta files are **never rendered**: `README.md` (a human explainer of the set) and `gtb-template.yaml` (the descriptor).
 
 A source's version control directories (`.git`, `.hg`, `.svn`, `.bzr`, `.jj`) are skipped too, at any depth, so you can point at a git checkout. A new commit in it does not count as drift unless a file changed.

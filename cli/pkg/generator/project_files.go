@@ -94,7 +94,7 @@ func (p projectFiles) render(path string, owner fileOwner, content []byte) (conf
 }
 
 // renderTracked is render for a skeleton or template file, whose hash the
-// caller holds. Some are scripts the project runs, so they are executable.
+// caller holds.
 func (p projectFiles) renderTracked(path, storedHash string, content []byte) (conflictDecision, error) {
 	relPath, err := p.contain(path)
 	if err != nil {
@@ -106,7 +106,17 @@ func (p projectFiles) renderTracked(path, storedHash string, content []byte) (co
 		return decision, nil
 	}
 
-	return decision, p.write(path, content, os.ModePerm)
+	return decision, p.write(path, content, trackedFileMode(content))
+}
+
+// trackedFileMode is the mode a skeleton or template file is created with. A
+// script's first line says it's one, whatever a template source calls it.
+func trackedFileMode(content []byte) os.FileMode {
+	if bytes.HasPrefix(content, []byte("#!")) {
+		return executableFileMode
+	}
+
+	return DefaultFileMode
 }
 
 // renderCalledMain creates a missing main.go that other files in its folder

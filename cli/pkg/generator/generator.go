@@ -25,6 +25,8 @@ import (
 const (
 	DefaultFileMode = 0o644
 	DefaultDirMode  = 0o755
+
+	executableFileMode = 0o755
 )
 
 // CICD component pins for the scaffolded GitLab pipeline.
