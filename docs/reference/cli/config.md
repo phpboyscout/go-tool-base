@@ -101,7 +101,8 @@ input that ends before an answer, aborts and leaves the file untouched. In a
 non-interactive session (CI, a pipe) it warns and proceeds. The write is never
 blocked outright (a project-local secret can be deliberate) but prefer
 env-var or OS-keychain storage (see the tool's `init`) for anything sensitive.
-A credential is recognised by a token-shaped value or a known credential key;
+A credential is recognised by its value or its key, with the same list of names that
+[masking](../../explanation/components/config/index.md#sensitive-value-masking) uses;
 env-var and keychain *references* (`…​.env`, `…​.keychain`) are not secrets and
 never trip the warning.
 
@@ -178,8 +179,8 @@ preserved at a reported temp-file path so nothing is lost.
 ### `config list`
 
 List all resolved configuration values, sorted alphabetically. Sensitive values are masked:
-the credential registry's literal keys, leaves that name a token, password or secret, and
-values shaped like a known token. Pointer keys such as `github.auth.env` (a variable name)
+the credential registry's literal keys, keys and sections that name a token, password or secret,
+and values that are a token or name one. Pointer keys such as `github.auth.env` (a variable name)
 and settings such as `gitlab.ssh.key.type` are shown in full; see
 [sensitive-value masking](../../explanation/components/config/index.md#sensitive-value-masking).
 

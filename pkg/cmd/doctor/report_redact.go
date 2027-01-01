@@ -6,6 +6,7 @@ import (
 
 	"gitlab.com/phpboyscout/go/redact"
 
+	"gitlab.com/phpboyscout/go-tool-base/internal/secretname"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/credentialposture"
 )
 
@@ -13,28 +14,9 @@ import (
 // malformed or unexpected value type can never leak.
 const redactedSentinel = "<redacted>"
 
-// credentialKeySuffixes are dotted-key endings that always name a secret. They
-// mirror the shapes literalCredentialKeys enumerates
-// (`*.api.key`, `*.auth.value`, `bitbucket.app_password`).
-var credentialKeySuffixes = []string{
-	".api.key",
-	".auth.value",
-	".app_password",
-	".password",
-	".secret",
-	".token",
-}
-
-// credentialKeySegments are final key segments that always name a secret,
-// regardless of their parent path.
-var credentialKeySegments = map[string]struct{}{
-	"token":        {},
-	"secret":       {},
-	"password":     {},
-	"app_password": {},
-	"apikey":       {},
-	"api_key":      {},
-}
+// forgeLiteralSuffix ends a forge's literal credential, which the report hides
+// for a forge nothing declared too.
+const forgeLiteralSuffix = ".auth.value"
 
 // isCredentialKey reports whether a dotted config key names a credential, so its
 // value must be dropped wholesale (sentinel) rather than value-redacted.
@@ -52,22 +34,11 @@ func isCredentialKey(keyPath string) bool {
 		}
 	}
 
-	for _, suffix := range credentialKeySuffixes {
-		if strings.HasSuffix(lk, suffix) {
-			return true
-		}
-	}
-
-	seg := lk
-	if i := strings.LastIndex(lk, "."); i >= 0 {
-		seg = lk[i+1:]
-	}
-
-	if _, ok := credentialKeySegments[seg]; ok {
+	if strings.HasSuffix(lk, forgeLiteralSuffix) || secretname.IsKey(lk) {
 		return true
 	}
 
-	return redact.IsSensitiveHeaderKey(seg)
+	return redact.IsSensitiveHeaderKey(lk[strings.LastIndex(lk, ".")+1:])
 }
 
 // redactValue walks a resolved-config value depth-first and returns a copy in
@@ -101,7 +72,12 @@ func redactValue(keyPath string, v any) any {
 			return redactedSentinel
 		}
 
-		return redact.String(fmt.Sprintf("%v", v))
+		text := redact.String(fmt.Sprintf("%v", v))
+		if secretname.InValue(text) {
+			return redactedSentinel
+		}
+
+		return text
 	}
 }
 

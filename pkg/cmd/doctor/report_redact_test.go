@@ -21,6 +21,11 @@ func TestIsCredentialKey(t *testing.T) {
 		{"x.secret", true},
 		{"y.password", true},
 		{"authorization", true}, // via redact.IsSensitiveHeaderKey
+		{"db.passwd", true},
+		{"tokens.laptop", true},
+		{"tls.private_key", true},
+		{"usage.token_count", false},
+		{"github.auth.env", false},
 		{"log.level", false},
 		{"service.url", false},
 		{"", false},
@@ -48,6 +53,11 @@ func TestRedactValue(t *testing.T) {
 		// must still strip it (defense-in-depth).
 		got := redactValue("notes", "see https://admin:hunter2@example.com")
 		assert.NotContains(t, got, "admin:hunter2")
+	})
+
+	t.Run("a value that names a secret is dropped", func(t *testing.T) {
+		t.Parallel()
+		assert.Equal(t, redactedSentinel, redactValue("notes", "{token: hunter2}"))
 	})
 
 	t.Run("plain scalar is stringified and preserved", func(t *testing.T) {

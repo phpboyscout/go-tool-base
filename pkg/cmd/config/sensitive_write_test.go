@@ -55,6 +55,10 @@ func TestIsSensitiveWrite(t *testing.T) {
 		{"env reference is not a secret", "github.auth.env", "GITHUB_TOKEN", false},
 		{"keychain reference is not a secret", "github.auth.keychain", "tool/github.auth", false},
 		{"ordinary key and value", "log.level", "debug", false},
+		{"a tool's own secret key", "db.passwd", "x", true},
+		{"a key under a section of secrets", "tokens.laptop", "x", true},
+		{"a value that names a secret", "some.field", "{token: x}", true},
+		{"an amount of tokens", "usage.token_count", "42", false},
 	}
 
 	for _, tt := range tests {

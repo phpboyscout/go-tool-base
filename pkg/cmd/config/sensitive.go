@@ -6,28 +6,9 @@ import (
 	"strings"
 
 	"gitlab.com/phpboyscout/go/redact"
+
+	"gitlab.com/phpboyscout/go-tool-base/internal/secretname"
 )
-
-// defaultKeyPatterns are substrings that mark a config key as holding a
-// credential when they appear in its leaf segment. Only the leaf is matched:
-// a credential's pointer keys (auth.env names a variable, auth.keychain names
-// a service/account) share its mid-path and are not secrets, and a literal
-// whose leaf is generic (github.auth.value, bitbucket.username) is the
-// credential registry's to name through WithLiteralKeys.
-var defaultKeyPatterns = []string{
-	"token",
-	"password",
-	"secret",
-	"apikey",
-	"api_key",
-	"auth",
-	"app_password",
-}
-
-// defaultExactLeaves mark a key as sensitive only when they are the whole
-// leaf: "key" as a substring would also mask key types, key sources and key
-// ids (ssh.key.type, update.key_source, signing.key_id), which are settings.
-var defaultExactLeaves = []string{"key"}
 
 var defaultValuePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`ghp_[A-Za-z0-9]{36}`),
@@ -39,7 +20,6 @@ var defaultValuePatterns = []*regexp.Regexp{
 // The zero value is not useful; construct with NewMasker.
 type Masker struct {
 	keyPatterns   []string
-	exactLeaves   []string
 	literalKeys   map[string]struct{}
 	valuePatterns []*regexp.Regexp
 }
@@ -81,8 +61,6 @@ func WithValuePattern(re *regexp.Regexp) MaskerOption {
 // extended by any provided options. Built-in defaults are never mutated.
 func NewMasker(opts ...MaskerOption) *Masker {
 	m := &Masker{
-		keyPatterns:   append([]string(nil), defaultKeyPatterns...),
-		exactLeaves:   append([]string(nil), defaultExactLeaves...),
 		literalKeys:   map[string]struct{}{},
 		valuePatterns: append([]*regexp.Regexp(nil), defaultValuePatterns...),
 	}
@@ -94,13 +72,13 @@ func NewMasker(opts ...MaskerOption) *Masker {
 	return m
 }
 
-// IsSensitive reports whether key names a declared literal, whether its leaf
-// segment looks like a credential, or whether value matches a known token
-// shape. A value pattern applies whatever the key, so a token pasted into a
-// pointer key is still masked.
+// IsSensitive reports whether key names a declared literal or a secret, or
+// whether value matches a known token shape or names a secret of its own. The
+// value is checked whatever the key, so a token pasted into a pointer key is
+// still masked.
 func (m *Masker) IsSensitive(key, value string) bool {
 	lowerKey := strings.ToLower(key)
-	if _, ok := m.literalKeys[lowerKey]; ok {
+	if _, ok := m.literalKeys[lowerKey]; ok || secretname.IsKey(key) {
 		return true
 	}
 
@@ -115,20 +93,18 @@ func (m *Masker) IsSensitive(key, value string) bool {
 		}
 	}
 
-	for _, exact := range m.exactLeaves {
-		if leaf == exact {
-			return true
-		}
-	}
-
 	for _, re := range m.valuePatterns {
 		if re.MatchString(value) {
 			return true
 		}
 	}
 
-	return false
+	return namesSecret(value)
 }
+
+// namesSecret leaves out a part that redact hides by itself, so the rest of a
+// URL stays readable.
+func namesSecret(value string) bool { return secretname.InValue(redact.String(value)) }
 
 // maskTailLen is the number of trailing characters kept visible when masking.
 const maskTailLen = 4

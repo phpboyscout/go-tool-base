@@ -6,10 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/cmd/config"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 const nestedConfig = `log:
@@ -71,7 +73,7 @@ func TestConfigOutput_MasksInsideSectionsAndLists(t *testing.T) {
 		shown  []string
 		hidden []string
 	}{
-		"list":                  {args: []string{"list"}, shown: []string{"info", "GITHUB_TOKEN", "first", "two.example.org", "git.example.org", "section-member"}},
+		"list":                  {args: []string{"list"}, shown: []string{"info", "GITHUB_TOKEN", "first", "two.example.org", "git.example.org"}, hidden: []string{"section-member"}},
 		"a section":             {args: []string{"get", "github"}, shown: []string{"GITHUB_TOKEN", "git.example.org"}},
 		"a section, upper case": {args: []string{"get", "GITHUB"}},
 		"a sensitive section":   {args: []string{"get", "github.auth"}, hidden: []string{"GITHUB_TOKEN"}},
@@ -94,6 +96,61 @@ func TestConfigOutput_MasksInsideSectionsAndLists(t *testing.T) {
 				assert.Contains(t, out, shown)
 			}
 		})
+	}
+}
+
+func TestConfigOutput_EveryCommandMasksTheSameValues(t *testing.T) {
+	t.Parallel()
+
+	const secret = "hunter22-example"
+
+	masked := map[string]string{
+		"db.passwd": secret, "db.pwd": secret, "x.token.y": secret,
+		"x.header": "Bearer " + secret, "x.inline": "{token: " + secret + "}",
+	}
+	shown := map[string]string{
+		"usage.token_count": "4201", "chat.max_tokens": "4202", "book.author": "someone",
+		"x.token.env": "THE_TOKEN", "x.token.keychain": "tool/x",
+	}
+
+	run := func(build func(*props.Props, *config.Masker) *cobra.Command, yaml string, args ...string) string {
+		cmd := build(newTestProps(t, yaml), nil)
+
+		var buf bytes.Buffer
+
+		cmd.SetOut(&buf)
+		cmd.SetArgs(args)
+		require.NoError(t, cmd.Execute())
+
+		return buf.String()
+	}
+
+	check := func(key, value string, hidden bool) {
+		section, leaf, _ := strings.Cut(key, ".")
+		yaml := section + ": {" + strings.ReplaceAll(leaf, ".", ": {") + ": '" + value + "'" + strings.Repeat("}", strings.Count(key, "."))
+
+		p, _, _ := newFileConfig(t, "log:\n  level: info\n")
+		setCmd := func(*props.Props, *config.Masker) *cobra.Command { return config.NewCmdSet(p, nil) }
+
+		for name, out := range map[string]string{
+			"get":  run(config.NewCmdGet, yaml, key),
+			"list": run(config.NewCmdList, yaml),
+			"set":  run(setCmd, yaml, key, value),
+		} {
+			if hidden {
+				assert.NotContains(t, out, secret, "config %s %s", name, key)
+			} else {
+				assert.Contains(t, out, value, "config %s %s", name, key)
+			}
+		}
+	}
+
+	for key, value := range masked {
+		check(key, value, true)
+	}
+
+	for key, value := range shown {
+		check(key, value, false)
 	}
 }
 

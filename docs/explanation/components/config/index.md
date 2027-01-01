@@ -629,18 +629,24 @@ list` render secrets as `****<tail>` using three independent strategies:
    not: `github.auth.env` holds the *name* of an environment variable and
    `github.auth.keychain` a service/account reference, and a listing that hides them
    cannot show where a credential comes from.
-2. **Key-name matching**: the leaf segment of the dotted key against `token`,
-   `password`, `secret`, `apikey`, `api_key`, `auth`, `app_password`, plus `key` when it
-   is the whole leaf. Only the leaf counts, so `gitlab.ssh.key.type`, `update.key_source`
-   and `signing.key_id` are settings and stay readable.
-3. **Value-content matching**: the value against known token patterns (e.g. `ghp_…`,
-   `github_pat_…`), whatever the key, so a token pasted into a pointer key is still hidden.
+2. **Names that mean a secret**: one list (`internal/secretname`), shared with `doctor report`
+   and the warning `config set` gives before writing a credential to a project file.
+    - The last part of the key contains `token`, `password`, `passwd`, `pwd`, `passphrase`,
+      `secret`, `api_key` or `auth`, or ends in `private_key` or `access_key`.
+    - The last part is exactly `key`, `pass`, `bearer`, `credential` or `credentials`.
+    - The key sits in a section whose name ends in a word from the first point, apart from
+      `auth`. So `tokens.laptop` and `db.password.main` are masked.
+
+   Names that only look alike stay readable: a key ending in `.env` or `.keychain`, which says
+   where a secret is kept, amounts such as `token_count` and `max_tokens`, `author`, and settings
+   such as `gitlab.ssh.key.type`, `update.key_source` and `signing.key_id`.
+3. **Value-content matching**: whatever the key, a known token pattern (e.g. `ghp_…`,
+   `github_pat_…`), a `Bearer …` value, or text that names a secret of its own, such as
+   `{token: …}` or `password=…`.
 
 Each value inside a section or a list is masked by its own full key, so `config get github`
 hides `github.auth.value` and shows `github.auth.env`. When the key you ask for, or a list, is
-itself sensitive, everything under it is masked. A section inside the one you ask for is not
-treated that way: with `tokens.laptop` set, `config get tokens` hides the value, and
-`config list` shows it, because `laptop` is not a sensitive name.
+itself sensitive, everything under it is masked, pointers included.
 
 Any other value goes through [`redact.String`](../redact.md), which hides a credential inside a
 URL. It can also change an ordinary value that looks like one: `--key=/etc/k.pem` prints as

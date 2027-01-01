@@ -15,6 +15,7 @@ import (
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/redact"
 
+	"gitlab.com/phpboyscout/go-tool-base/internal/secretname"
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
@@ -236,17 +237,17 @@ func isProjectLocalConfig(path, toolName string) bool {
 // isSensitiveWrite reports whether writing value under key would place a
 // credential in the file. Two independent signals: the value matches a known
 // credential shape (redact rewrites it — sk-/ghp_/AIza/glpat- prefixes, JWTs,
-// long opaque tokens), or the key is one GTB recognises as a literal-credential
-// slot (the migrate catalogue). The value signal catches secrets under a
-// downstream tool's own keys; the key signal catches a short or unusual secret
-// under a known slot. Reference-mode keys (.env, .keychain) hold an env-var
+// long opaque tokens, or it names a secret itself), or the key does: a
+// literal-credential slot (the migrate catalogue) or a secret's name. The value
+// signal catches secrets under a downstream tool's own keys; the key signal
+// catches a short or unusual secret. Reference-mode keys (.env, .keychain) hold an env-var
 // name or keychain locator, not a secret, so neither signal fires for them.
 func isSensitiveWrite(key, value string) bool {
-	if redact.String(value) != value {
+	if redact.String(value) != value || namesSecret(value) {
 		return true
 	}
 
-	return isKnownCredentialKey(key)
+	return isKnownCredentialKey(key) || secretname.IsKey(key)
 }
 
 // isKnownCredentialKey reports whether key is one GTB recognises as holding a
