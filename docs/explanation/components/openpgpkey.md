@@ -8,13 +8,13 @@ authors: [Matt Cockayne <matt@phpboyscout.com>]
 
 # `openpgpkey`
 
-!!! info "Extracted into the signing module"
+!!! info "Extracted into the signing-openpgp module"
     This package was extracted from go-tool-base. It now lives in the
-    standalone, independently-versioned **signing** module at
-    **`gitlab.com/phpboyscout/go/signing/openpgpkey`** (v0.1.0).
-    go-tool-base consumes it as an ordinary dependency.
+    standalone, independently-versioned **signing-openpgp** module at
+    **`gitlab.com/phpboyscout/go/signing-openpgp/openpgpkey`**. The copy in
+    `go/signing` is deprecated and will be removed.
 
-    - **API reference:** [pkg.go.dev/gitlab.com/phpboyscout/go/signing/openpgpkey](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing/openpgpkey)
+    - **API reference:** [pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/openpgpkey](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/openpgpkey)
     - **Module documentation:** [signing.go.phpboyscout.uk](https://signing.go.phpboyscout.uk)
 
     The change is relevant to anyone writing Go against the package.
@@ -30,7 +30,7 @@ of `sigillum sign` (the per-release `checksums.txt` → `checksums.txt.sig` step
 The full API reference, algorithm/version details, reproducibility notes, and
 worked examples live in the
 [signing module documentation](https://signing.go.phpboyscout.uk) and on
-[pkg.go.dev](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing/openpgpkey).
+[pkg.go.dev](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/openpgpkey).
 
 For the operator-facing recipes, see:
 

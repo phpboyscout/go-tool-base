@@ -1,6 +1,6 @@
 ---
 title: "Signature Verification, Trust Anchors & Key Resolvers"
-description: "Phase 2 self-update signature verification: an immutable TrustSet with a minimum-strength policy, a detached-signature verifier, and a pluggable KeyResolver chain (embedded, WKD, composite cross-check) that diffuses the signing trust anchor away from the VCS. The verification primitives now live in the standalone signing/verify module; gtb consumes them."
+description: "Phase 2 self-update signature verification: an immutable TrustSet with a minimum-strength policy, a detached-signature verifier, and a pluggable KeyResolver chain (embedded, WKD, composite cross-check) that diffuses the signing trust anchor away from the VCS. The verification primitives now live in the standalone signing-openpgp/verify module; gtb consumes them."
 date: 2026-05-21
 tags: [component, security, signing, self-update, openpgp, wkd]
 authors: [Matt Cockayne <matt@phpboyscout.com>]
@@ -120,7 +120,7 @@ URL derivation follows [draft-koch-openpgp-webkey-service §3.1][wkd-draft]. Giv
 
 The `openpgpkey.` subdomain prefix is **not configurable**. It is part of the WKD wire format. Every WKD client (GnuPG, our `WKDResolver`, Sequoia, etc.) hardcodes this prefix when constructing the advanced URL, so a WKD-publishing domain serves the key under that fixed pattern.
 
-Before deriving any URL, `WKDURLs` validates the email domain with the same hostname rules the publish side (`signing/openpgpkey.WriteWKDTree`) applies: the domain must be a plain DNS hostname (letters, digits, hyphens, dot separators) with no path separator, no `..`, and no leading/trailing dot. A domain that fails this check is rejected with an error rather than spliced into an `https://<domain>/…` URL, so an operator-supplied email cannot reshape the request target or escape the WKD path.
+Before deriving any URL, `WKDURLs` validates the email domain with the same hostname rules the publish side (`signing-openpgp/openpgpkey.WriteWKDTree`) applies: the domain must be a plain DNS hostname (letters, digits, hyphens, dot separators) with no path separator, no `..`, and no leading/trailing dot. A domain that fails this check is rejected with an error rather than spliced into an `https://<domain>/…` URL, so an operator-supplied email cannot reshape the request target or escape the WKD path.
 
 In practice: **the only thing a tool author aligns across the framework, the DNS, and the hosting account is the release email.** Setting `props.Tool.Signing.ExternalKeyEmail` (or `update.external_key_email` via config) is sufficient: the verifier derives the URLs, the operator stands up the matching `openpgpkey.<domain>` endpoint, the keys flow.
 

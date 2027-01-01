@@ -215,7 +215,7 @@ key ever ships, redeploy a known-good staging directory in seconds.
   domain, email, and host.
 - [`openpgpkey`](../explanation/components/openpgpkey.md): the library
   function `WriteWKDTree` that sigillum wraps (now the standalone
-  `gitlab.com/phpboyscout/go/signing/openpgpkey` module).
+  `gitlab.com/phpboyscout/go/signing-openpgp/openpgpkey` module).
 - [`gitlab.com/phpboyscout/go/signing-openpgp/verify`](https://pkg.go.dev/gitlab.com/phpboyscout/go/signing-openpgp/verify)
 : the client-side `WKDResolver` that pairs with this generator (consumed
   by gtb's self-updater).

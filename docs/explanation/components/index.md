@@ -67,7 +67,7 @@ These packages were extracted into the standalone, independently-versioned [sign
 | Component | Module | Description |
 | :--- | :--- | :--- |
 | **[Signing](signing.md)** | `gitlab.com/phpboyscout/go/signing` | Backend registry letting `sigillum keys mint` and downstream signers target arbitrary HSM/KMS/keyring back-ends through a single CLI-agnostic `Backend` interface. |
-| **[OpenPGP Key](openpgpkey.md)** | `gitlab.com/phpboyscout/go/signing/openpgpkey` | OpenPGP packet assembly from a `crypto.Signer`, wrapping an HSM/KMS-held RSA key as an ASCII-armored OpenPGP public key. |
+| **[OpenPGP Key](openpgpkey.md)** | `gitlab.com/phpboyscout/go/signing-openpgp/openpgpkey` | OpenPGP packet assembly from a `crypto.Signer`, wrapping an HSM/KMS-held RSA key as an ASCII-armored OpenPGP public key. |
 
 ## Web Service
 
