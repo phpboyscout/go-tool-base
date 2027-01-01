@@ -25,19 +25,21 @@ func TestExtractCommandMetadata_ReadsTheNameFromUse(t *testing.T) {
 		fields, want string
 		wantErr      bool
 	}{
-		"a string":             {fields: `Use: "deploy [target]"`, want: "deploy"},
-		"a constant":           {fields: `Use: use`, want: "ship"},
-		"a constant and text":  {fields: `Use: use + " <target>"`, want: "ship"},
-		"brackets":             {fields: `Use: ("deploy")`, want: "deploy"},
-		"no Use":               {fields: `Short: "x"`, want: "widget"},
-		"an empty string":      {fields: `Use: ""`, wantErr: true},
-		"a call":               {fields: `Use: fmt.Sprintf("%s x", use)`, wantErr: true},
-		"an unknown name":      {fields: `Use: elsewhere`, wantErr: true},
-		"text and unknown":     {fields: `Use: "deploy" + elsewhere`, wantErr: true},
-		"another package name": {fields: `Use: names.Deploy`, wantErr: true},
-		"a called variable":    {fields: `Use: called`, wantErr: true},
-		"a converted constant": {fields: `Use: converted`, want: "sail"},
-		"a conversion":         {fields: `Use: string(use)`, want: "ship"},
+		"a string":              {fields: `Use: "deploy [target]"`, want: "deploy"},
+		"a constant":            {fields: `Use: use`, want: "ship"},
+		"a constant and text":   {fields: `Use: use + " <target>"`, want: "ship"},
+		"brackets":              {fields: `Use: ("deploy")`, want: "deploy"},
+		"no Use":                {fields: `Short: "x"`, want: "widget"},
+		"an empty string":       {fields: `Use: ""`, wantErr: true},
+		"a call":                {fields: `Use: fmt.Sprintf("%s x", use)`, wantErr: true},
+		"an unknown name":       {fields: `Use: elsewhere`, wantErr: true},
+		"text and unknown":      {fields: `Use: "deploy" + elsewhere`, wantErr: true},
+		"another package name":  {fields: `Use: names.Deploy`, wantErr: true},
+		"a called variable":     {fields: `Use: called`, wantErr: true},
+		"a local call":          {fields: `Use: tr("commands.widget.use")`, wantErr: true},
+		"a local call variable": {fields: `Use: translated`, wantErr: true},
+		"a converted constant":  {fields: `Use: converted`, want: "sail"},
+		"a conversion":          {fields: `Use: string(use)`, want: "ship"},
 	}
 
 	for name, tt := range tests {
@@ -46,7 +48,8 @@ func TestExtractCommandMetadata_ReadsTheNameFromUse(t *testing.T) {
 
 			fs := afero.NewMemMapFs()
 			src := "package widget\n\nconst use = \"ship\"\n\nconst converted = string(\"sail\")\n\n" +
-				"var called = i18n.T(\"commands.widget.use\")\n\nfunc NewCmdWidget(p *props.Props) *setup.Command {\n" +
+				"var called = i18n.T(\"commands.widget.use\")\n\nvar translated = tr(\"commands.widget.use\")\n\n" +
+				"func NewCmdWidget(p *props.Props) *setup.Command {\n" +
 				"\tcmd := &cobra.Command{" + tt.fields + "}\n\n\treturn setup.Wrap(\"\", cmd)\n}\n"
 			require.NoError(t, afero.WriteFile(fs, path, []byte(src), DefaultFileMode))
 
@@ -201,6 +204,13 @@ func TestRegenerateManifest_KeepsHelpTextItCannotRead(t *testing.T) {
 	write("hook/kid", `Short: "A new kid"`)
 	require.NoError(t, g.RegenerateManifest(t.Context()))
 	assert.Equal(t, "hook Long: "+hasNone, unreadHelpWarnings(log.Entries())[2])
+
+	write("hook", `Short: "A hook", Long: tr("commands.hook.long")`)
+	require.NoError(t, g.RegenerateManifest(t.Context()))
+
+	warnings := unreadHelpWarnings(log.Entries())
+	require.Len(t, warnings, 4, "the argument of a call is not the text")
+	assert.Equal(t, "hook Long: "+hasNone, warnings[3])
 }
 
 // unreadHelpWarnings are the help text warnings, as "<command> <field>: <what
