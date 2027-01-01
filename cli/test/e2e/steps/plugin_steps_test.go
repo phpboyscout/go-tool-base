@@ -114,7 +114,7 @@ func aPluginSignedBy(ctx context.Context, name, signer string) error {
 		key = pw.stranger
 	}
 
-	return installBuild(pluginPath(ctx, name), "build 1", key)
+	return installBuild(ctx, name, "build 1", key)
 }
 
 func aNewBuildOfThePlugin(ctx context.Context, name string) error {
@@ -123,17 +123,19 @@ func aNewBuildOfThePlugin(ctx context.Context, name string) error {
 		return err
 	}
 
-	return installBuild(pluginPath(ctx, name), "build 2", pw.key)
+	return installBuild(ctx, name, "build 2", pw.key)
 }
 
-// installBuild installs the test plugin at path, with marker appended so each
+// installBuild installs the test plugin as name, with marker appended so each
 // build has its own digest, and signs it. Trusting a plugin launches it to
 // record its commands (spec 0223 D45), so a build must be one that runs.
-func installBuild(path, marker string, key *openpgp.Entity) error {
-	built, err := support.PluginBinaryPath()
+func installBuild(ctx context.Context, name, marker string, key *openpgp.Entity) error {
+	built, err := support.PluginBinaryPath(ctx, name)
 	if err != nil {
 		return err
 	}
+
+	path := pluginPath(ctx, name)
 
 	if err := copyPlugin(built, path); err != nil {
 		return err
@@ -160,7 +162,7 @@ func installBuild(path, marker string, key *openpgp.Entity) error {
 // theNoddyPluginIsInstalled puts the real test plugin (cli/cmd/e2e/noddy) in
 // the plugin directory, signed by the scenario's plugin key.
 func theNoddyPluginIsInstalled(ctx context.Context) error {
-	built, err := support.PluginBinaryPath()
+	built, err := support.PluginBinaryPath(ctx, "noddy")
 	if err != nil {
 		return err
 	}
@@ -202,7 +204,7 @@ func installNoddy(ctx context.Context, built string) error {
 }
 
 func theNoddyPluginIsInstalledUnsigned(ctx context.Context) error {
-	built, err := support.PluginBinaryPath()
+	built, err := support.PluginBinaryPath(ctx, "noddy")
 	if err != nil {
 		return err
 	}

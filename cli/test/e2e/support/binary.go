@@ -3,9 +3,11 @@ package support
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -18,9 +20,8 @@ var (
 	generatorBuildOnce  sync.Once
 	generatorBuildErr   error
 
-	pluginBinaryPath string
-	pluginBuildOnce  sync.Once
-	pluginBuildErr   error
+	pluginBuildsMu sync.Mutex
+	pluginBuilds   = map[string]string{}
 
 	checkingPluginPath     string
 	checkingPluginOnce     sync.Once
@@ -41,7 +42,7 @@ var (
 // file, because an InitCmd-enabled tool requires one at bootstrap.
 func BinaryPath() (string, error) {
 	buildOnce.Do(func() {
-		binaryPath, buildErr = buildBinary("gtb-e2e", "./cmd/e2e")
+		binaryPath, buildErr = buildBinary(context.Background(), "gtb-e2e", "./cmd/e2e")
 	})
 
 	return binaryPath, buildErr
@@ -58,7 +59,7 @@ func BinaryPath() (string, error) {
 // config file and misrepresent how the generator actually runs.
 func GeneratorBinaryPath() (string, error) {
 	generatorBuildOnce.Do(func() {
-		generatorBinaryPath, generatorBuildErr = buildBinary("gtb", "./cmd/gtb")
+		generatorBinaryPath, generatorBuildErr = buildBinary(context.Background(), "gtb", "./cmd/gtb")
 	})
 
 	return generatorBinaryPath, generatorBuildErr
@@ -68,20 +69,30 @@ func GeneratorBinaryPath() (string, error) {
 // verification off (the e2e_unverified tag), building it on first call.
 func UnverifiedBinaryPath() (string, error) {
 	unverifiedBuildOnce.Do(func() {
-		unverifiedBinaryPath, unverifiedBuildErr = buildBinary("gtb-e2e-unverified", "./cmd/e2e", "-tags", "e2e_unverified")
+		unverifiedBinaryPath, unverifiedBuildErr = buildBinary(context.Background(), "gtb-e2e-unverified", "./cmd/e2e", "-tags", "e2e_unverified")
 	})
 
 	return unverifiedBinaryPath, unverifiedBuildErr
 }
 
-// PluginBinaryPath returns the path to the compiled noddy test plugin
-// (./cmd/e2e/noddy), building it on first call.
-func PluginBinaryPath() (string, error) {
-	pluginBuildOnce.Do(func() {
-		pluginBinaryPath, pluginBuildErr = buildBinary("noddy", "./cmd/e2e/noddy")
-	})
+// PluginBinaryPath returns the path to the test plugin (./cmd/e2e/noddy)
+// built to be installed under name, building it on the first call for a name.
+func PluginBinaryPath(ctx context.Context, name string) (string, error) {
+	pluginBuildsMu.Lock()
+	defer pluginBuildsMu.Unlock()
 
-	return pluginBinaryPath, pluginBuildErr
+	if path, ok := pluginBuilds[name]; ok {
+		return path, nil
+	}
+
+	path, err := buildBinary(ctx, name, "./cmd/e2e/noddy", "-ldflags", "-X main.pluginName="+name)
+	if err != nil {
+		return "", err
+	}
+
+	pluginBuilds[name] = path
+
+	return path, nil
 }
 
 // CheckingPluginBinaryPath returns the path to noddy built to refuse a revoked
@@ -89,7 +100,7 @@ func PluginBinaryPath() (string, error) {
 // call, so every caller passes the same authority.
 func CheckingPluginBinaryPath(authority string) (string, error) {
 	checkingPluginOnce.Do(func() {
-		checkingPluginPath, checkingPluginBuildErr = buildBinary("noddy", "./cmd/e2e/noddy",
+		checkingPluginPath, checkingPluginBuildErr = buildBinary(context.Background(), "noddy", "./cmd/e2e/noddy",
 			"-ldflags", "-X main.revocationAuthority="+authority)
 	})
 
@@ -98,7 +109,7 @@ func CheckingPluginBinaryPath(authority string) (string, error) {
 
 // buildBinary compiles target into a fresh temp directory and returns the
 // resulting executable path.
-func buildBinary(name, target string, flags ...string) (string, error) {
+func buildBinary(ctx context.Context, name, target string, flags ...string) (string, error) {
 	tmpDir, err := os.MkdirTemp("", "gtb-e2e-*")
 	if err != nil {
 		return "", fmt.Errorf("failed to create temp dir: %w", err)
@@ -106,7 +117,7 @@ func buildBinary(name, target string, flags ...string) (string, error) {
 
 	out := filepath.Join(tmpDir, name)
 	args := append(append([]string{"build", "-o", out}, flags...), target)
-	cmd := exec.CommandContext(context.Background(), "go", args...)
+	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = projectRoot()
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -124,7 +135,12 @@ func CleanupBinary() {
 		_ = os.RemoveAll(filepath.Dir(binaryPath))
 	}
 
-	for _, path := range []string{generatorBinaryPath, pluginBinaryPath, checkingPluginPath, unverifiedBinaryPath} {
+	pluginBuildsMu.Lock()
+	defer pluginBuildsMu.Unlock()
+
+	paths := slices.AppendSeq([]string{generatorBinaryPath, checkingPluginPath, unverifiedBinaryPath}, maps.Values(pluginBuilds))
+
+	for _, path := range paths {
 		if path != "" {
 			_ = os.RemoveAll(filepath.Dir(path))
 		}

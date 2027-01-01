@@ -46,8 +46,9 @@ const (
 	revokedHostVersion  = "0.0.1-revoked"
 )
 
-// futurePlugin is the plugin name that makes the test plugin refuse the host's
-// protocol, as one of a later major does.
+// futurePlugin is the PATH that makes the test plugin refuse the host's
+// protocol, as one of a later major does. An emulated runner can replace the
+// plugin's argv[0], but not its environment, and every platform inherits PATH.
 const futurePlugin = "future"
 
 // TestMain makes the test binary a plugin when a host launches it: the host
@@ -63,7 +64,7 @@ func TestMain(m *testing.M) {
 	}
 
 	if os.Getenv(plugin.EnvTransport) != "" {
-		if os.Args[0] == futurePlugin {
+		if os.Getenv("PATH") == futurePlugin {
 			_, _ = fmt.Fprintln(os.Stderr, "speaks 2, accepted "+os.Getenv(plugin.EnvProtocols))
 
 			// The host sees the output close before the exit code is known.
@@ -168,11 +169,13 @@ func testPlugin() *plugin.Plugin {
 			},
 			{
 				Name:   "spawn",
+				Args:   plugin.Args{Min: 1, Max: 1},
 				Hidden: true,
 				Run:    noddySpawn,
 			},
 			{
 				Name:   "detach",
+				Args:   plugin.Args{Min: 1, Max: 1},
 				Hidden: true,
 				Run:    noddyDetach,
 			},
@@ -235,7 +238,7 @@ func holdOpen() {
 // child's address, then ignores cancel, so only the host's kill ends the
 // plugin and its child.
 func noddySpawn(ctx context.Context, inv *plugin.Invocation) error {
-	self, err := runningBinary()
+	self, err := childBinary(inv)
 	if err != nil {
 		return err
 	}
@@ -267,7 +270,7 @@ func noddySpawn(ctx context.Context, inv *plugin.Invocation) error {
 // noddyDetach leaves a child holding the plugin's stderr, outside the
 // plugin's process group where the platform has one, names it, and returns.
 func noddyDetach(ctx context.Context, inv *plugin.Invocation) error {
-	self, err := runningBinary()
+	self, err := childBinary(inv)
 	if err != nil {
 		return err
 	}
@@ -286,11 +289,13 @@ func noddyDetach(ctx context.Context, inv *plugin.Invocation) error {
 	return err
 }
 
-// runningBinary is a path that starts this binary again. On Linux the plugin
-// may run from a memory copy, which only /proc/self/exe still names.
-func runningBinary() (string, error) {
+// childBinary is a path that starts this binary again. On Linux that is the
+// test binary the test named: the plugin may run from a memory copy, which an
+// emulated runner can't start a child from. Elsewhere the child runs from the
+// plugin's private copy, which Windows won't delete while it is in use.
+func childBinary(inv *plugin.Invocation) (string, error) {
 	if runtime.GOOS == "linux" {
-		return "/proc/self/exe", nil
+		return inv.Args[0], nil
 	}
 
 	return os.Executable()
@@ -513,7 +518,13 @@ func TestLaunch_AnotherProtocolMajorEndsTheLaunch(t *testing.T) {
 
 			h, p := testLaunchHost(t, "1.2.3")
 			h.Logger = slog.New(slog.NewTextHandler(&log, nil))
-			p.Plugin.Name = futurePlugin
+			h.Getenv = func(key string) string {
+				if key == "PATH" {
+					return futurePlugin
+				}
+
+				return ""
+			}
 			p.Selection.Record.Transport = pin
 
 			_, err := h.launch(t.Context(), p, inRunDir)

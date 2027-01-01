@@ -17,14 +17,14 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
-// listedKey is the one config key noddy may ask its host to resolve. The
-// plugin takes the name it is installed under, which the host passes as its
-// argv[0], and a secret must sit in that name's section (spec 0223 D42).
-var listedKey = "plugins." + installedName() + ".token"
+// pluginName is the name the plugin is installed under, set by the linker for
+// any other than noddy. An emulated runner can replace argv[0], where the host
+// passes the same name.
+var pluginName = "noddy"
 
-func installedName() string {
-	return strings.TrimPrefix(filepath.Base(os.Args[0]), "gtb-")
-}
+// listedKey is the one config key the plugin may ask its host to resolve. A
+// secret must sit in the installed name's section (spec 0223 D42).
+var listedKey = "plugins." + pluginName + ".token"
 
 // errEmptyKettle is the failure the fail command reports, with failExitCode,
 // which is neither the host's usage code nor its plugin-ended code.
@@ -46,13 +46,13 @@ func hostCheck() func(plugin.HostInfo) error {
 		return nil
 	}
 
-	return hostrevocation.Check{Plugin: installedName(), Tool: "gtb", AuthorityKey: revocationAuthority}.CheckHost
+	return hostrevocation.Check{Plugin: pluginName, Tool: "gtb", AuthorityKey: revocationAuthority}.CheckHost
 }
 
 func main() {
 	plugin.Main(&plugin.Plugin{
 		CheckHost: hostCheck(),
-		Name:      installedName(),
+		Name:      pluginName,
 		Host:      "gtb",
 		Version:   "1.0.0",
 		Secrets:   []string{listedKey},

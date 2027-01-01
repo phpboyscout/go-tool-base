@@ -255,17 +255,21 @@ func TestRun_AKilledPluginsChildrenEndWithIt(t *testing.T) {
 	h, p := testLaunchHost(t, "1.2.3")
 	withSettings(t, h, "plugin_host:\n  grace_period: 200ms\n")
 
+	self, err := os.Executable()
+	require.NoError(t, err)
+
 	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 
 	var stdout syncWriter
 
 	done := make(chan error, 1)
 
 	go func() {
-		done <- h.Run(ctx, p, []string{"spawn"}, &stdout, &syncWriter{})
+		done <- h.Run(ctx, p, []string{"spawn", self}, &stdout, &syncWriter{})
 	}()
 
-	waitFor(t, &stdout, "\n")
+	waitForChild(t, &stdout, done)
 
 	address := strings.TrimPrefix(strings.TrimSpace(stdout.String()), "child=")
 
@@ -309,13 +313,16 @@ func TestRun_AChildHoldingStderrDoesNotHoldTheRun(t *testing.T) {
 
 	done := make(chan error, 1)
 
-	go func() { done <- h.Run(t.Context(), p, []string{"detach"}, &stdout, &syncWriter{}) }()
+	self, err := os.Executable()
+	require.NoError(t, err)
 
-	waitFor(t, &stdout, "\n")
+	go func() { done <- h.Run(t.Context(), p, []string{"detach", self}, &stdout, &syncWriter{}) }()
+
+	waitForChild(t, &stdout, done)
 
 	var pid int
 
-	_, err := fmt.Sscanf(strings.TrimSpace(stdout.String()), "child=%d", &pid)
+	_, err = fmt.Sscanf(strings.TrimSpace(stdout.String()), "child=%d", &pid)
 	require.NoError(t, err)
 
 	t.Cleanup(func() {
@@ -411,6 +418,29 @@ func waitFor(t *testing.T, w *syncWriter, want string) {
 	t.Helper()
 
 	require.Eventually(t, func() bool { return strings.Contains(w.String(), want) }, 10*time.Second, 10*time.Millisecond)
+}
+
+// waitForChild waits for the plugin to name the child it started, and fails at
+// once with the run's own error when the run ends first. done keeps its value.
+func waitForChild(t *testing.T, stdout *syncWriter, done chan error) {
+	t.Helper()
+
+	named := func() bool { return strings.Contains(stdout.String(), "\n") }
+	deadline := time.After(10 * time.Second)
+
+	for !named() {
+		select {
+		case err := <-done:
+			if !named() {
+				t.Fatalf("the run ended before the plugin started its child: %v", err)
+			}
+
+			done <- err
+		case <-deadline:
+			t.Fatal("the plugin did not name its child")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }
 
 func TestLogLevel_MapsThePluginsLevels(t *testing.T) {
