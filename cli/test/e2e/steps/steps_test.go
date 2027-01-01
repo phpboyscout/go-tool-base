@@ -2,6 +2,7 @@ package steps_test
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/cucumber/godog"
@@ -11,7 +12,7 @@ import (
 )
 
 func TestFeatures(t *testing.T) {
-	testutil.SkipIfNotIntegration(t, "e2e")
+	skipUnlessRequested(t)
 	t.Cleanup(support.CleanupBinary)
 
 	opts := &godog.Options{
@@ -45,6 +46,26 @@ func initializeScenario(ctx *godog.ScenarioContext) {
 	initMCPSteps(ctx)
 }
 
+// filters run part of the suite. Each one also turns the suite on by itself.
+var filters = []struct{ tag, expression string }{
+	{"e2e_smoke", "@smoke"},
+	{"e2e_controls", "@controls"},
+	{"e2e_cli", "@cli"},
+	{"e2e_chat", "@chat"},
+	{"e2e_generator", "@generator"},
+}
+
+func skipUnlessRequested(t *testing.T) {
+	t.Helper()
+
+	tags := []string{"e2e", "e2e_tags"}
+	for _, f := range filters {
+		tags = append(tags, f.tag)
+	}
+
+	testutil.SkipIfNotIntegration(t, tags...)
+}
+
 func buildTagExpression() string {
 	// An explicit tag expression always wins, e.g. INT_TEST_E2E_TAGS="@man"
 	// to run a single feature in isolation.
@@ -52,25 +73,10 @@ func buildTagExpression() string {
 		return tags
 	}
 
-	// If a specific subsystem is requested, filter to that
-	if os.Getenv("INT_TEST_E2E_SMOKE") != "" {
-		return "@smoke"
-	}
-
-	if os.Getenv("INT_TEST_E2E_CONTROLS") != "" {
-		return "@controls"
-	}
-
-	if os.Getenv("INT_TEST_E2E_CLI") != "" {
-		return "@cli"
-	}
-
-	if os.Getenv("INT_TEST_E2E_CHAT") != "" {
-		return "@chat"
-	}
-
-	if os.Getenv("INT_TEST_E2E_GENERATOR") != "" {
-		return "@generator"
+	for _, f := range filters {
+		if os.Getenv("INT_TEST_"+strings.ToUpper(f.tag)) != "" {
+			return f.expression
+		}
 	}
 
 	// Default: run everything

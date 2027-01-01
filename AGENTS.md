@@ -220,7 +220,7 @@ Every user-influenced field flowing into a skeleton template is validated by `cl
 - **E2E BDD tests** use [Godog](https://github.com/cucumber/godog) (Cucumber for Go) for behaviour-driven scenarios:
   - Feature files in `features/`, step definitions in `cli/test/e2e/steps/`.
   - CLI scenarios use a dedicated test binary (`cli/cmd/e2e/`) with all feature flags enabled.
-  - Gated by `INT_TEST_E2E=1`; subsystem filters: `INT_TEST_E2E_SMOKE=1`, `INT_TEST_E2E_CONTROLS=1`, `INT_TEST_E2E_CLI=1`.
+  - Gated by `INT_TEST_E2E=1`, which runs everything. A filter runs its part, and needs no other variable: `INT_TEST_E2E_SMOKE=1`, `INT_TEST_E2E_CONTROLS=1`, `INT_TEST_E2E_CLI=1`, `INT_TEST_E2E_CHAT=1`, `INT_TEST_E2E_GENERATOR=1`.
   - Run via `just test-e2e` (all) or `just test-e2e-smoke` (fast).
   - **New CLI commands or service lifecycle changes must include Gherkin scenarios.** Evaluate BDD fit using the suitability assessment in the strategy spec.
   - See [`0044-godog-bdd-strategy`](https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0044-godog-bdd-strategy) for the full strategy.
