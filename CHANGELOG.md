@@ -1,5 +1,25 @@
 # Changelog
 
+## [v0.59.2](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.2)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.59.1...v0.59.2)
+
+### Notes
+
+- `config get`, `config list`, `config set` and `doctor report` mask more values, and `token_count`, `max_tokens` and `author` now print. A script that reads a masked value needs `config get <key> --unmask`.
+
+- On pkg.go.dev, a generated tool now opens with its own description instead of a comment about its adapters. Run `gtb regenerate project` to update an existing tool.
+
+- The AI client refuses a redirect to another scheme, host or port. If your gateway redirects, set `ai.base_url` to its final address.
+
+### Bug Fixes
+
+- **config**: decide what to mask from one list of names ([1a093fb](https://gitlab.com/phpboyscout/go-tool-base/-/commit/1a093fbe9902434664a964e8e612464ffae8f43d))
+- **generator**: describe a generated tool by its own summary ([8f5809d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/8f5809ddcdc6df753b8f54543dcd8892401ccaf1))
+- **generator**: change a project's templates in one step or not at all ([d4ab8a7](https://gitlab.com/phpboyscout/go-tool-base/-/commit/d4ab8a71bf9df50862e3c0f05ef548b972d787a2))
+- **chat**: keep AI requests at the configured endpoint ([c72d225](https://gitlab.com/phpboyscout/go-tool-base/-/commit/c72d2258eff7e6b73ead3d64e45df5b8ebedd967))
+- **deps**: update aws-sdk-go-v2 monorepo ([46e7334](https://gitlab.com/phpboyscout/go-tool-base/-/commit/46e7334c471b4eca830dc7285e2cb2aa3a389851))
+
 ## [v0.59.1](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.1)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.59.0...v0.59.1)
