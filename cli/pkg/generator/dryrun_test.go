@@ -173,6 +173,7 @@ func TestMaterialiseOverlay(t *testing.T) {
 	overlay := newStagedFS(afero.NewMemMapFs())
 	require.NoError(t, afero.WriteFile(overlay.base, "/project/old/gone.go", []byte("package old\n"), DefaultFileMode))
 	require.NoError(t, overlay.RemoveAll("/project/old"))
+	require.NoError(t, afero.WriteFile(overlay, "/project/old/back.go", []byte("package old\n"), DefaultFileMode))
 	require.NoError(t, overlay.MkdirAll("/project/cmd/hello", DefaultDirMode))
 	require.NoError(t, afero.WriteFile(overlay, "/project/cmd/hello/cmd.go", []byte("package hello\n"), DefaultFileMode))
 	require.NoError(t, afero.WriteFile(overlay, "/project/go.mod", []byte("module example.com/test\n"), DefaultFileMode))
@@ -192,6 +193,7 @@ func TestMaterialiseOverlay(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "module example.com/test\n", string(content))
 
+	assert.FileExists(t, filepath.Join(tmpDir, "old/back.go"), "a file written after its folder went is kept")
 	assert.NoFileExists(t, filepath.Join(tmpDir, "old/gone.go"), "a file the run deletes is not checked")
 }
 
