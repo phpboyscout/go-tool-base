@@ -17,7 +17,7 @@ import (
 // are writers of something else (spec 0234 D11).
 var generatorWriters = map[string]int{
 	"cli/pkg/generator/project_files.go":        13, // the gate
-	"cli/pkg/generator/materialise.go":          12, // the staged commit and its rollback
+	"cli/pkg/generator/materialise.go":          13, // the staged copy, its commit and its rollback
 	"cli/pkg/generator/manifest.go":             1,  // the manifest
 	"cli/pkg/generator/manifest_scan.go":        1,  // the .gtb folder
 	"cli/pkg/generator/skeleton.go":             1,  // the .gtb folder of a new project

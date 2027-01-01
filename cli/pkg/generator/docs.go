@@ -144,14 +144,18 @@ You must provide content for the following sections as a minimum:
 IMPORTANT: Return ONLY the raw Markdown content. Do not wrap the output in ` + "`" + `markdown` + "`" + ` code blocks. Do NOT include any "auto-generated" notices, machine-generated disclaimers, or generation timestamps in the output.
 `
 
-// GenerateDocs generates documentation for the command or package.
+// GenerateDocs generates documentation for the command or package. With DryRun
+// set it writes nothing, and prints what it would change.
 func (g *Generator) GenerateDocs(ctx context.Context, target string, isPackage bool) error {
+	write := func() error { return g.writeDocs(ctx, target, isPackage) }
 	if g.config.DryRun {
-		g.props.Logger.Info("Dry run: skipping docs generation (requires AI)")
-
-		return nil
+		return g.Preview(ctx, write)
 	}
 
+	return write()
+}
+
+func (g *Generator) writeDocs(ctx context.Context, target string, isPackage bool) error {
 	// 1. Resolve Target
 	name, relPath, absPath, err := g.resolveDocsTarget(target, isPackage)
 	if err != nil {
@@ -185,6 +189,12 @@ func (g *Generator) GenerateDocs(ctx context.Context, target string, isPackage b
 		g.props.Logger.Info("AI docs unavailable, writing boilerplate", "name", name, "error", err)
 
 		return g.handleNoAIDocs(name, fullCmdName, relPath, moduleName, outputPath, isPackage)
+	}
+
+	if g.config.DryRun {
+		g.props.Logger.Info("Dry run: a model would rewrite this page, so it isn't previewed", "name", name)
+
+		return nil
 	}
 
 	err = g.writeAIDocs(ctx, client, content, outputPath, isPackage)

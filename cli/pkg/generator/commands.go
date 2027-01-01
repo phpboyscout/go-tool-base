@@ -104,7 +104,7 @@ func (g *Generator) generate(ctx context.Context) error {
 		return err
 	}
 
-	g.props.Logger.Info("generating command", "command", g.config.Name, "path", cmdDir)
+	g.props.Logger.Info(g.runVerb("generating command", "dry run: previewing command"), "command", g.config.Name, "path", cmdDir)
 
 	g.keepRecordedSettings()
 
@@ -120,7 +120,10 @@ func (g *Generator) generate(ctx context.Context) error {
 		return err
 	}
 
-	aiClient := g.processAIGeneration(ctx, &data, flags)
+	var aiClient gochat.ChatClient
+	if !g.config.DryRun {
+		aiClient = g.processAIGeneration(ctx, &data, flags)
+	}
 
 	if err := g.performGeneration(ctx, cmdDir, &data); err != nil {
 		return err
@@ -145,14 +148,10 @@ func (g *Generator) generate(ctx context.Context) error {
 // RunE/opts) in place, which a later `regenerate project` would strip; applying
 // the canonical render here via RegenerateCommand makes the two paths converge.
 // RegenerateCommand preserves a custom Run<Name>
-// and only boilerplate is dropped. No-op for root, dry-run, or non-transition
+// and only boilerplate is dropped. No-op for root or non-transition
 // adds. It is invoked from generate() (not the shared pipeline) so the parent's
 // own regeneration does not re-trigger it.
 func (g *Generator) reshapeParentIfTransitioned(ctx context.Context) error {
-	if g.config.DryRun {
-		return nil
-	}
-
 	parentParts := g.getParentPathParts()
 	if len(parentParts) == 0 {
 		return nil // root is never a runnable leaf
@@ -190,33 +189,15 @@ func (g *Generator) reshapeParent(ctx context.Context, parent ManifestCommand, g
 	return g.RegenerateCommand(ctx, parent, grandparent)
 }
 
-// GenerateDryRun previews what Generate would do without writing to disk.
+// GenerateDryRun previews what Generate would do without writing to disk. It
+// calls no model, so what one would write is left out.
 func (g *Generator) GenerateDryRun(ctx context.Context) (*DryRunResult, error) {
-	if err := g.verifyProjectAsIs(); err != nil {
-		return nil, err
-	}
+	asked := g.config.DryRun
+	g.config.DryRun = true
 
-	return g.withDryRunOverlay(ctx, g.config.Path, func() error {
-		cmdDir, err := g.prepareAndVerify()
-		if err != nil {
-			return err
-		}
+	defer func() { g.config.DryRun = asked }()
 
-		g.props.Logger.Info("dry run: previewing command", "command", g.config.Name, "path", cmdDir)
-
-		g.keepRecordedSettings()
-
-		flags := g.resolveGenerationFlags()
-
-		if err := g.checkSettings(flags); err != nil {
-			return err
-		}
-
-		data := g.prepareGenerationData(flags)
-
-		// Skip AI generation in dry-run — only preview boilerplate
-		return g.performGeneration(ctx, cmdDir, &data)
-	}, nil)
+	return g.withDryRunOverlay(ctx, g.config.Path, func() error { return g.generate(ctx) }, nil)
 }
 
 // checkSettings checks what the command will be rendered from, recorded settings
@@ -267,7 +248,7 @@ func (g *Generator) finalizeProject(ctx context.Context, data templates.CommandD
 		return err
 	}
 
-	g.props.Logger.Info("successfully generated command", "command", g.config.Name, "path", cmdDir)
+	g.props.Logger.Info(g.runVerb("successfully generated command", "dry run: previewed command"), "command", g.config.Name, "path", cmdDir)
 
 	return nil
 }
@@ -459,7 +440,7 @@ func (g *Generator) performGeneration(ctx context.Context, cmdDir string, data *
 }
 
 func (g *Generator) postGenerate(ctx context.Context, data templates.CommandData, cmdDir string) error {
-	return g.postGenerateWith(ctx, data, cmdDir, PipelineOptions{SkipDocumentation: g.config.DryRun})
+	return g.postGenerateWith(ctx, data, cmdDir, PipelineOptions{})
 }
 
 func (g *Generator) postGenerateWith(ctx context.Context, data templates.CommandData, cmdDir string, opts PipelineOptions) error {
@@ -489,7 +470,7 @@ func (g *Generator) handleDocumentationGeneration(ctx context.Context, data temp
 	exists, _ := afero.Exists(g.props.FS, docPath)
 
 	switch {
-	case !withAI && !g.config.UpdateDocs && !exists:
+	case !exists && (g.config.DryRun || !withAI && !g.config.UpdateDocs):
 		g.props.Logger.Debug("generating boilerplate documentation", "command", data.Name)
 
 		if err := g.generateDocs(); err != nil {
@@ -502,7 +483,7 @@ func (g *Generator) handleDocumentationGeneration(ctx context.Context, data temp
 	}
 }
 
-// writeDocsWithProvider writes the page through GenerateDocs, which asks a
+// writeDocsWithProvider writes the page through writeDocs, which asks a
 // configured provider and otherwise writes boilerplate with no API call. An
 // AI call that fails mid-flight falls back to boilerplate quietly rather
 // than failing the generation.
@@ -513,7 +494,7 @@ func (g *Generator) writeDocsWithProvider(ctx context.Context, name, cmdDir stri
 		g.props.Logger.Debug("generating boilerplate documentation", "command", name)
 	}
 
-	if err := g.GenerateDocs(ctx, cmdDir, false); err != nil {
+	if err := g.writeDocs(ctx, cmdDir, false); err != nil {
 		g.props.Logger.Info("documentation fell back to boilerplate", "command", name, "error", err)
 
 		if err := g.generateDocs(); err != nil {

@@ -104,9 +104,7 @@ func (s *stagedFS) Rename(oldname, newname string) error {
 		return err
 	}
 
-	s.recordDelete(oldname)
-
-	return nil
+	return s.Remove(oldname)
 }
 
 func (s *stagedFS) Remove(name string) error {
@@ -133,6 +131,25 @@ func (s *stagedFS) recordDelete(name string) {
 	for w := range s.written {
 		if strings.HasPrefix(w, prefix) {
 			delete(s.written, w)
+		}
+	}
+}
+
+// removes reports whether the run deletes the file at path, which reads through
+// the buffer still find.
+func (s *stagedFS) removes(path string) bool {
+	path = filepath.Clean(path)
+	if s.written[path] {
+		return false
+	}
+
+	for dir := path; ; dir = filepath.Dir(dir) {
+		if s.deleted[dir] {
+			return true
+		}
+
+		if dir == filepath.Dir(dir) {
+			return false
 		}
 	}
 }

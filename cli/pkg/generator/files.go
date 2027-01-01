@@ -17,11 +17,16 @@ import (
 // ("Writing"), or the conditional "Would write" during a dry run so the
 // preview's logs don't imply files were actually changed.
 func (g *Generator) writeVerb() string {
+	return g.runVerb("Writing", "Would write")
+}
+
+// runVerb is real, or what a dry run says in its place.
+func (g *Generator) runVerb(real, preview string) string {
 	if g.config.DryRun {
-		return "Would write"
+		return preview
 	}
 
-	return "Writing"
+	return real
 }
 
 func (g *Generator) generateAssetFiles(cmdDir string) error {

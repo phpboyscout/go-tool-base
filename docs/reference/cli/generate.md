@@ -300,6 +300,12 @@ Add a new flag to an existing command (see [Add Flags](../../how-to/framework-cl
 When an edited `cmd.go` is kept, the flag is recorded in the manifest but not added to the file, and the run fails. A command whose `cmd.go` a `.gtb/ignore` rule covers is refused, and nothing changes.
 With `--dry-run` a kept `cmd.go` fails the preview too.
 
+The preview lists every file the run would create, change or delete, with the
+parent's `cmd.go`, the manifest and the docs pages among them. It calls no model,
+so a command written from `--prompt` or `--script` shows its plain stub, and a
+page a model would rewrite is left out. With `--update-docs` and no model set up,
+the run writes a plain page, and the preview lists it.
+
 ### `generate docs`
 
 Generate Markdown docs for a command or package.
@@ -314,6 +320,9 @@ Generate Markdown docs for a command or package.
 | `--path` | `.` | Project root. |
 
 One of `--command`/`--package`/`--source` is required. (`--source` is deprecated; use `--command`.)
+
+With `--dry-run`, it lists the files it would change and writes nothing. It calls no
+model, so a page a model would write is left out.
 
 Docs are emitted in the project's layout (`docs_layout` in `.gtb/manifest.yaml`): the Diátaxis quadrant tree (`docs/reference/cli/`, `docs/explanation/components/`) for new projects, or the legacy flat tree (`docs/commands/`, `docs/packages/`). See [Generating Documentation](../../how-to/framework-cli/generate-docs.md) → "Documentation layout".
 

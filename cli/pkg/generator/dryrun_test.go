@@ -167,32 +167,13 @@ func TestProduceDryRunResult_MixedOperations(t *testing.T) {
 	assert.Equal(t, "existing.go", result.Modified[0].Path)
 }
 
-func TestCreateOverlayFS(t *testing.T) {
-	t.Parallel()
-
-	baseFS := afero.NewMemMapFs()
-	require.NoError(t, afero.WriteFile(baseFS, "/project/existing.go", []byte("original"), DefaultFileMode))
-
-	overlay := createOverlayFS(baseFS)
-
-	// Should be able to read through to base
-	content, err := afero.ReadFile(overlay, "/project/existing.go")
-	require.NoError(t, err)
-	assert.Equal(t, "original", string(content))
-
-	// Write to overlay should not affect base
-	require.NoError(t, afero.WriteFile(overlay, "/project/new.go", []byte("new content"), DefaultFileMode))
-
-	// Base should be unchanged
-	exists, err := afero.Exists(baseFS, "/project/new.go")
-	require.NoError(t, err)
-	assert.False(t, exists)
-}
-
 func TestMaterialiseOverlay(t *testing.T) {
 	t.Parallel()
 
-	overlay := afero.NewMemMapFs()
+	overlay := newStagedFS(afero.NewMemMapFs())
+	require.NoError(t, afero.WriteFile(overlay.base, "/project/old/gone.go", []byte("package old\n"), DefaultFileMode))
+	require.NoError(t, overlay.RemoveAll("/project/old"))
+	require.NoError(t, overlay.MkdirAll("/project/cmd/hello", DefaultDirMode))
 	require.NoError(t, afero.WriteFile(overlay, "/project/cmd/hello/cmd.go", []byte("package hello\n"), DefaultFileMode))
 	require.NoError(t, afero.WriteFile(overlay, "/project/go.mod", []byte("module example.com/test\n"), DefaultFileMode))
 
@@ -210,6 +191,8 @@ func TestMaterialiseOverlay(t *testing.T) {
 	content, err = os.ReadFile(filepath.Join(tmpDir, "go.mod"))
 	require.NoError(t, err)
 	assert.Equal(t, "module example.com/test\n", string(content))
+
+	assert.NoFileExists(t, filepath.Join(tmpDir, "old/gone.go"), "a file the run deletes is not checked")
 }
 
 func TestProduceDryRunResult_TwoPathMode(t *testing.T) {
@@ -520,4 +503,13 @@ func TestGenerateDryRun_ReportsModifiedFiles(t *testing.T) {
 	content, err := afero.ReadFile(fs, cmdDir+"/cmd.go")
 	require.NoError(t, err)
 	assert.Equal(t, "package existing\n// old content\n", string(content))
+}
+
+func TestDryRunResult_PrintsDeletions(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+
+	(&DryRunResult{Created: []FilePreview{{Path: "a.md"}}, Deleted: []string{"b.md"}}).Print(&buf)
+	assert.Contains(t, buf.String(), "+ a.md\n\nFiles to delete: 1 file(s) to delete\n  - b.md\n")
 }

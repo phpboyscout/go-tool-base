@@ -365,10 +365,9 @@ func TestGenerate_RefusesACoveredCommand(t *testing.T) {
 func TestReshapeParentIfTransitioned_NoOps(t *testing.T) {
 	t.Parallel()
 
-	g, fs := newCommandProject(t, "", &Config{Parent: "parent", DryRun: true})
+	g, fs := newCommandProject(t, "", &Config{Parent: "parent"})
 	require.NoError(t, g.reshapeParentIfTransitioned(context.Background()))
 
-	g.config.DryRun = false
 	require.NoError(t, fs.Remove("/work/.gtb/manifest.yaml"))
 	require.NoError(t, g.reshapeParentIfTransitioned(context.Background()), "no manifest, nothing to reshape")
 }

@@ -437,6 +437,71 @@ func TestNewCmdDocs_WritesBoilerplateDocs(t *testing.T) {
 	})
 }
 
+func TestNewCmdDocs_DryRunPrintsTheChangesAndWritesNothing(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		shared  SharedFlags
+		args    []string
+		changes string
+	}{
+		"a command":             {args: []string{"--command", "deploy"}, changes: "docs/commands/deploy/index.md"},
+		"a package":             {args: []string{"--package", "pkg/thing"}, changes: "docs/packages/pkg/thing/index.md"},
+		"a public module":       {args: []string{"--package", "pkg/thing", "--public-api"}, changes: ".gtb/manifest.yaml"},
+		"a model it can't make": {shared: SharedFlags{AI: true, AIProvider: "no-such-provider"}, args: []string{"--command", "deploy"}, changes: "docs/commands/deploy/index.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			p, fs := commandProjectWithDeploy(t)
+			require.NoError(t, fs.Remove(filepath.Join(commandProjectRoot, "docs/commands/deploy/index.md")))
+			require.NoError(t, afero.WriteFile(fs, filepath.Join(commandProjectRoot, "pkg/thing/thing.go"),
+				[]byte("// Package thing does things.\npackage thing\n"), 0o644))
+
+			var out bytes.Buffer
+
+			p.IO = props.StdIO{Stdin: strings.NewReader(""), Stdout: &out, Stderr: io.Discard}
+
+			run := func(dryRun bool) {
+				shared := tt.shared
+				shared.DryRun = dryRun
+
+				cmd := NewCmdDocs(p, &shared)
+				cmd.SetArgs(append([]string{"--path", commandProjectRoot}, tt.args...))
+				require.NoError(t, cmd.ExecuteContext(context.Background()))
+			}
+
+			before := treeContents(t, fs)
+
+			run(true)
+			assert.Equal(t, before, treeContents(t, fs))
+
+			var previewed []string
+
+			for line := range strings.Lines(out.String()) {
+				if path, ok := strings.CutPrefix(line, "  + "); ok {
+					previewed = append(previewed, strings.TrimSpace(path))
+				} else if path, ok := strings.CutPrefix(line, "  ~ "); ok {
+					previewed = append(previewed, strings.TrimSpace(path))
+				}
+			}
+
+			run(false)
+
+			var changed []string
+
+			for path, content := range treeContents(t, fs) {
+				if old, had := before[path]; !had || old != content {
+					changed = append(changed, strings.TrimPrefix(path, commandProjectRoot+"/"))
+				}
+			}
+
+			assert.ElementsMatch(t, changed, previewed)
+			assert.Contains(t, strings.Join(changed, "\n"), tt.changes)
+		})
+	}
+}
+
 func docFiles(t *testing.T, fs afero.Fs) []string {
 	t.Helper()
 

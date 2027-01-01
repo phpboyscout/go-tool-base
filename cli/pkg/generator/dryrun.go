@@ -19,6 +19,7 @@ import (
 type DryRunResult struct {
 	Created  []FilePreview `json:"created,omitempty"`
 	Modified []FilePreview `json:"modified,omitempty"`
+	Deleted  []string      `json:"deleted,omitempty"`
 	// Actions describes non-file side effects the run would perform (e.g. the
 	// post-generation git init/commit/push), surfaced as plain text lines.
 	Actions []string `json:"actions,omitempty"`
@@ -33,7 +34,7 @@ type FilePreview struct {
 
 // Print writes a human-readable preview of the dry-run result to w.
 func (r *DryRunResult) Print(w io.Writer) {
-	if len(r.Created) == 0 && len(r.Modified) == 0 && len(r.Actions) == 0 {
+	if len(r.Created) == 0 && len(r.Modified) == 0 && len(r.Deleted) == 0 && len(r.Actions) == 0 {
 		_, _ = fmt.Fprintln(w, "No changes would be made.")
 
 		return
@@ -41,6 +42,7 @@ func (r *DryRunResult) Print(w io.Writer) {
 
 	r.printCreated(w)
 	r.printModified(w)
+	r.printDeleted(w)
 	r.printActions(w)
 }
 
@@ -78,13 +80,29 @@ func (r *DryRunResult) printModified(w io.Writer) {
 	}
 }
 
+func (r *DryRunResult) printDeleted(w io.Writer) {
+	if len(r.Deleted) == 0 {
+		return
+	}
+
+	if len(r.Created) > 0 || len(r.Modified) > 0 {
+		_, _ = fmt.Fprintln(w)
+	}
+
+	_, _ = fmt.Fprintf(w, "Files to delete: %d file(s) to delete\n", len(r.Deleted))
+
+	for _, path := range r.Deleted {
+		_, _ = fmt.Fprintf(w, "  - %s\n", path)
+	}
+}
+
 // printActions lists the non-file side effects the run would perform.
 func (r *DryRunResult) printActions(w io.Writer) {
 	if len(r.Actions) == 0 {
 		return
 	}
 
-	if len(r.Created) > 0 || len(r.Modified) > 0 {
+	if len(r.Created) > 0 || len(r.Modified) > 0 || len(r.Deleted) > 0 {
 		_, _ = fmt.Fprintln(w)
 	}
 
@@ -93,12 +111,6 @@ func (r *DryRunResult) printActions(w io.Writer) {
 	for _, a := range r.Actions {
 		_, _ = fmt.Fprintf(w, "  * %s\n", a)
 	}
-}
-
-// createOverlayFS returns an in-memory filesystem that captures writes while
-// reads fall through to the base filesystem.
-func createOverlayFS(base afero.Fs) afero.Fs {
-	return afero.NewCopyOnWriteFs(base, afero.NewMemMapFs())
 }
 
 // dryRunPostProcess defines post-processing commands to run on materialised
@@ -112,7 +124,7 @@ type dryRunPostProcess struct {
 // post-processing commands, and diffs the result against the original project.
 func (g *Generator) withDryRunOverlay(ctx context.Context, projectPath string, fn func() error, pp *dryRunPostProcess) (*DryRunResult, error) {
 	base, onDisk := g.writable(), g.onDisk()
-	overlayFS := createOverlayFS(base)
+	overlayFS := newStagedFS(base)
 
 	defer g.swapFS(overlayFS)()
 
@@ -127,7 +139,12 @@ func (g *Generator) withDryRunOverlay(ctx context.Context, projectPath string, f
 	}
 
 	// For in-memory filesystems (tests), skip materialisation.
-	return produceDryRunResult(base, overlayFS, projectPath)
+	result, err := produceDryRunResult(base, overlayFS, projectPath)
+	if err != nil {
+		return nil, err
+	}
+
+	return result, result.addDeleted(overlayFS, projectPath)
 }
 
 // Preview runs edit on an overlay of the project and prints what it would
@@ -156,7 +173,7 @@ func (g *Generator) Preview(ctx context.Context, edit func() error) error {
 
 // materialiseAndDiff copies the overlay content to a temp directory on disk,
 // runs post-processing commands, then diffs the result against the original.
-func (g *Generator) materialiseAndDiff(ctx context.Context, overlayFS afero.Fs, projectPath string, pp *dryRunPostProcess) (*DryRunResult, error) {
+func (g *Generator) materialiseAndDiff(ctx context.Context, overlayFS *stagedFS, projectPath string, pp *dryRunPostProcess) (*DryRunResult, error) {
 	tmpDir, err := os.MkdirTemp("", "gtb-dry-run-*")
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to create temp directory for dry-run")
@@ -182,14 +199,36 @@ func (g *Generator) materialiseAndDiff(ctx context.Context, overlayFS afero.Fs, 
 		return nil, err
 	}
 
-	g.props.Logger.Debug("dry run result", "created", len(result.Created), "modified", len(result.Modified))
+	if err := result.addDeleted(overlayFS, projectPath); err != nil {
+		return nil, err
+	}
+
+	g.props.Logger.Debug("dry run result", "created", len(result.Created), "modified", len(result.Modified), "deleted", len(result.Deleted))
 
 	return result, nil
 }
 
+// addDeleted lists the files a staged run deletes from the project.
+func (r *DryRunResult) addDeleted(staged *stagedFS, projectPath string) error {
+	if len(staged.deleted) == 0 {
+		return nil
+	}
+
+	return errors.Wrap(afero.Walk(staged.base, projectPath, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() || !staged.removes(path) {
+			return err
+		}
+
+		rel, err := filepath.Rel(projectPath, path)
+		r.Deleted = append(r.Deleted, rel)
+
+		return err
+	}), "listing the files to delete")
+}
+
 // materialiseOverlay copies all files from the overlay filesystem under
 // projectPath into the target directory on the real OS filesystem.
-func (g *Generator) materialiseOverlay(overlay afero.Fs, projectPath, targetDir string) error {
+func (g *Generator) materialiseOverlay(overlay *stagedFS, projectPath, targetDir string) error {
 	return afero.Walk(overlay, projectPath, func(path string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -204,6 +243,10 @@ func (g *Generator) materialiseOverlay(overlay afero.Fs, projectPath, targetDir 
 
 		if info.IsDir() {
 			return os.MkdirAll(destPath, DefaultDirMode)
+		}
+
+		if overlay.removes(path) {
+			return nil
 		}
 
 		content, err := afero.ReadFile(overlay, path)

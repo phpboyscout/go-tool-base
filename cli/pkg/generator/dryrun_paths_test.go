@@ -117,5 +117,5 @@ func TestMaterialiseOverlay_MissingRootFails(t *testing.T) {
 
 	g := New(&props.Props{FS: afero.NewMemMapFs(), Logger: logger.NewNoop()}, &Config{Path: "/work"})
 
-	require.Error(t, g.materialiseOverlay(afero.NewMemMapFs(), "/absent", t.TempDir()))
+	require.Error(t, g.materialiseOverlay(newStagedFS(afero.NewMemMapFs()), "/absent", t.TempDir()))
 }
