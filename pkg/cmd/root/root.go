@@ -174,6 +174,9 @@ type ConfigLoadOptions struct {
 	// not follow the hyphen-to-dot convention (WithBoundFlags).
 	BoundFlags map[string]*pflag.Flag
 
+	// trusting is the project-local file the command is about to trust.
+	trusting string
+
 	droppedProject *droppedKeys
 }
 
@@ -223,7 +226,9 @@ func projectConfigLayer(props *p.Props, cmd *cobra.Command) (string, error) {
 	}
 
 	found, err := setup.FindProjectConfig(props.FS, props.Tool, cwd, setup.ConfigCodecsIn(props.GetFeatures()))
-	warnIgnoredProjectConfig(props, found.Ignored)
+	warnIgnoredProjectConfig(props, slices.DeleteFunc(found.Ignored, func(file setup.IgnoredProjectConfig) bool {
+		return file.Trustable && file.Path == cmdconfig.AboutToTrust(cmd, found)
+	}))
 
 	if err != nil || found.Path == "" {
 		return "", err
@@ -391,7 +396,7 @@ func fileLayerOpts(fsys config.FS, opts ConfigLoadOptions, codecs []setup.Config
 			return err
 		}
 
-		byLayer[p.LayerProject] = []config.StoreOption{config.WithBackend(projectLayerBackend(opts.Props, fsys, opts.ProjectConfigPath, opts.documentWarning(codec), opts.notFromProject()))}
+		byLayer[p.LayerProject] = []config.StoreOption{config.WithBackend(projectLayerBackend(opts, fsys, opts.documentWarning(codec)))}
 	}
 
 	return nil
@@ -596,6 +601,7 @@ func resolveBootstrapConfig(props *p.Props, cmd *cobra.Command, configPaths, cfg
 		Flags:             cmd.Flags(),
 		BoundFlags:        boundFlags,
 		ProjectConfigPath: projectPath,
+		trusting:          cmdconfig.AboutToTrust(cmd, setup.ProjectConfig{Path: projectPath}),
 	}
 
 	cfg, err := buildConfigStore(cmd.Context(), loadOpts)

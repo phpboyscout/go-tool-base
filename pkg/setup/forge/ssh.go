@@ -179,7 +179,7 @@ func sshPages(cfg *sshKeyConfig, options []huh.Option[string], secret huh.EchoMo
 			huh.NewConfirm().
 				Key("ssh-store-passphrase").
 				Title("Store the new key's passphrase in the OS keychain?").
-				Description("gtb needs it to open the key for git operations. Without it, the key works only while ssh-agent holds it.").
+				Description("Git operations need it to open the key. Without it, the key works only while ssh-agent holds it.").
 				Value(&cfg.Store),
 		)).HiddenWhen(func() bool { return !generating() || !openers.keychain }),
 		formpage.Of(huh.NewGroup(
@@ -330,7 +330,7 @@ func handleSSHKeySelection(
 	}
 }
 
-// generateUsableKey generates a key only when gtb will be able to open it:
+// generateUsableKey generates a key only when the tool will be able to open it:
 // its passphrase stored in the keychain, or an agent to add it to.
 func generateUsableKey(
 	ctx context.Context,
@@ -342,7 +342,7 @@ func generateUsableKey(
 	openers sshOpeners,
 ) (SSHKeySelection, error) {
 	if !keyCfg.Store && !openers.agent {
-		p.Logger.Warn("Not generating an SSH key: gtb could not open it without its passphrase",
+		p.Logger.Warn("Not generating an SSH key: "+p.Tool.Name+" could not open it without its passphrase",
 			"reason", "the passphrase is not stored in an OS keychain and no ssh-agent is running",
 			"next", "unlock or link an OS keychain, or start ssh-agent, then run `init "+profile.ConfigPrefix+
 				"` again; or pick an existing key")
@@ -398,9 +398,9 @@ func storeSSHPassphrase(ctx context.Context, profile Profile, toolName, passphra
 }
 
 // warnAgentNeeded names the ssh-add a passphrase-protected key needs before
-// gtb's own git operations can use it (spec 0210 D6).
+// the tool's own git operations can use it (spec 0210 D6).
 func warnAgentNeeded(p props.LoggerProvider, path string) {
-	p.GetLogger().Warn("gtb can use this passphrase-protected key only while ssh-agent holds it",
+	p.GetLogger().Warn("this passphrase-protected key works only while ssh-agent holds it",
 		"run", "ssh-add "+path)
 }
 

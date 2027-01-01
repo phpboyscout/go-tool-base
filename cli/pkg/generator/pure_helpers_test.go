@@ -215,14 +215,14 @@ func TestPromptOverwrite_NonInteractiveBranches(t *testing.T) {
 		t.Parallel()
 
 		g, _ := newPureGenerator(t, &Config{Overwrite: "allow"})
-		assert.True(t, g.promptOverwrite("f", nil, nil))
+		assert.True(t, g.promptOverwrite("f", "changed", nil, nil))
 	})
 
 	t.Run("deny", func(t *testing.T) {
 		t.Parallel()
 
 		g, _ := newPureGenerator(t, &Config{Overwrite: "deny"})
-		assert.False(t, g.promptOverwrite("f", nil, nil))
+		assert.False(t, g.promptOverwrite("f", "changed", nil, nil))
 	})
 }
 
@@ -231,7 +231,7 @@ func TestPromptOverwrite_NonInteractiveEnv(t *testing.T) {
 	t.Setenv("GTB_NON_INTERACTIVE", "true")
 
 	g, _ := newPureGenerator(t, &Config{Overwrite: "ask"})
-	assert.False(t, g.promptOverwrite("f", nil, nil))
+	assert.False(t, g.promptOverwrite("f", "changed", nil, nil))
 }
 
 // The line-by-line conflict prompt panicked when its input ended (#253).
@@ -269,6 +269,31 @@ func TestAskOverwriteAction_Accessible(t *testing.T) {
 			assert.Equal(t, tc.overwrite, g.askOverwriteAction("Changed?", "f.go", []byte("mine\n"), []byte("theirs\n")))
 			assert.Equal(t, tc.warned, log.Contains(setup.ErrInputEnded.Error()))
 			assert.Equal(t, tc.diffs, strings.Count(out.String(), "-mine\n+theirs\n"))
+		})
+	}
+}
+
+// The prompt says "modified" only of a file gtb has a hash for (#401).
+func TestResolveConflict_PromptSaysWhoseTheFileIs(t *testing.T) {
+	// Either one turns the prompt off.
+	t.Setenv("CI", "")
+	t.Setenv(NonInteractiveEnv, "")
+
+	for name, tc := range map[string]struct{ hash, want, not string }{
+		"edited":       {hash: "recorded", want: "has been modified since", not: "wasn't created by gtb"},
+		"the author's": {want: "wasn't created by gtb", not: "modified"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, fs := newPureGenerator(t, &Config{Path: "/work"})
+			require.NoError(t, afero.WriteFile(fs, "/work/f.go", []byte("mine\n"), DefaultFileMode))
+
+			var out bytes.Buffer
+
+			g.props.IO = props.StdIO{Stdin: strings.NewReader("2\n"), Stdout: io.Discard, Stderr: &out, AccessibleMode: true}
+
+			assert.False(t, g.resolveConflict("/work/f.go", "f.go", tc.hash, []byte("theirs\n")).Write())
+			assert.Contains(t, out.String(), tc.want)
+			assert.NotContains(t, out.String(), tc.not)
 		})
 	}
 }

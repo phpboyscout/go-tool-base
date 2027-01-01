@@ -188,6 +188,10 @@ func (p *PluginKeyPlan) addKey(name string, key []byte) error {
 	}
 
 	added, err := p.stage(path.Join(pluginfeature.TrustKeysDir, name), key)
+	if errors.Is(err, ErrPluginFileDiffers) {
+		return errors.Wrap(err, "plugins are already on with another key")
+	}
+
 	if err != nil {
 		return err
 	}

@@ -302,8 +302,11 @@ func (g *Generator) resolveConflict(fullPath, relPath, storedHash string, newCon
 	// project already has. It is the developer's, so it gets the same
 	// protection as an edit (#113).
 	foreign := storedHash == ""
+	why := "has been modified since it was last generated"
 
 	if foreign {
+		why = "wasn't created by gtb"
+
 		g.logConflict(relPath, "conflict detected: file exists and was not created by gtb",
 			"path", relPath, "hint", ignoreConflictHint(relPath))
 	} else {
@@ -311,8 +314,8 @@ func (g *Generator) resolveConflict(fullPath, relPath, storedHash string, newCon
 			"path", relPath, "hint", ignoreConflictHint(relPath))
 	}
 
-	if g.promptOverwrite(fullPath, existing, newContent) {
-		g.props.Logger.Warn("overwriting modified file", "path", relPath)
+	if g.promptOverwrite(fullPath, why, existing, newContent) {
+		g.props.Logger.Warn("overwriting the file in the project", "path", relPath)
 
 		return conflictDecision{Outcome: conflictWrite}
 	}

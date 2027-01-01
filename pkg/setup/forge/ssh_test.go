@@ -4,10 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"charm.land/huh/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -289,6 +291,24 @@ func TestSSHForm_AgentAtAccessiblePrompts(t *testing.T) {
 	assert.NotContains(t, out.String(), "passphrase", "the passphrase page is for a generated key")
 }
 
+// The reader may never have heard of gtb (#401).
+func TestSSHPages_NeverNameGTB(t *testing.T) {
+	t.Parallel()
+
+	options := []huh.Option[string]{huh.NewOption("Generate a new SSH key", sshChoiceGenerate)}
+
+	var shown strings.Builder
+
+	for _, page := range sshPages(&sshKeyConfig{}, options, huh.EchoModePassword, sshOpeners{keychain: true}) {
+		form := huh.NewForm(page.Group().WithHide(false)).WithWidth(200)
+		form.Update(form.Init())
+		shown.WriteString(ansi.Strip(form.View()))
+	}
+
+	assert.Contains(t, shown.String(), "Git operations need it to open the key.")
+	assert.NotContains(t, shown.String(), "gtb")
+}
+
 func TestValidatePassphrase(t *testing.T) {
 	t.Parallel()
 
@@ -455,6 +475,26 @@ func TestHandleSSHKeySelection_Generate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "file", key.Type)
 	assert.Contains(t, key.Path, ".ssh/id_testtool_")
+}
+
+// The reader may never have heard of gtb (#401).
+func TestHandleSSHKeySelection_NoWayToOpenTheKeyNamesTheTool(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	log := logger.NewBuffer()
+	p := newTestProps(t)
+	p.Logger = log
+
+	key, err := handleSSHKeySelection(t.Context(), gitHubProfile, p, testutil.ViewFromYAML(t, ""),
+		&sshKeyConfig{Choice: sshChoiceGenerate, Passphrase: testPassphrase}, noUpload(), sshOpeners{})
+	require.NoError(t, err)
+	assert.Empty(t, key)
+
+	warnAgentNeeded(p, "/key")
+
+	assert.True(t, log.Contains("testtool could not open it"))
+	assert.True(t, log.Contains("this passphrase-protected key works only while"))
+	assert.False(t, log.Contains("gtb"))
 }
 
 func TestHandleSSHKeySelection_Generate_Error(t *testing.T) {

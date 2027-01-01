@@ -340,7 +340,9 @@ func (f editingTrustFilter) Decode(path string, src []byte) ([]map[string]any, e
 // based on the per-user trust store. A trusted file behaves exactly as a normal
 // highest-precedence writable YAML layer; an untrusted one is decoded through
 // trustFilterCodec so its security-sensitive keys are ignored.
-func projectLayerBackend(props *p.Props, fsys config.FS, projectPath string, codec config.Codec, rule notFromProject) config.Backend {
+func projectLayerBackend(opts ConfigLoadOptions, fsys config.FS, codec config.Codec) config.Backend {
+	props, projectPath, rule := opts.Props, opts.ProjectConfigPath, opts.notFromProject()
+
 	trusted, err := setup.IsProjectConfigTrusted(props.FS, props.Tool, projectPath)
 	if err != nil {
 		props.Logger.Debug("project config trust check failed; treating as untrusted", "error", err)
@@ -355,6 +357,11 @@ func projectLayerBackend(props *p.Props, fsys config.FS, projectPath string, cod
 	}
 
 	props.UntrustedProjectConfig = projectPath
+
+	if projectPath == opts.trusting {
+		// Only what trust won't admit is worth a warning.
+		return config.NewCodecBackend(fsys, projectPath, trustFilterCodec{base: withoutSourcePointers(codec, props.Logger, projectPath, rule)})
+	}
 
 	return config.NewCodecBackend(fsys, projectPath, untrustedProjectFilter(codec, props.Logger, untrustedProjectHint(props), rule))
 }

@@ -15,9 +15,8 @@ var defaultValuePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`github_pat_[A-Za-z0-9_]{82}`),
 }
 
-// Masker detects and masks sensitive configuration values using two independent
-// strategies: key-name pattern matching and value content regular expressions.
-// The zero value is not useful; construct with NewMasker.
+// Masker decides which configuration values are secret, from the key's name or
+// the value itself, and masks them. Construct one with NewMasker.
 type Masker struct {
 	keyPatterns   []string
 	literalKeys   map[string]struct{}
@@ -28,7 +27,7 @@ type Masker struct {
 type MaskerOption func(*Masker)
 
 // WithKeyPattern registers an additional key-name substring (case-insensitive)
-// that marks a key as sensitive. Extends the built-in list; does not replace it.
+// that marks a key as sensitive, on top of the names GTB already knows.
 func WithKeyPattern(pattern string) MaskerOption {
 	return func(m *Masker) {
 		m.keyPatterns = append(m.keyPatterns, strings.ToLower(pattern))
@@ -57,8 +56,8 @@ func WithValuePattern(re *regexp.Regexp) MaskerOption {
 	}
 }
 
-// NewMasker constructs a Masker with built-in key patterns and value regexes,
-// extended by any provided options. Built-in defaults are never mutated.
+// NewMasker constructs a Masker that knows GTB's secret key names and token
+// shapes, extended by any provided options.
 func NewMasker(opts ...MaskerOption) *Masker {
 	m := &Masker{
 		literalKeys:   map[string]struct{}{},

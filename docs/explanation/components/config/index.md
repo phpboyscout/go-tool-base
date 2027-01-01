@@ -173,6 +173,10 @@ A tool can add its own keys to that never-admitted set with
 `ConfigSpec.NotFromProject`, described [below](#keys-a-project-file-may-never-set).
 `config trust` lists them when it trusts a file.
 
+The one exception to the warning is `config trust` itself, which does not warn
+about the keys it is about to admit. It still warns about a key trust never
+admits, and about a project file other than the one it is trusting.
+
 Trust is **direnv-style**. `<tool> config trust` records the file's absolute path
 and the SHA-256 of its exact current content in a per-user store
 (`~/.<tool>/trusted-projects.yaml`, owner-only, and ignored when it is inside a
@@ -638,8 +642,9 @@ list` render secrets as `****<tail>` using three independent strategies:
       `auth`. So `tokens.laptop` and `db.password.main` are masked.
 
    Names that only look alike stay readable: a key ending in `.env` or `.keychain`, which says
-   where a secret is kept, amounts such as `token_count` and `max_tokens`, `author`, and settings
-   such as `gitlab.ssh.key.type`, `update.key_source` and `signing.key_id`.
+   where a secret is kept, `author`, amounts such as `token_count`, `max_tokens` and
+   `secret_token_count`, and settings such as `gitlab.ssh.key.type`, `update.key_source` and
+   `signing.key_id`.
 3. **Value-content matching**: whatever the key, a known token pattern (e.g. `ghp_…`,
    `github_pat_…`), a `Bearer …` value, or text that names a secret of its own, such as
    `{token: …}` or `password=…`.

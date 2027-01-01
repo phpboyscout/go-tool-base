@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -12,6 +13,9 @@ import (
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
+
+// trustAnnotation marks the config trust command for [AboutToTrust].
+const trustAnnotation = "gtb.config.trust"
 
 // NewCmdTrust returns the "config trust" subcommand. A project-local
 // ".<tool>.yaml" at a repository root can tune workflow settings, but its
@@ -46,7 +50,8 @@ Workflow-tuning keys (logging, output, feature toggles) are always honoured.
 
 Trust is bound to the file's exact content: editing a trusted file revokes trust
 until you run this again.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:        cobra.MaximumNArgs(1),
+		Annotations: map[string]string{trustAnnotation: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if list {
 				return runTrustList(cmd, props)
@@ -111,14 +116,8 @@ func resolveTrustTarget(props *p.Props, args []string) (string, error) {
 		return "", err
 	}
 
-	if found.Path != "" {
-		return found.Path, nil
-	}
-
-	for _, ignored := range found.Ignored {
-		if ignored.Trustable {
-			return ignored.Path, nil
-		}
+	if target := discoveredTarget(found); target != "" {
+		return target, nil
 	}
 
 	if len(found.Ignored) > 0 {
@@ -128,6 +127,42 @@ func resolveTrustTarget(props *p.Props, args []string) (string, error) {
 	return "", errors.WithHintf(
 		errors.Newf("no project-local .%s config file found from the current directory", props.Tool.Name),
 		"Create .%s.yaml at your repository root, or pass an explicit path.", props.Tool.Name)
+}
+
+func discoveredTarget(found setup.ProjectConfig) string {
+	if found.Path != "" {
+		return found.Path
+	}
+
+	for _, ignored := range found.Ignored {
+		if ignored.Trustable {
+			return ignored.Path
+		}
+	}
+
+	return ""
+}
+
+// AboutToTrust returns the project-local file cmd will trust when it runs, or
+// "". The root says nothing about that file being untrusted.
+func AboutToTrust(cmd *cobra.Command, found setup.ProjectConfig) string {
+	if cmd.Annotations[trustAnnotation] == "" {
+		return ""
+	}
+
+	for _, name := range []string{"list", "forget"} {
+		if on, err := cmd.Flags().GetBool(name); err != nil || on {
+			return ""
+		}
+	}
+
+	if named := cmd.Flags().Arg(0); named != "" {
+		if abs, err := filepath.Abs(named); err == nil {
+			return abs
+		}
+	}
+
+	return discoveredTarget(found)
 }
 
 // ErrTempProjectConfig is a project-local config file that trust cannot make

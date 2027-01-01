@@ -75,10 +75,11 @@ func (g *Generator) storedCommandHash(filename string) string {
 	return cmd.Hash
 }
 
-// promptOverwrite returns true if the file at path should be overwritten.
+// promptOverwrite returns true if the file at path should be overwritten. why
+// says what makes it a conflict.
 // existing and newContent are optional; when both are provided the user can
 // choose to view a full-screen diff before deciding.
-func (g *Generator) promptOverwrite(path string, existing, newContent []byte) bool {
+func (g *Generator) promptOverwrite(path, why string, existing, newContent []byte) bool {
 	switch g.config.Overwrite {
 	case OverwriteAllow:
 		return true
@@ -97,7 +98,7 @@ func (g *Generator) promptOverwrite(path string, existing, newContent []byte) bo
 		return false
 	}
 
-	return g.askOverwriteAction("Conflict: "+path+" has been modified since it was last generated.", path, existing, newContent)
+	return g.askOverwriteAction("Conflict: "+path+" "+why+".", path, existing, newContent)
 }
 
 // askOverwriteAction presents an interactive select to the user and returns

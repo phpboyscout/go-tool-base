@@ -38,6 +38,7 @@ func TestIsKey(t *testing.T) {
 		"":                           false,
 		"log.level":                  false,
 		"usage.token_count":          false,
+		"usage.secret_token_count":   false,
 		"chat.max_tokens":            false,
 		"chat.max_output_tokens":     false,
 		"chat.token_limit":           false,

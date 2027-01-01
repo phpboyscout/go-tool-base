@@ -143,7 +143,7 @@ func TestEditManifestCommand_KeptFile(t *testing.T) {
 			if tt.want == "" {
 				require.NoError(t, err)
 				assert.NotEqual(t, edited, string(src))
-				assert.Equal(t, []string{"overwriting modified file"}, warnings(t, log))
+				assert.Equal(t, []string{"overwriting the file in the project"}, warnings(t, log))
 
 				return
 			}

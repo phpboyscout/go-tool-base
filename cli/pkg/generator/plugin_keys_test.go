@@ -86,6 +86,7 @@ func TestPlanPluginKeys_AddsAKeyOnceAndRefusesADifferentOne(t *testing.T) {
 	other := pgpPublic(t, pgpEntity(t, "plugins@example.test"))
 	_, err = g.PlanPluginKeys(PluginKeyChange{Keys: map[string][]byte{"plugin.asc": other}})
 	require.ErrorIs(t, err, ErrPluginFileDiffers, "a re-run only adds (spec 0223 D72)")
+	require.ErrorContains(t, err, "plugins are already on with another key: "+pluginfeature.TrustKeysDir+"/plugin.asc")
 
 	rotated, err := g.PlanPluginKeys(PluginKeyChange{Keys: map[string][]byte{"plugin-v2.asc": other}})
 	require.NoError(t, err)

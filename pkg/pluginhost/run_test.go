@@ -340,7 +340,7 @@ func TestRun_AChildHoldingStderrDoesNotHoldTheRun(t *testing.T) {
 
 	left, err := os.ReadDir(h.RunRoot)
 	require.NoError(t, err)
-	assert.Empty(t, left, "the run directory is removed, though a child ran from the private copy; child alive after the run: %t; host log:\n%s",
+	assert.Empty(t, left, "the run directory is removed, though a child is still running; child alive after the run: %t; host log:\n%s",
 		processAlive(pid), hostLog.String())
 	assert.NotContains(t, hostLog.String(), "did not end cleanly")
 }
