@@ -17,8 +17,14 @@ import (
 )
 
 func (g *Generator) RegenerateProject(ctx context.Context) error {
+	return g.regenerateEdited(ctx, nil)
+}
+
+// regenerateEdited regenerates from the manifest as edit leaves it. The edit is
+// staged with everything else, so a failure before the commit writes neither.
+func (g *Generator) regenerateEdited(ctx context.Context, edit func(*Manifest)) error {
 	if g.config.DryRun {
-		result, err := g.RegenerateProjectDryRun(ctx)
+		result, err := g.previewRegeneration(ctx, edit)
 		if err != nil {
 			return err
 		}
@@ -28,11 +34,15 @@ func (g *Generator) RegenerateProject(ctx context.Context) error {
 		return nil
 	}
 
-	return g.regenerateProject(ctx)
+	return g.regenerateProject(ctx, edit)
 }
 
 // RegenerateProjectDryRun previews what RegenerateProject would do without writing to disk.
 func (g *Generator) RegenerateProjectDryRun(ctx context.Context) (*DryRunResult, error) {
+	return g.previewRegeneration(ctx, nil)
+}
+
+func (g *Generator) previewRegeneration(ctx context.Context, edit func(*Manifest)) (*DryRunResult, error) {
 	if err := g.verifyProject(); err != nil {
 		return nil, err
 	}
@@ -40,8 +50,27 @@ func (g *Generator) RegenerateProjectDryRun(ctx context.Context) (*DryRunResult,
 	g.props.Logger.Info("Dry run: previewing project regeneration...")
 
 	return g.withDryRunOverlay(ctx, g.config.Path, func() error {
+		if err := g.editManifest(edit); err != nil {
+			return err
+		}
+
 		return g.regenerateProjectFiles(ctx)
 	}, g.dryRunChecks(lintVerify))
+}
+
+func (g *Generator) editManifest(edit func(*Manifest)) error {
+	if edit == nil {
+		return nil
+	}
+
+	m, err := g.loadManifest()
+	if err != nil {
+		return err
+	}
+
+	edit(m)
+
+	return g.saveFullManifest(m)
 }
 
 // shouldMigrateDocsToDiataxis reports whether regenerate should migrate the docs
@@ -58,7 +87,7 @@ func (g *Generator) shouldMigrateDocsToDiataxis() bool {
 	return m != nil && m.Properties.ResolvedDocsLayout() != DocsLayoutDiataxis
 }
 
-func (g *Generator) regenerateProject(ctx context.Context) error {
+func (g *Generator) regenerateProject(ctx context.Context, edit func(*Manifest)) error {
 	if err := g.verifyProject(); err != nil {
 		return err
 	}
@@ -70,7 +99,13 @@ func (g *Generator) regenerateProject(ctx context.Context) error {
 	// real filesystem only once every step succeeds; the commit rolls back if
 	// it fails part-way. A failure at either stage leaves the tree and manifest
 	// mutually consistent, rather than half-written.
-	staged, genErr := g.withStagedFS(ctx, g.stagedRegeneration)
+	staged, genErr := g.withStagedFS(ctx, func(ctx context.Context) error {
+		if err := g.editManifest(edit); err != nil {
+			return err
+		}
+
+		return g.stagedRegeneration(ctx)
+	})
 	if genErr != nil {
 		// Nothing was materialised: base tree and manifest are untouched.
 		return genErr

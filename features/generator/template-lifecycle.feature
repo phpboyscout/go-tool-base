@@ -70,10 +70,11 @@ Feature: Custom template-overlay source lifecycle
   Scenario: A git source that cannot be fetched leaves nothing behind
     Given a freshly generated gtb project
     And a git server with a template repository providing a "OVERLAY.md" file
-    When I add a git template source the server does not have
+    When I remember the generated ".gtb/manifest.yaml" file
+    And I add a git template source the server does not have
     Then the project exit code is not zero
     And the project output contains "failed to fetch git template source"
-    And the project manifest does not contain "name: missing"
+    And the generated ".gtb/manifest.yaml" file is unchanged
     And no template clone is left in the temporary directory
 
   Scenario: Adding a template beside an edited linter config keeps the edit

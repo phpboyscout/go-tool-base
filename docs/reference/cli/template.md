@@ -53,6 +53,14 @@ ref (branch, tag, or commit).
 and restores any scaffold it replaced. Both take the source handle as their single
 argument.
 
+### When one fails
+
+`add`, `update` and `remove` change every file or none. If a source can't be fetched or rendered, the command exits
+non-zero and the project, its manifest included, is as it was.
+
+If the files are written but `go mod tidy` or the linter then fails, the change stays and the command exits 3. Fix the
+cause and run the check again.
+
 ### `template list`
 
 Show the recorded template sources for the project.
