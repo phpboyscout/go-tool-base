@@ -233,6 +233,13 @@ export AI_PROVIDER=openai-compatible
     `https` in front of it, or set `AllowInsecureBaseURL: true` in the `chat.Config` your
     command builds. No config key turns this off, and `docs ask` always needs `https`.
 
+!!! note "Use the endpoint's final address"
+    A redirect is followed only within the same scheme, host and port. One to any other
+    address is refused, and the error names it. This holds for every provider GTB gives its
+    own HTTP client. If your gateway or proxy redirects, set `ai.base_url` to the address it
+    redirects to. A command that passes its own `HTTPClient` in the `chat.Config` decides for
+    itself.
+
 #### Groq (Cloud)
 
 ```yaml
