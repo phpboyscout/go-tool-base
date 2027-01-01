@@ -66,10 +66,14 @@ func newHardenedChatHTTPClient(timeout time.Duration) *http.Client {
 	transport := httpclient.NewTransport(nil)
 	transport.ResponseHeaderTimeout = timeout
 
-	return httpclient.NewClient(
+	client := httpclient.NewClient(
 		httpclient.WithTransport(transport),
 		httpclient.WithTimeout(timeout),
+		httpclient.WithSensitiveHeaders("X-Api-Key", "X-Goog-Api-Key", "Api-Key"),
 	)
+	client.CheckRedirect = withinEndpoint(client.CheckRedirect)
+
+	return client
 }
 
 // NewFromProps adapts GTB props into typed chat settings, then constructs a

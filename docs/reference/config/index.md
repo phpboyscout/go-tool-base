@@ -319,7 +319,7 @@ See [Configure self-updating](../../how-to/configure-self-updating.md) and
 |-----|------|---------|-------------|
 | `ai.provider` | string | *(none; the tool's author sets one)* | Active provider. |
 | `ai.model` | string | *(the provider module's default)* | Model for `ai.provider`. Blank means the module's choice, which favours capability over cost. |
-| `ai.base_url` | string | *(none)* | API endpoint. Required by `openai-compatible` and `azure-openai`; must be HTTPS with no userinfo (see `chat.ValidateBaseURL`). |
+| `ai.base_url` | string | *(none)* | API endpoint. Required by `openai-compatible` and `azure-openai`; must be HTTPS with no userinfo (see `chat.ValidateBaseURL`). Use the final address: a redirect to another scheme, host or port is refused. |
 | `ai.api_version` | string | *(none)* | Dated API version. Required by `azure-openai`, which has no default. Quote it (`"2024-10-21"`): unquoted, YAML reads a date as a timestamp, which the framework tolerates but other tools may not. |
 | `ai.project` | string | *(none)* | Cloud project, for `gemini-vertex` (falls back to `GOOGLE_CLOUD_PROJECT`). |
 | `ai.location` | string | *(none)* | Region, for `gemini-vertex` (falls back to `GOOGLE_CLOUD_LOCATION`) and `bedrock` (falls back to the AWS chain). |
