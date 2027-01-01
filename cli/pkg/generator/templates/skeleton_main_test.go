@@ -14,7 +14,7 @@ import (
 func TestSkeletonMain_DelegatesToSignalAwareExecute(t *testing.T) {
 	t.Parallel()
 
-	f := SkeletonMain("example.com/acme/mytool")
+	f := SkeletonMain("example.com/acme/mytool", "")
 
 	var buf bytes.Buffer
 	require.NoError(t, f.Render(&buf))

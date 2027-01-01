@@ -3,11 +3,17 @@ package generator
 import (
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/dave/jennifer/jen"
 
 	"gitlab.com/phpboyscout/go-tool-base/cli/pkg/generator/templates"
 )
+
+// packageComment is a tool's description as one line of Go comment text.
+func packageComment(description string) string {
+	return strings.Join(strings.Fields(escapeComment(description)), " ")
+}
 
 // syncSkeletonGoFiles brings the framework-owned Go files generation wrote
 // beside the root to the current skeleton: the entry point, the version
@@ -23,7 +29,7 @@ func (g *Generator) syncSkeletonGoFiles(m Manifest) error {
 	}
 
 	files := map[string]*jen.File{
-		filepath.Join("cmd", m.Properties.Name, "main.go"): templates.SkeletonMain(modulePath),
+		filepath.Join("cmd", m.Properties.Name, "main.go"): templates.SkeletonMain(modulePath, packageComment(string(m.Properties.Description))),
 		"internal/version/version.go":                      templates.SkeletonInternalVersion(),
 		"pkg/cmd/root/generate.go":                         skeletonGenerateFile(calculateDisabledFeatures(m.Properties.Features)),
 	}

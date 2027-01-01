@@ -1082,7 +1082,7 @@ func (g *Generator) loadProjectFileHashes(projectPath string) map[string]string 
 
 func (g *Generator) generateSkeletonGoFiles(destPath string, data skeletonTemplateData) error {
 	goFiles := map[string]*jen.File{
-		filepath.Join("cmd", data.Name, "main.go"): templates.SkeletonMain(data.ModulePath),
+		filepath.Join("cmd", data.Name, "main.go"): templates.SkeletonMain(data.ModulePath, packageComment(data.Description)),
 		"internal/version/version.go":              templates.SkeletonInternalVersion(),
 		"pkg/cmd/root/generate.go":                 skeletonGenerateFile(data.DisabledFeatures),
 		"pkg/cmd/root/cmd.go": templates.SkeletonRoot(templates.SkeletonRootData{

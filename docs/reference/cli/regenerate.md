@@ -54,6 +54,8 @@ every run: the root command (`pkg/cmd/root/cmd.go`), the entry point
 (`cmd/<name>/main.go`), the version package (`internal/version/version.go`),
 the generate directives (`pkg/cmd/root/generate.go`), the adapter and link
 files beside the entry point, the signing files, and each command's `cmd.go`.
+The entry point's package comment is the tool's description from the manifest, which is
+what pkg.go.dev and `go doc ./cmd/<name>` show for the command.
 The files beside the root carry no hash, so they never raise a conflict; a rule
 in [`.gtb/ignore`](../../how-to/configure-generator-ignore.md) is what keeps one
 as it is. A Go file of your own at a feature's path is kept without a rule, as
