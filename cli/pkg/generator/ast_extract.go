@@ -85,7 +85,7 @@ func (g *Generator) extractCommandMetadata(path string) (*ManifestCommand, strin
 
 	constructorName := fmt.Sprintf("%s.%s", scope.pkgPath, targetFunc.Name.Name)
 
-	subcommandFuncs := g.processCommandBody(targetFunc, cmd, extractConstants(f), path, scope)
+	subcommandFuncs := g.processCommandBody(f, targetFunc, cmd, path, scope)
 
 	if cmd.Name == "" {
 		if setsUse(targetFunc) {
@@ -118,7 +118,7 @@ func (g *Generator) commandRegistrations(f *dst.File, path string) []string {
 		return nil
 	}
 
-	return g.processCommandBody(targetFunc, &ManifestCommand{}, extractConstants(f), path, g.newCallScope(f, path))
+	return g.processCommandBody(f, targetFunc, &ManifestCommand{}, path, g.newCallScope(f, path))
 }
 
 // unquoteLiteral decodes a Go string literal into the value it denotes. It is
@@ -153,20 +153,24 @@ func unquoteLiteral(raw string) string {
 }
 
 // resolveText is the string an expression spells with literals and the file's
-// constants, joined with + or not.
-func resolveText(expr dst.Expr, constants map[string]string) (string, bool) {
+// texts, joined with + or not. The only call it reads is string's.
+func resolveText(expr dst.Expr, texts map[string]string) (string, bool) {
 	switch e := expr.(type) {
 	case *dst.BasicLit:
 		return unquoteLiteral(e.Value), e.Kind == token.STRING
 	case *dst.Ident:
-		text, ok := constants[e.Name]
+		text, ok := texts[e.Name]
 
 		return text, ok
 	case *dst.ParenExpr:
-		return resolveText(e.X, constants)
+		return resolveText(e.X, texts)
+	case *dst.CallExpr:
+		if isStringConversion(e) {
+			return resolveText(e.Args[0], texts)
+		}
 	case *dst.BinaryExpr:
-		left, leftOK := resolveText(e.X, constants)
-		right, rightOK := resolveText(e.Y, constants)
+		left, leftOK := resolveText(e.X, texts)
+		right, rightOK := resolveText(e.Y, texts)
 
 		if e.Op == token.ADD && leftOK && rightOK {
 			return left + right, true
@@ -174,6 +178,12 @@ func resolveText(expr dst.Expr, constants map[string]string) (string, bool) {
 	}
 
 	return "", false
+}
+
+func isStringConversion(call *dst.CallExpr) bool {
+	fn, ok := call.Fun.(*dst.Ident)
+
+	return ok && fn.Name == "string" && len(call.Args) == 1
 }
 
 // setsUse reports whether a constructor's cobra.Command has a Use field.
@@ -236,7 +246,7 @@ func resolveStringValue(expr dst.Expr, constants map[string]string) (string, boo
 	return "", false
 }
 
-func (g *Generator) extractFromCobraLiteral(expr dst.Expr, constructor string, cmd *ManifestCommand, constants map[string]string) {
+func (g *Generator) extractFromCobraLiteral(expr dst.Expr, constructor string, cmd *ManifestCommand, texts map[string]string) {
 	// Real generated constructors wrap the cobra literal in the setup.Command
 	// middleware helper, e.g. `setup.Wrap("name", &cobra.Command{...})`. The
 	// &cobra.Command literal is then an argument of that call, not the bare
@@ -245,7 +255,7 @@ func (g *Generator) extractFromCobraLiteral(expr dst.Expr, constructor string, c
 	// following regenerate project wipes the help text.
 	if call, ok := expr.(*dst.CallExpr); ok {
 		for _, arg := range call.Args {
-			g.extractFromCobraLiteral(arg, constructor, cmd, constants)
+			g.extractFromCobraLiteral(arg, constructor, cmd, texts)
 		}
 
 		return
@@ -256,7 +266,7 @@ func (g *Generator) extractFromCobraLiteral(expr dst.Expr, constructor string, c
 		return
 	}
 
-	g.applyCobraLiteralFields(composite, constructor, cmd, constants)
+	g.applyCobraLiteralFields(composite, constructor, cmd, texts)
 }
 
 // cobraCommandComposite returns the &cobra.Command{...} composite literal that
@@ -282,7 +292,7 @@ func cobraCommandComposite(expr dst.Expr) *dst.CompositeLit {
 
 // applyCobraLiteralFields reads each Key: value field of a cobra.Command
 // literal into the manifest command (Use, Short, Long, Aliases, …).
-func (g *Generator) applyCobraLiteralFields(composite *dst.CompositeLit, constructor string, cmd *ManifestCommand, constants map[string]string) {
+func (g *Generator) applyCobraLiteralFields(composite *dst.CompositeLit, constructor string, cmd *ManifestCommand, texts map[string]string) {
 	for _, elt := range composite.Elts {
 		kve, ok := elt.(*dst.KeyValueExpr)
 		if !ok {
@@ -294,7 +304,7 @@ func (g *Generator) applyCobraLiteralFields(composite *dst.CompositeLit, constru
 			continue
 		}
 
-		val, read := resolveText(kve.Value, constants)
+		val, read := resolveText(kve.Value, texts)
 		if !read && (key.Name == "Short" || key.Name == "Long") {
 			cmd.unreadHelp = append(cmd.unreadHelp, key.Name)
 		}
@@ -628,18 +638,25 @@ func (g *Generator) detectConfigValidation(path string, cmd *ManifestCommand) {
 // extractConstants are the values the file's constants and variables are
 // declared with, where the source alone gives one.
 func extractConstants(f *dst.File) map[string]string {
-	constants, texts := make(map[string]string), make(map[string]string)
-	unread := make(map[string]dst.Expr)
+	constants := make(map[string]string)
 
 	for name, value := range declaredValues(f) {
-		if lit, ok := value.(*dst.BasicLit); ok && lit.Kind == token.STRING {
-			texts[name] = unquoteLiteral(lit.Value)
-		} else if val, ok := resolveConstantValue(value); ok {
+		if val, ok := resolveConstantValue(value); ok {
 			constants[name] = val
-		} else {
-			unread[name] = value
 		}
 	}
+
+	maps.Copy(constants, extractTexts(f))
+
+	return constants
+}
+
+// extractTexts are the constants and variables that certainly hold the text
+// recorded here. extractConstants reads any call with one argument as a
+// conversion, which a flag's default needs, so it can mistake a function's
+// argument for its result.
+func extractTexts(f *dst.File) map[string]string {
+	texts, unread := make(map[string]string), declaredValues(f)
 
 	// Go lets a constant use one declared after it, so go round until nothing new
 	// can be read.
@@ -655,9 +672,7 @@ func extractConstants(f *dst.File) map[string]string {
 		}
 	}
 
-	maps.Copy(constants, texts)
-
-	return constants
+	return texts
 }
 
 // declaredValues are the file's top-level constants and variables that are given
@@ -921,11 +936,12 @@ func withInit(stmt dst.Stmt) (dst.Stmt, []dst.Stmt, bool) {
 	return nil, nil, false
 }
 
-func (g *Generator) processCommandBody(targetFunc *dst.FuncDecl, cmd *ManifestCommand, constants map[string]string, path string, scope *callScope) []string {
+func (g *Generator) processCommandBody(f *dst.File, targetFunc *dst.FuncDecl, cmd *ManifestCommand, path string, scope *callScope) []string {
 	var subcommandFuncs []string
 
 	vars := commandVariables(targetFunc, scope)
 	constructor := targetFunc.Name.Name
+	constants, texts := extractConstants(f), extractTexts(f)
 
 	for _, stmt := range targetFunc.Body.List {
 		if inner, compound := innerStatements(stmt); compound {
@@ -938,15 +954,15 @@ func (g *Generator) processCommandBody(targetFunc *dst.FuncDecl, cmd *ManifestCo
 
 		switch s := stmt.(type) {
 		case *dst.AssignStmt:
-			exprs = g.readValues(s.Rhs, constructor, cmd, constants)
+			exprs = g.readValues(s.Rhs, constructor, cmd, texts)
 		case *dst.ExprStmt:
 			exprs = append(exprs, s.X)
 		case *dst.DeclStmt:
 			for _, vs := range varSpecs(s) {
-				exprs = append(exprs, g.readValues(vs.Values, constructor, cmd, constants)...)
+				exprs = append(exprs, g.readValues(vs.Values, constructor, cmd, texts)...)
 			}
 		case *dst.ReturnStmt:
-			exprs = g.readValues(s.Results, constructor, cmd, constants)
+			exprs = g.readValues(s.Results, constructor, cmd, texts)
 		}
 
 		for _, expr := range exprs {
@@ -1013,9 +1029,9 @@ func (g *Generator) classifyBodyExpr(expr dst.Expr, constructor string, cmd *Man
 	g.extractSubcommandOrMeta(call, cmd, scope, vars, subcommandFuncs)
 }
 
-func (g *Generator) readValues(values []dst.Expr, constructor string, cmd *ManifestCommand, constants map[string]string) []dst.Expr {
+func (g *Generator) readValues(values []dst.Expr, constructor string, cmd *ManifestCommand, texts map[string]string) []dst.Expr {
 	for _, value := range values {
-		g.extractFromCobraLiteral(value, constructor, cmd, constants)
+		g.extractFromCobraLiteral(value, constructor, cmd, texts)
 	}
 
 	return values

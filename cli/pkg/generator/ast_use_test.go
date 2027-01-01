@@ -35,6 +35,9 @@ func TestExtractCommandMetadata_ReadsTheNameFromUse(t *testing.T) {
 		"an unknown name":      {fields: `Use: elsewhere`, wantErr: true},
 		"text and unknown":     {fields: `Use: "deploy" + elsewhere`, wantErr: true},
 		"another package name": {fields: `Use: names.Deploy`, wantErr: true},
+		"a called variable":    {fields: `Use: called`, wantErr: true},
+		"a converted constant": {fields: `Use: converted`, want: "sail"},
+		"a conversion":         {fields: `Use: string(use)`, want: "ship"},
 	}
 
 	for name, tt := range tests {
@@ -42,7 +45,8 @@ func TestExtractCommandMetadata_ReadsTheNameFromUse(t *testing.T) {
 			t.Parallel()
 
 			fs := afero.NewMemMapFs()
-			src := "package widget\n\nconst use = \"ship\"\n\nfunc NewCmdWidget(p *props.Props) *setup.Command {\n" +
+			src := "package widget\n\nconst use = \"ship\"\n\nconst converted = string(\"sail\")\n\n" +
+				"var called = i18n.T(\"commands.widget.use\")\n\nfunc NewCmdWidget(p *props.Props) *setup.Command {\n" +
 				"\tcmd := &cobra.Command{" + tt.fields + "}\n\n\treturn setup.Wrap(\"\", cmd)\n}\n"
 			require.NoError(t, afero.WriteFile(fs, path, []byte(src), DefaultFileMode))
 
@@ -161,7 +165,8 @@ func TestRegenerateManifest_KeepsHelpTextItCannotRead(t *testing.T) {
 
 	write := func(dir, fields string) {
 		source := strings.Replace(registeringSource(dir, map[string][]string{"hook": {"hook/kid"}}[dir]...),
-			`Short: "`+filepath.Base(dir)+`"`, fields, 1)
+			`Short: "`+filepath.Base(dir)+`"`, fields, 1) +
+			"\nvar shouted = strings.ToUpper(\"all about kids\")\n"
 		require.NoError(t, afero.WriteFile(fs, "/work/pkg/cmd/"+dir+"/cmd.go", []byte(source), DefaultFileMode))
 	}
 
@@ -171,7 +176,7 @@ func TestRegenerateManifest_KeepsHelpTextItCannotRead(t *testing.T) {
 	assert.False(t, log.Contains("can't read"))
 
 	write("hook", `Short: elsewhere.Short, Long: ""`)
-	write("hook/kid", `Short: "A new kid", Long: help()`)
+	write("hook/kid", `Short: "A new kid", Long: shouted`)
 	require.NoError(t, g.RegenerateManifest(t.Context()))
 
 	m, err := DecodeManifestFile(fs, ManifestPathFor("/work"))
