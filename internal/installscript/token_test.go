@@ -105,7 +105,7 @@ func tunnelTo(addr string) http.HandlerFunc {
 
 		w.WriteHeader(http.StatusOK)
 
-		client, _, err := hijacker.Hijack()
+		client, buffered, err := hijacker.Hijack()
 		if err != nil {
 			_ = upstream.Close()
 
@@ -113,7 +113,8 @@ func tunnelTo(addr string) http.HandlerFunc {
 		}
 
 		go func() {
-			_, _ = io.Copy(upstream, client)
+			// The server may already have read the start of what the client sent.
+			_, _ = io.Copy(upstream, buffered)
 			_ = upstream.Close()
 		}()
 
