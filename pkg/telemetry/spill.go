@@ -20,12 +20,13 @@ const (
 )
 
 // spillToDisk writes the current buffer to a spill file and clears the buffer.
+// It reports false when the events are still in the buffer.
 // Must be called with c.mu held.
-func (c *Collector) spillToDisk() {
+func (c *Collector) spillToDisk() bool {
 	if c.dataDir == "" {
 		c.enforceBufferBound()
 
-		return
+		return false
 	}
 
 	data, err := json.Marshal(c.buffer)
@@ -33,7 +34,7 @@ func (c *Collector) spillToDisk() {
 		c.log.Debug("failed to marshal spill data", "error", err)
 		c.enforceBufferBound()
 
-		return
+		return false
 	}
 
 	// If the serialised buffer exceeds the file size cap, split into chunks
@@ -46,21 +47,33 @@ func (c *Collector) spillToDisk() {
 		c.log.Debug("failed to create the telemetry directory", "error", err)
 		c.enforceBufferBound()
 
-		return
+		return false
 	}
+
+	var written []string
 
 	for i, chunk := range chunks {
 		filename := filepath.Join(c.dataDir, fmt.Sprintf("telemetry-spill-%d-%d.json", time.Now().UnixNano(), i))
 
-		if err := os.WriteFile(filename, chunk, filePermissions); err != nil {
+		written = append(written, filename)
+
+		if err := c.writeFile(filename, chunk, filePermissions); err != nil {
 			c.log.Debug("failed to write spill file", "error", err)
+
+			// The events stay in the buffer, so a file left here sends them twice.
+			for _, name := range written {
+				c.removeSpillFile(name)
+			}
+
 			c.enforceBufferBound()
 
-			return
+			return false
 		}
 	}
 
 	c.buffer = c.buffer[:0]
+
+	return true
 }
 
 // enforceBufferBound keeps the in-memory buffer bounded when spill is

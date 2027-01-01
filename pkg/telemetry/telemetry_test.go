@@ -3,12 +3,16 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"gitlab.com/phpboyscout/go/errors"
 
@@ -224,6 +228,59 @@ func TestCollector_FlushFailureSpillsForRetry(t *testing.T) {
 	remaining, _ := filepath.Glob(filepath.Join(dir, spillPattern))
 	if len(remaining) != 0 {
 		t.Errorf("spill files should be removed after successful delivery, got %d", len(remaining))
+	}
+}
+
+func TestCollector_FlushFailureSaysWhereTheEventsAre(t *testing.T) {
+	t.Parallel()
+
+	inTheWay := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(inTheWay, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	const kept = "telemetry flush failed; events kept in memory until the process ends"
+
+	for name, tc := range map[string]struct {
+		dir, message, count string
+	}{
+		"written to a file":   {t.TempDir(), "telemetry flush failed; batch spilled for retry", "events_spilled"},
+		"no folder":           {"", kept, "events_kept"},
+		"folder not writable": {inTheWay, kept, "events_kept"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handler := &capturingHandler{}
+			c := NewCollector(Config{Enabled: true}, &spyBackend{sendErr: errBackend}, "tool", "1.0.0", nil,
+				slog.New(handler), tc.dir, props.DeliveryAtLeastOnce, false)
+
+			c.Track(props.EventCommandInvocation, "one", nil)
+			c.Track(props.EventCommandInvocation, "two", nil)
+
+			if err := c.Flush(context.Background()); err == nil {
+				t.Fatal("expected the flush to fail")
+			}
+
+			warns := handler.warnRecords()
+			if len(warns) != 1 || warns[0].Message != tc.message {
+				t.Fatalf("warned %v, want %q", warns, tc.message)
+			}
+
+			counts := map[string]int64{}
+
+			warns[0].Attrs(func(a slog.Attr) bool {
+				if a.Value.Kind() == slog.KindInt64 {
+					counts[a.Key] = a.Value.Int64()
+				}
+
+				return true
+			})
+
+			if len(counts) != 1 || counts[tc.count] != 2 {
+				t.Errorf("counted %v, want 2 as %s", counts, tc.count)
+			}
+		})
 	}
 }
 
@@ -658,4 +715,45 @@ func (c *closeSpyBackend) Close() error {
 	c.closed.Store(true)
 
 	return nil
+}
+
+// A disk that fills up part-way, which leaves the file it failed on behind.
+func TestCollector_AFailedSpillLeavesTheEventsInMemoryOnly(t *testing.T) {
+	t.Parallel()
+
+	for name, failOn := range map[string]int{"the only file": 1, "the second of two": 2} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			handler := &capturingHandler{}
+			c := NewCollector(Config{Enabled: true}, &spyBackend{sendErr: errBackend}, "tool", "1.0.0", nil,
+				slog.New(handler), dir, props.DeliveryAtLeastOnce, false)
+
+			writes := 0
+			c.writeFile = func(name string, data []byte, perm os.FileMode) error {
+				if writes++; writes < failOn {
+					return os.WriteFile(name, data, perm)
+				}
+
+				return errors.Join(errors.New("disk full"), os.WriteFile(name, data[:1], perm))
+			}
+
+			for range failOn {
+				c.buffer = append(c.buffer, Event{Name: strings.Repeat("x", maxSpillFileSize*2/3)})
+			}
+
+			require.Error(t, c.Flush(context.Background()))
+			require.Equal(t, failOn, writes)
+			assert.Len(t, c.buffer, failOn)
+
+			warns := handler.warnRecords()
+			require.Len(t, warns, 1)
+			assert.Equal(t, "telemetry flush failed; events kept in memory until the process ends", warns[0].Message)
+
+			left, err := os.ReadDir(dir)
+			require.NoError(t, err)
+			assert.Empty(t, left, "left on disk, so sent twice")
+		})
+	}
 }

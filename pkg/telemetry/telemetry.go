@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -70,6 +71,7 @@ type Collector struct {
 	dataDir      string
 	deliveryMode telemetrytypes.DeliveryMode
 	maxBuffer    int
+	writeFile    func(name string, data []byte, perm os.FileMode) error
 }
 
 // NewCollector creates a Collector. When cfg.Enabled is false, returns a noop
@@ -100,6 +102,7 @@ func NewCollector(cfg Config, backend Backend, toolName, version string, metadat
 		dataDir:            dataDir,
 		deliveryMode:       deliveryMode,
 		maxBuffer:          defaultMaxBuffer,
+		writeFile:          os.WriteFile,
 	}
 }
 
@@ -231,21 +234,7 @@ func (c *Collector) Flush(ctx context.Context) error {
 	}
 
 	if err := c.backend.Send(ctx, events); err != nil {
-		// Under at-least-once, a failed send must not lose the batch: spill it
-		// back to disk so the next flush retries. Without this re-spill the
-		// buffer was already cleared above, defeating the no-data-loss
-		// guarantee whenever a backend surfaces a transport error.
-		if c.deliveryMode == telemetrytypes.DeliveryAtLeastOnce {
-			c.mu.Lock()
-			c.buffer = append(c.buffer, events...)
-			c.spillToDisk()
-			c.mu.Unlock()
-
-			c.log.Warn("telemetry flush failed; batch spilled for retry",
-				"error", err, "events_spilled", len(events))
-		} else {
-			c.log.Warn("telemetry flush failed", "error", err, "events_dropped", len(events))
-		}
+		c.keepUnsent(events, err)
 
 		return err
 	}
@@ -253,6 +242,31 @@ func (c *Collector) Flush(ctx context.Context) error {
 	c.log.Debug("telemetry flushed", "events", len(events))
 
 	return nil
+}
+
+// keepUnsent puts back a batch the backend refused, if the delivery mode retries,
+// and logs where its events are now.
+func (c *Collector) keepUnsent(events []Event, sendErr error) {
+	if c.deliveryMode != telemetrytypes.DeliveryAtLeastOnce {
+		c.log.Warn("telemetry flush failed", "error", sendErr, "events_dropped", len(events))
+
+		return
+	}
+
+	c.mu.Lock()
+	c.buffer = append(c.buffer, events...)
+	spilled, kept := c.spillToDisk(), len(c.buffer)
+	c.mu.Unlock()
+
+	if !spilled {
+		c.log.Warn("telemetry flush failed; events kept in memory until the process ends",
+			"error", sendErr, "events_kept", kept)
+
+		return
+	}
+
+	c.log.Warn("telemetry flush failed; batch spilled for retry",
+		"error", sendErr, "events_spilled", len(events))
 }
 
 // Close flushes pending events and shuts down the backend gracefully.

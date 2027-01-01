@@ -225,7 +225,8 @@ Events are buffered in memory (capped at 1000) and flushed on process exit via C
 When the buffer is full, events are spilled to disk:
 
 - **Location**: the tool's own config directory (`~/.<tool>`, or `$XDG_CONFIG_HOME/<tool>`), whichever config file is
-  in use. When that directory can't be resolved, or is inside a git checkout, nothing is written and events stay in memory
+  in use. When that directory can't be resolved, or is inside a git checkout, nothing is written and events stay in memory.
+  A failed flush then warns that they are kept only until the process ends
 - **File size cap**: 1 MB per spill file
 - **File count cap**: 10 files (`maxSpillFiles`): the oldest un-sent files are deleted when the cap is reached, logged at WARN (see the spill-cap note under [Delivery Modes](#delivery-modes))
 - **Recovery**: every `Flush` checks for spill files first, sends them before the current buffer
