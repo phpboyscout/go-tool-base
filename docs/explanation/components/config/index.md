@@ -390,6 +390,21 @@ key is refused, naming the source. `value_format` makes a
 Consul value that holds a document (`json`, `yaml`, ...) a subtree, in a format
 the tool links.
 
+Nothing renews a Vault token. The `vault` source takes its token once, when the
+tool starts. A command finishes long before the token does, but a service can
+outlive it. From then on Vault refuses every read, so `poll_interval` finds no
+more changes. Only a restart with a new token recovers. For a
+service, choose one of these:
+
+- **A token that outlives the process.** Give it a TTL longer than the time
+  between restarts.
+- **Vault Agent.** Let the agent log in and renew, with its
+  [API proxy](https://developer.hashicorp.com/vault/docs/agent-and-proxy/agent/apiproxy)
+  adding its own token to each request. Set `VAULT_AGENT_ADDR`, and leave both
+  the slot's `address` and its token unset.
+- **Your own source kind.** Register one with `setup.RegisterConfigSourceKind`,
+  around a client that you log in and renew.
+
 An absent file contributes nothing, as the tool's own files do. A Kubernetes
 ConfigMap or Secret mount is not a kind yet: it wants one layer per file, in an
 order the author chooses, which is under investigation with go/config.
