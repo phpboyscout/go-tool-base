@@ -311,6 +311,9 @@ applied once, so a tool built on GTB gets them without saying anything:
   in clear, so an agent can call `config get` and read the masked value, never
   the secret. A tool's own command with an `--unmask` flag loses it on the MCP
   surface too. At a terminal the flag is unchanged.
+- **A marked flag is withheld.** `setup.WithholdFlagFromMCP` takes one flag of a
+  command off the surface and leaves the rest. See
+  [Withhold one flag](../../reference/cli/mcp.md#withhold-one-flag).
 - **Operations are grouped by feature.** The `setup.Wrap` feature ID becomes the
   operation's group, so `search_tools` narrowed by `config` or `telemetry` means
   the same thing in every GTB tool.

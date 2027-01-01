@@ -172,10 +172,22 @@ func (c *rpc) call(t *testing.T, method, params string) json.RawMessage {
 func session(t *testing.T, mode props.MCPMode) (*rpc, func()) {
 	t.Helper()
 
+	return sessionWith(t, func(extra cli.Option) *cobra.Command {
+		root, _ := tool(t, mode, extra)
+
+		return root
+	})
+}
+
+// sessionWith is [session] for the tree build returns, which must give its
+// mcp command the option it is handed.
+func sessionWith(t *testing.T, build func(cli.Option) *cobra.Command) (*rpc, func()) {
+	t.Helper()
+
 	clientIn, serverIn := io.Pipe()
 	serverOut, clientOut := io.Pipe()
 
-	root, _ := tool(t, mode, cli.WithServer(server.WithStdio(clientIn, clientOut)))
+	root := build(cli.WithServer(server.WithStdio(clientIn, clientOut)))
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 
@@ -183,7 +195,16 @@ func session(t *testing.T, mode props.MCPMode) (*rpc, func()) {
 
 	done := make(chan error, 1)
 
-	go func() { done <- root.ExecuteContext(ctx) }()
+	go func() {
+		err := root.ExecuteContext(ctx)
+
+		// A server that did not start fails the client's next call with its
+		// reason, rather than leaving it waiting.
+		_ = clientIn.CloseWithError(err)
+		_ = clientOut.CloseWithError(err)
+
+		done <- err
+	}()
 
 	client := &rpc{in: serverIn, out: bufio.NewReader(serverOut)}
 	client.call(t, "initialize", `{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}`)

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"gitlab.com/phpboyscout/go/errors"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
@@ -30,6 +31,16 @@ var ErrEnabledPathKeptOff = errors.NewSentinel("gtb.mcp.enabled_path_kept_off", 
 // names a command its own code excludes with [setup.ExcludeFromMCP]. The
 // exclusion wins (spec 0232 D8).
 var ErrEnabledPathExcluded = errors.NewSentinel("gtb.mcp.enabled_path_excluded", "an enabled MCP path names a command the tool excludes")
+
+// ErrWithheldFlagRequired reports a command on MCP that requires a flag marked
+// with [setup.WithholdFlagFromMCP]. No client could send it, so every call
+// would fail (spec 0228 D9).
+var ErrWithheldFlagRequired = errors.NewSentinel("gtb.mcp.withheld_flag_required", "a command on MCP requires a flag that is withheld from it")
+
+// ErrWithheldFlagNotFound reports a name given to [setup.WithholdFlagFromMCP]
+// that its command does not declare, so the flag its author meant to withhold
+// is still offered (spec 0228 D2).
+var ErrWithheldFlagNotFound = errors.NewSentinel("gtb.mcp.withheld_flag_not_found", "a flag to withhold from MCP is not declared by its command")
 
 // servingCommands are the go/mcp subcommands that bind the tree.
 var servingCommands = map[string]bool{"start": true, "stream": true, "tools": true}
@@ -122,6 +133,21 @@ func refusingStalePaths(p *props.Props, serve func(*cobra.Command, []string) err
 				p.Tool.Name)
 		}
 
+		if missing := withheldFlagsNotFound(cmd.Root()); len(missing) > 0 {
+			return errors.WithHintf(errors.Wrapf(ErrWithheldFlagNotFound, "%s", strings.Join(missing, ", ")),
+				"%s marks these flags with setup.WithholdFlagFromMCP, and a name its command does not declare withholds nothing. "+
+					"Correct the name, make the call after the flag is defined, or make it on the command that declares the flag, then rebuild. "+
+					"Every other command still works.",
+				p.Tool.Name)
+		}
+
+		if required := requiredWithheldFlags(cmd.Root(), exposing(p)); len(required) > 0 {
+			return errors.WithHintf(errors.Wrapf(ErrWithheldFlagRequired, "%s", strings.Join(required, ", ")),
+				"%s withholds these flags from MCP with setup.WithholdFlagFromMCP, and no client can call a command without a flag it requires. "+
+					"Make the flag optional, or take the command off MCP, then rebuild.",
+				p.Tool.Name)
+		}
+
 		if both := contradicted(cmd.Root()); len(both) > 0 {
 			p.Logger.Warn(fmt.Sprintf("Off MCP, because the code calls both setup.ExcludeFromMCP and setup.IncludeInMCP on: %s. Remove one of the calls.",
 				strings.Join(both, ", ")))
@@ -142,6 +168,47 @@ func pathsNaming(root *cobra.Command, list []string, matches func(*cobra.Command
 	}
 
 	return named
+}
+
+// withheldFlagsNotFound returns, as "command --flag", every name marked on cmd
+// or a command beneath it that the command does not declare.
+func withheldFlagsNotFound(cmd *cobra.Command) []string {
+	names := setup.MCPFlagsNotFound(cmd)
+	found := make([]string, 0, len(names))
+
+	for _, name := range names {
+		found = append(found, cmd.CommandPath()+" --"+name)
+	}
+
+	for _, child := range cmd.Commands() {
+		found = append(found, withheldFlagsNotFound(child)...)
+	}
+
+	return found
+}
+
+// requiredWithheldFlags returns, as "path --flag", every marked flag that an
+// exposed command beneath cmd requires. Cobra keeps no such record for a flag
+// group such as MarkFlagsOneRequired, so those are not found.
+func requiredWithheldFlags(cmd *cobra.Command, exposed func(*cobra.Command) bool) []string {
+	var found []string
+
+	for _, child := range cmd.Commands() {
+		if exposed(child) {
+			visit := func(flag *pflag.Flag) {
+				if _, required := flag.Annotations[cobra.BashCompOneRequiredFlag]; required && setup.IsFlagWithheldFromMCP(flag) {
+					found = append(found, pathFromRoot(child)+" --"+flag.Name)
+				}
+			}
+
+			child.LocalFlags().VisitAll(visit)
+			child.InheritedFlags().VisitAll(visit)
+		}
+
+		found = append(found, requiredWithheldFlags(child, exposed)...)
+	}
+
+	return found
 }
 
 // contradicted returns the paths beneath cmd that are both excluded and

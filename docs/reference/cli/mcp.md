@@ -184,11 +184,36 @@ see those commands, so it keeps the path rather than risk serving a withheld
 command. In a hand-written root, keep such a path on the list and turn the
 feature on.
 
+### Withhold one flag
+
+To offer a command but keep one of its flags from MCP clients, mark the flag in code after you define it:
+
+```go
+cmd.Flags().Bool("force", false, "overwrite existing files")
+setup.WithholdFlagFromMCP(cmd, "force")
+```
+
+A client doesn't see the flag, and a call that sends it is refused. On the command line nothing changes.
+
+- **A persistent flag** is withheld from the command and every command beneath it. Mark it on the command that
+  defines it.
+- **A wrong name stops the server.** A mark on a flag that the command doesn't define itself, such as a mistyped or
+  inherited one, withholds nothing. `mcp start`, `mcp stream` and `mcp tools` then stop with
+  `mcp.ErrWithheldFlagNotFound`, naming the command and the flag. The tool's other commands still run.
+- **A command's own flag that shares a name** with a marked one is not withheld.
+- **Nothing puts a marked flag back**, so a module's mark holds in every tool that attaches its command.
+- **A required flag can't be withheld.** `mcp start`, `mcp stream` and `mcp tools` stop with
+  `mcp.ErrWithheldFlagRequired`, naming the command and the flag, because every call would fail. Flag groups such as
+  `MarkFlagsOneRequired` are not checked.
+
+This works in code only. The manifest has no list of flags, so for a built-in command you can withhold the whole command
+but not one flag.
+
 ### Exposure is build-time only
 
 There is no configuration key or flag that changes the MCP surface at runtime.
 The decision is baked into the binary, as a cobra annotation
-(`gtb.mcp.exposure`) or the compiled-in enable and withhold lists, so the surface a shipped
+(`gtb.mcp.exposure`), a flag annotation (`gtb.mcp.withheld`) or the compiled-in enable and withhold lists, so the surface a shipped
 binary presents is fixed and
 auditable. An operator cannot widen it, and a compromised config file cannot
 either.

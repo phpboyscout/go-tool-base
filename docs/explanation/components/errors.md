@@ -225,6 +225,8 @@ key-resolution sentinels live in `gitlab.com/phpboyscout/go/signing-openpgp/veri
 | `ErrEnabledPathExcluded` | an enabled MCP path names a command the tool excludes | A path on the tool's MCP enable list names a command its code excludes with `setup.ExcludeFromMCP`. The exclusion wins. Remove the call or the path. |
 | `ErrEnabledPathKeptOff` | an enabled MCP path names a command that is never published | A path on the tool's MCP enable list names a command the framework keeps off MCP, such as `plugin trust` or a plugin (spec 0232 D10). Remove the path. |
 | `ErrEnabledPathNotFound` | an enabled MCP path names no command | A path on the tool's MCP enable list names no command, so the command meant to be exposed is not (spec 0232 D4). Correct or remove the path. |
+| `ErrWithheldFlagNotFound` | a flag to withhold from MCP is not declared by its command | The tool's code gave `setup.WithholdFlagFromMCP` a name the command does not declare itself, so the flag is still offered (spec 0228 D2). Correct the name, call it after the flag is defined, or call it on the command that declares the flag. |
+| `ErrWithheldFlagRequired` | a command on MCP requires a flag that is withheld from it | The tool's code marks a flag with `setup.WithholdFlagFromMCP` that an exposed command requires, so no client could call it (spec 0228 D9). Make the flag optional, or take the command off MCP. |
 | `ErrWithheldPathNotFound` | a withheld MCP path names no command | A path on the tool's MCP withhold list names no command, so it withholds nothing (spec 0213 D8). Correct or remove the path. |
 
 ---
