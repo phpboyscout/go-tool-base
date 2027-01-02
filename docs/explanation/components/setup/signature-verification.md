@@ -250,7 +250,7 @@ The signing baseline is four fields on `props.Tool.Signing`, set in the tool's r
 
 Until `RequireSignature` is on, nothing stops an update that carries no signature, so two things remind the author. The tool's `doctor` reports an **Update signatures** warning while it has a release key (an embedded key, or an external key email) and `update.require_signature` resolves false. `gtb generate` and `gtb regenerate` print a hint when the manifest has `signing.enabled` without `require_signature`. Both name `gtb enable signing --require-signature`, and neither changes the default.
 
-The `Default*` variables on `gitlab.com/phpboyscout/go/signing/verify` are no longer read. A tool that still sets one is refused before any command runs, with `ErrOldSigningDefault` naming the field to use instead (spec 0225 D3). The [migration note](../../../reference/migration/v0.x-signing-defaults-on-the-tool.md) has a before and after for each.
+The `Default*` variables on `gitlab.com/phpboyscout/go/signing/verify` are no longer read. A tool that still sets one is refused before any command runs, with `ErrOldSigningDefault` naming the field to use instead (spec 0225 D3). The [migration note](../../../reference/migration/v0.x-signing-defaults-on-the-tool.md) has a before and after for each. The check can be removed from 1 March 2027. After that, a tool that still sets one stops compiling once go/signing drops the package.
 
 ## Wiring into SelfUpdater
 
