@@ -58,6 +58,14 @@ Feature: CLI Telemetry Command
     And stdout contains "Telemetry: enabled (local-only)"
     And stdout contains "Local-only turned on by: TELEMETRY_LOCAL"
 
+  Scenario: A local-only value that is not a boolean keeps events on the machine
+    When I run gtb with "telemetry enable"
+    And I set environment variable "TELEMETRY_LOCAL" to "yes"
+    And I run gtb with "telemetry status"
+    Then the exit code is 0
+    And stdout contains "Telemetry: enabled (local-only)"
+    And stderr contains "TELEMETRY_LOCAL is neither true nor false"
+
   Scenario: Status is available as JSON
     When I run gtb with "telemetry status --output json"
     Then the exit code is 0

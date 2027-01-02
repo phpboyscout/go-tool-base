@@ -1998,6 +1998,15 @@ func buildTelemetryCollector(ctx context.Context, props *p.Props) *telemetry.Col
 	state := setup.ResolveTelemetry(props)
 	cfg := telemetry.Config{Enabled: state.Enabled, LocalOnly: state.LocalOnly}
 
+	for _, name := range state.NotUnderstood {
+		effect := "telemetry is off"
+		if name == setup.EnvTelemetryLocal {
+			effect = "telemetry stays on this machine"
+		}
+
+		props.Logger.Warn(name + " is neither true nor false, so " + effect)
+	}
+
 	if !cfg.Enabled {
 		return telemetry.NewCollector(telemetry.Config{}, telemetry.NewNoopBackend(),
 			props.Tool.Name, version, nil, logger.ToSlog(props.Logger), dataDir, p.DeliveryAtLeastOnce, false)

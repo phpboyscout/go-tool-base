@@ -12,6 +12,7 @@ import (
 
 	"gitlab.com/phpboyscout/go/errors"
 
+	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	p "gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/telemetry"
@@ -62,6 +63,38 @@ func TestBuildTelemetryCollector_EnvOverrideEnablesLocalFile(t *testing.T) {
 	require.NotNil(t, c)
 	assert.True(t, c.Enabled())
 	assert.Contains(t, c.BackendInfo(), "file")
+}
+
+func TestBuildTelemetryCollector_WarnsOfAVariableItCannotRead(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	for name, tt := range map[string]struct {
+		env     map[string]string
+		backend string
+		warning string
+	}{
+		"local-only": {
+			env:     map[string]string{setup.EnvTelemetryEnabled: "true", setup.EnvTelemetryLocal: "yes"},
+			backend: "file", warning: "TELEMETRY_LOCAL is neither true nor false, so telemetry stays on this machine",
+		},
+		"enabled": {
+			env:     map[string]string{setup.EnvTelemetryEnabled: "yes"},
+			backend: "noop", warning: "TELEMETRY_ENABLED is neither true nor false, so telemetry is off",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+
+			props := telemetryProps(t, p.TelemetryConfig{Endpoint: "https://telemetry.example.com/v1/events"}, true)
+			log := logger.NewBuffer()
+			props.Logger = log
+
+			assert.Contains(t, buildTelemetryCollector(t.Context(), props).BackendInfo(), tt.backend)
+			assert.True(t, log.Contains(tt.warning), "%v", log.Messages())
+		})
+	}
 }
 
 type refusingBackend struct{}

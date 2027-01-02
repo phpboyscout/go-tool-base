@@ -24,8 +24,11 @@ Endpoints are set by the tool author at build time and are **not user-configurab
 | Variable | Values | Effect |
 |----------|--------|--------|
 | `TELEMETRY_ENABLED` | `true` / `false` | Bypasses interactive consent; overrides config at runtime |
-| `TELEMETRY_LOCAL` | `true` / `false` | Forces local-only mode (file backend) |
+| `TELEMETRY_LOCAL` | `true` / `false` | Turns local-only mode (file backend) on or off; overrides config at runtime |
 | `CI` | `true` | Sets `--skip-telemetry` default to `true` during `init`, and skips the root pre-run consent prompt (parity with `--ci` / `ci: true`) |
+
+Any other value, such as `yes`, is not understood. The tool then logs a warning and takes the more private answer:
+`TELEMETRY_ENABLED` turns telemetry off, and `TELEMETRY_LOCAL` keeps events on the machine.
 
 These names are deliberately un-prefixed so tools building on GTB can use them without GTB-specific naming conventions.
 

@@ -119,7 +119,8 @@ With `--output json` the same state is returned in the standard envelope:
 {"status":"success","command":"telemetry status","data":{"enabled":true,"local_only":false,"machine_id":"4a3f8c1d9e2b6f70","backend":"local (/home/you/.mytool/telemetry)"}}
 ```
 
-The JSON adds `enabled_by` and `local_only_by` when something other than config decided.
+The JSON adds `enabled_by` when a variable or the tool's author decided, and `local_only_by` when a variable did. They
+appear even if your config says the same.
 
 ### `telemetry reset`
 

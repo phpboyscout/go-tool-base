@@ -32,7 +32,23 @@ func TestResolveTelemetry(t *testing.T) {
 		},
 		"not a boolean is off": {
 			config: on, env: map[string]string{setup.EnvTelemetryEnabled: "maybe"},
-			want: setup.TelemetryState{EnabledBy: "TELEMETRY_ENABLED", LocalOnly: true},
+			want: setup.TelemetryState{EnabledBy: "TELEMETRY_ENABLED", LocalOnly: true, NotUnderstood: []string{"TELEMETRY_ENABLED"}},
+		},
+		"local-only that is not a boolean is on": {
+			config: "telemetry:\n  enabled: true\n", env: map[string]string{setup.EnvTelemetryLocal: "yes"},
+			want: setup.TelemetryState{Enabled: true, LocalOnly: true, LocalOnlyBy: "TELEMETRY_LOCAL", NotUnderstood: []string{"TELEMETRY_LOCAL"}},
+		},
+		"an empty local-only keeps events on the machine": {
+			config: on, env: map[string]string{setup.EnvTelemetryLocal: ""},
+			want: setup.TelemetryState{Enabled: true, LocalOnly: true, LocalOnlyBy: "TELEMETRY_LOCAL", NotUnderstood: []string{"TELEMETRY_LOCAL"}},
+		},
+		"a misread local-only does not matter while telemetry is off": {
+			config: off, env: map[string]string{setup.EnvTelemetryLocal: "yes"},
+			want: setup.TelemetryState{LocalOnly: true, LocalOnlyBy: "TELEMETRY_LOCAL"},
+		},
+		"a misread variable does not matter when the author decides": {
+			config: off, forced: true, env: map[string]string{setup.EnvTelemetryEnabled: "maybe"},
+			want: setup.TelemetryState{Enabled: true, EnabledBy: setup.TelemetryDecidedByAuthor},
 		},
 		"the author beats the variable": {
 			config: off, forced: true, env: map[string]string{setup.EnvTelemetryEnabled: "false"},
