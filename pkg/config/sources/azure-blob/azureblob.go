@@ -6,6 +6,8 @@ package azureblob
 import (
 	"context"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
+
 	"gitlab.com/phpboyscout/go/config"
 	configazureblob "gitlab.com/phpboyscout/go/config-azure-blob"
 	"gitlab.com/phpboyscout/go/errors"
@@ -20,6 +22,12 @@ const Kind = "azure-blob"
 // ErrNoBlob is an azure-blob slot without a service URL, container and blob.
 var ErrNoBlob = errors.NewSentinel("gtb.config.sources.azure_blob.no_blob", "azure-blob config source needs a service_url, container and blob")
 
+// domains are Blob Storage's own: public, its DNS-zone accounts, US Government
+// and China.
+var domains = []string{
+	"blob.core.windows.net", "blob.storage.azure.net", "blob.core.usgovcloudapi.net", "blob.core.chinacloudapi.cn",
+}
+
 // opener builds the container's filesystem from a slot's settings: the Azure
 // SDK in production, a fake in tests.
 type opener func(ctx context.Context, settings config.Reader) (config.FS, error)
@@ -30,7 +38,7 @@ func init() {
 
 func factoryWith(open opener) setup.SourceFactory {
 	return func(ctx context.Context, settings config.Reader, b setup.ConfigBootstrap) (config.Backend, error) {
-		setup.ReportSourceCredential(b, azuresource.ChainName)
+		setup.ReportSourceCredential(b, azuresource.CredentialOrigin(settings))
 
 		blob := settings.GetString("blob")
 		if settings.GetString("service_url") == "" || settings.GetString("container") == "" || blob == "" {
@@ -52,10 +60,21 @@ func factoryWith(open opener) setup.SourceFactory {
 }
 
 func openContainer(ctx context.Context, settings config.Reader) (config.FS, error) {
-	cred, err := azuresource.Credential(ctx, settings)
+	serviceURL, container := settings.GetString("service_url"), settings.GetString("container")
+
+	cred, err := azuresource.CredentialFor(ctx, settings, serviceURL, domains...)
 	if err != nil {
 		return nil, err
 	}
 
-	return configazureblob.FSFromCredential(cred, settings.GetString("service_url"), settings.GetString("container"))
+	if cred != nil {
+		return configazureblob.FSFromCredential(cred, serviceURL, container)
+	}
+
+	client, err := azblob.NewClientWithNoCredential(serviceURL, nil)
+	if err != nil {
+		return nil, errors.Wrap(err, "building the blob client")
+	}
+
+	return configazureblob.Wrap(client, container), nil
 }

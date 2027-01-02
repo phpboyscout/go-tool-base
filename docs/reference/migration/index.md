@@ -32,6 +32,7 @@ and [`.gtb/ignore`](v0.x-generator-follows-gtb-ignore.md), and a GitHub one need
 
 | Release | Guide |
 |---|---|
+| v0.60.0 | [An Azure source's own address needs `endpoint_credential`](v0.x-azure-endpoint-credential.md) |
 | v0.60.0 | [A GCP source's own `endpoint` needs `endpoint_credential`](v0.x-gcp-endpoint-credential.md) |
 | v0.59.0 | [`config set` hides the secret it was given](v0.x-config-set-hides-secrets.md) |
 | v0.59.0 | [Telemetry files stay in the tool's own config folder](v0.x-telemetry-data-folder.md) |

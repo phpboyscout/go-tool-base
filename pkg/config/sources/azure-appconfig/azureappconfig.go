@@ -23,6 +23,9 @@ const Kind = "azure-appconfig"
 // ErrNoEndpoint is an azure-appconfig slot with no store endpoint.
 var ErrNoEndpoint = errors.NewSentinel("gtb.config.sources.azure_appconfig.no_endpoint", "azure-appconfig config source has no endpoint")
 
+// domains are App Configuration's own: public, US Government and China.
+var domains = []string{"azconfig.io", "azconfig.azure.us", "azconfig.azure.cn"}
+
 // opener builds the store client from a slot's settings: the Azure SDK in
 // production, a fake in tests.
 type opener func(ctx context.Context, settings config.Reader) (configazureappconfig.Store, error)
@@ -33,7 +36,7 @@ func init() {
 
 func factoryWith(open opener) setup.SourceFactory {
 	return func(ctx context.Context, settings config.Reader, b setup.ConfigBootstrap) (config.Backend, error) {
-		setup.ReportSourceCredential(b, azuresource.ChainName)
+		setup.ReportSourceCredential(b, azuresource.CredentialOrigin(settings))
 
 		if settings.GetString("endpoint") == "" {
 			return nil, errors.WithHint(ErrNoEndpoint, "set config.sources.<name>.endpoint, such as https://acme.azconfig.io")
@@ -68,12 +71,15 @@ func factoryWith(open opener) setup.SourceFactory {
 }
 
 func openStore(ctx context.Context, settings config.Reader) (configazureappconfig.Store, error) {
-	cred, err := azuresource.Credential(ctx, settings)
+	endpoint := settings.GetString("endpoint")
+
+	cred, err := azuresource.CredentialFor(ctx, settings, endpoint, domains...)
 	if err != nil {
 		return nil, err
 	}
 
-	client, err := azappconfig.NewClient(settings.GetString("endpoint"), cred, nil)
+	// A nil credential sends no Authorization header.
+	client, err := azappconfig.NewClient(endpoint, cred, nil)
 	if err != nil {
 		return nil, errors.Wrap(err, "building the App Configuration client")
 	}
