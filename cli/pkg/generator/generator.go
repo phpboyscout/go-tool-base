@@ -87,7 +87,12 @@ type Config struct {
 	NonInteractive bool
 	Aliases        []string
 	Args           string
-	DryRun         bool
+	// ArgNames label the positional arguments in the usage line, in order.
+	// Left empty, a command keeps the labels its manifest entry has.
+	ArgNames []string
+	// ClearArgNames drops the recorded labels.
+	ClearArgNames bool
+	DryRun        bool
 	// GitInit controls the post-generation git step on `generate project`
 	// (init + stage + initial commit). It is opt-out: the CLI sets it true by
 	// default and false under --no-git. Only honoured by GenerateSkeleton.
@@ -301,6 +306,10 @@ func (g *Generator) editManifestCommand(ctx context.Context, commandPath string,
 	}
 
 	if err := ValidateArgs(cmd.Args); err != nil {
+		return err
+	}
+
+	if err := ValidateArgNames(cmd.ArgNames, cmd.Args); err != nil {
 		return err
 	}
 

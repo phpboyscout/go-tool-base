@@ -19,6 +19,7 @@ package generator
 //     the field name and the rule that failed, not the input.
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net/url"
@@ -499,6 +500,39 @@ func ValidateArgs(args string) error {
 
 	if _, ok := templates.ParseArgsValidator(args); !ok {
 		return rejectf("Args", "positional arguments must be "+templates.ArgsValidatorForms, args)
+	}
+
+	return nil
+}
+
+var (
+	argNameRe = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+
+	// reservedArgNameRe matches the words the generic placeholders and cobra
+	// put in a usage line, so a label can be told from one when it is read back.
+	reservedArgNameRe = regexp.MustCompile(`^(?:arg[0-9]*|args|more|flags|command)$`)
+)
+
+// ValidateArgNames accepts labels for the positional arguments the validator
+// args leaves room for: one per slot, and one for an open tail.
+func ValidateArgNames(names []string, args string) error {
+	if len(names) == 0 {
+		return nil
+	}
+
+	for i, name := range names {
+		switch {
+		case !argNameRe.MatchString(name):
+			return rejectf("ArgNames", "an argument name must be lower-case letters, digits, '-' and '_', starting with a letter", name)
+		case reservedArgNameRe.MatchString(name):
+			return rejectf("ArgNames", "an argument can't be named arg, args, more, flags or command, or arg and a number: usage lines already use those words", name)
+		case slices.Contains(names[:i], name):
+			return rejectf("ArgNames", "two arguments have the same name", name)
+		}
+	}
+
+	if slots := len(templates.UsageWords(args, nil)); len(names) > slots {
+		return rejectf("ArgNames", fmt.Sprintf("there are more argument names than arguments: %s has room for %d", cmp.Or(args, "a command with no --args"), slots), strings.Join(names, ", "))
 	}
 
 	return nil
@@ -1534,6 +1568,10 @@ func validateManifestCommand(c *ManifestCommand) error {
 	}
 
 	if err := ValidateArgs(c.Args); err != nil {
+		return err
+	}
+
+	if err := ValidateArgNames(c.ArgNames, c.Args); err != nil {
 		return err
 	}
 

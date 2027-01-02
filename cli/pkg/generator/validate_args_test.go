@@ -57,12 +57,17 @@ func TestProcessCobraKey_LeavesOutAnArgsValidatorTheManifestCannotHold(t *testin
 	assert.Contains(t, logs.String(), "MatchAll")
 }
 
-// Every command that renders a recorded command refuses its args before it
-// writes anything, rather than leave the validator out.
+// Every command that renders a recorded command refuses its args and its
+// argument names before it writes anything, rather than leave them out.
 func TestRecordedArgsAreCheckedBeforeARender(t *testing.T) {
 	t.Parallel()
 
-	const manifest = "properties:\n  name: mytool\ncommands:\n  - name: post\n    description: publish\n    args: MatchAll(ExactArgs(1))\n"
+	const manifest = "properties:\n  name: mytool\ncommands:\n  - name: post\n    description: publish\n"
+
+	entries := map[string]string{
+		"args":      manifest + "    args: MatchAll(ExactArgs(1))\n",
+		"arg_names": manifest + "    args: ExactArgs(1)\n    arg_names: [Bad]\n",
+	}
 
 	for name, run := range map[string]func(ctx context.Context, g *Generator) error{
 		"enable mcp": func(ctx context.Context, g *Generator) error { return g.SetMCPEnabled(ctx, "post", true) },
@@ -82,25 +87,32 @@ func TestRecordedArgsAreCheckedBeforeARender(t *testing.T) {
 			return err
 		},
 		"a parent's reshape": func(ctx context.Context, g *Generator) error {
-			return g.reshapeParent(ctx, ManifestCommand{Name: "post", Args: "MatchAll(ExactArgs(1))"}, nil)
+			m, err := g.loadManifest()
+			if err != nil {
+				return err
+			}
+
+			return g.reshapeParent(ctx, m.Commands[0], nil)
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		for field, recorded := range entries {
+			t.Run(name+"/"+field, func(t *testing.T) {
+				t.Parallel()
 
-			p, root, fs := newSetEnabledFixture(t)
-			require.NoError(t, afero.WriteFile(fs, root+"/.gtb/manifest.yaml", []byte(manifest), 0o644))
-			require.NoError(t, afero.WriteFile(fs, root+"/go.mod", []byte("module example.com/mytool\n"), 0o644))
+				p, root, fs := newSetEnabledFixture(t)
+				require.NoError(t, afero.WriteFile(fs, root+"/.gtb/manifest.yaml", []byte(recorded), 0o644))
+				require.NoError(t, afero.WriteFile(fs, root+"/go.mod", []byte("module example.com/mytool\n"), 0o644))
 
-			require.ErrorIs(t, run(context.Background(), New(p, &Config{Path: root})), ErrInvalidInput)
+				require.ErrorIs(t, run(context.Background(), New(p, &Config{Path: root})), ErrInvalidInput)
 
-			after, err := afero.ReadFile(fs, root+"/.gtb/manifest.yaml")
-			require.NoError(t, err)
-			assert.Equal(t, manifest, string(after))
+				after, err := afero.ReadFile(fs, root+"/.gtb/manifest.yaml")
+				require.NoError(t, err)
+				assert.Equal(t, recorded, string(after))
 
-			exists, err := afero.Exists(fs, root+"/pkg/cmd/post/cmd.go")
-			require.NoError(t, err)
-			assert.False(t, exists)
-		})
+				exists, err := afero.Exists(fs, root+"/pkg/cmd/post/cmd.go")
+				require.NoError(t, err)
+				assert.False(t, exists)
+			})
+		}
 	}
 }

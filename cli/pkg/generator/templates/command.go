@@ -31,6 +31,7 @@ type CommandData struct {
 	Name                     string
 	Aliases                  []string
 	Args                     string
+	ArgNames                 []string
 	Short                    string
 	Long                     string
 	Hidden                   bool

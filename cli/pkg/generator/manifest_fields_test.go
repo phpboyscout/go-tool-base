@@ -129,6 +129,7 @@ var manifestFieldRules = map[string]fieldRule{
 	"commands.aliases":                                because(goLiteral),
 	"commands.hidden":                                 because(aBool),
 	"commands.args":                                   by(ValidateArgs),
+	"commands.arg_names":                              by(ValidateArgNames),
 	"commands.hash":                                   because(hashRecord),
 	"commands.hashes":                                 because(hashRecord),
 	"commands.with_assets":                            because(aBool),

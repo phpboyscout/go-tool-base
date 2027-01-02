@@ -247,6 +247,7 @@ type ManifestCommand struct {
 	Aliases              []string          `yaml:"aliases,omitempty"`
 	Hidden               bool              `yaml:"hidden,omitempty"`
 	Args                 string            `yaml:"args,omitempty"`
+	ArgNames             []string          `yaml:"arg_names,omitempty"`
 	Hash                 string            `yaml:"hash,omitempty"` // Deprecated: use Hashes
 	Hashes               map[string]string `yaml:"hashes,omitempty"`
 	WithAssets           bool              `yaml:"with_assets,omitempty"`
@@ -273,6 +274,10 @@ type ManifestCommand struct {
 	// unreadHelp names the help fields a scan found set to something it can't
 	// read, so they aren't taken for empty.
 	unreadHelp []string `yaml:"-"`
+
+	// argNamesRead says a scan could read the usage line's labels, or that it
+	// has none.
+	argNamesRead bool `yaml:"-"`
 }
 
 // ManifestMCPHints is the manifest spelling of [setup.MCPHints]: the display

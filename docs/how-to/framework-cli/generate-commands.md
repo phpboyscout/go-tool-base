@@ -46,7 +46,7 @@ A command named `init`, or after a predeclared identifier (`error`, `string`, `n
 
 Two commands under the same parent can't share an import name, because the parent imports both. `generate command` refuses a name that reduces to a sibling's: `my_cmd` beside `my-cmd`, `typecmd` beside `type`, or `errorcmd` beside `error`.
 
-Generating a command again keeps what you leave out: its descriptions, aliases, `--args`, whether it's hidden, and its MCP exposure and hints. Its flags are kept too unless you pass any `--flag`, which replaces the set and takes a flag that has gone out of its `mutually_exclusive` and `required_together` groups. A long description you never gave follows the short one. An empty `--long` or `--args` counts as left out. An option such as `--assets` is the exception, because leaving it out is how you turn it off. To take an alias away, remove it from the command's entry in `.gtb/manifest.yaml` and run `gtb regenerate project`.
+Generating a command again keeps what you leave out: its descriptions, aliases, `--args`, the names of its arguments, whether it's hidden, and its MCP exposure and hints. Its flags are kept too unless you pass any `--flag`, which replaces the set and takes a flag that has gone out of its `mutually_exclusive` and `required_together` groups. A long description you never gave follows the short one. An empty `--long` or `--args` counts as left out. An option such as `--assets` is the exception, because leaving it out is how you turn it off. To take an alias away, remove it from the command's entry in `.gtb/manifest.yaml` and run `gtb regenerate project`.
 
 A command named `vendor` builds, but it can't have children. Go refuses to import a package below a directory of that name, so `generate command` refuses one whose parent path contains `vendor`.
 
@@ -333,6 +333,26 @@ The generator accepts these validators, here and as `args` in the manifest, and 
 - `MaximumNArgs(int)`: The command accepts at most N arguments.
 - `ExactArgs(int)`: The command accepts exactly N arguments.
 - `RangeArgs(int, int)`: The command accepts at least the first number of arguments and at most the second.
+
+#### Name the arguments
+
+A validator says how many arguments there are, not what they mean, so the usage line says `<arg>`. Name them with `--arg-name`, once for each argument, in order:
+
+```bash
+gtb generate command -n copy --args "ExactArgs(2)" --arg-name src --arg-name dst
+# Usage: mytool copy <src> <dst> [flags]
+```
+
+The names appear in `--help` and, for a command on the [MCP surface](expose-mcp-server.md), in what an assistant is told about its arguments. They change nothing about how arguments are checked.
+
+- You can name fewer arguments than there are. The rest keep their placeholder: `<src> <arg2>`.
+- An open-ended list takes one name: `--args ArbitraryArgs --arg-name file` gives `[file...]`. `MinimumNArgs(1)` takes two, one for the required argument and one for the rest.
+- A name starts with a lower-case letter and holds only lower-case letters, digits, hyphens and underscores. `arg`, `arg1` and so on, `args`, `more`, `flags` and `command` are refused, because they already mean something in a usage line.
+
+To change the names, run the command again with `--arg-name`, which replaces the whole list, or edit `arg_names` in `.gtb/manifest.yaml` and run `gtb regenerate project`. To remove them, run `generate command` again with `--clear-arg-names`.
+
+!!! warning "Don't take a secret as an argument"
+    An argument lands in shell history and in the process list, whatever it's called. Read a key or token from an environment variable or the keychain instead. See [Configure credentials](../configure-credentials.md).
 
 ## Documentation Magic
 

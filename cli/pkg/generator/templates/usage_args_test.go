@@ -45,7 +45,7 @@ func TestUsageArgs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := usageArgs(tc.args); got != tc.want {
+			if got := usageArgs(tc.args, nil); got != tc.want {
 				t.Errorf("usageArgs(%q) = %q, want %q", tc.args, got, tc.want)
 			}
 		})
@@ -86,5 +86,63 @@ func TestUsageArgsAreNotAdvertisedByAPureGroup(t *testing.T) {
 	working := CommandData{Name: "voice", Args: "ExactArgs(1)"}
 	if got := commandUse(working); got != "voice <arg>" {
 		t.Errorf("a command that does its own work still states them, got %q", got)
+	}
+}
+
+func TestUsageArgs_Labels(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		args  string
+		names []string
+		want  string
+	}{
+		{"ExactArgs(2)", []string{"src", "dst"}, " <src> <dst>"},
+		{"ExactArgs(2)", []string{"src"}, " <src> <arg2>"},
+		{"MaximumNArgs(1)", []string{"key"}, " [key]"},
+		{"RangeArgs(1, 3)", []string{"src", "dst"}, " <src> [dst] [arg3]"},
+		{"ArbitraryArgs", []string{"file"}, " [file...]"},
+		{"MinimumNArgs(0)", []string{"file"}, " [file...]"},
+		{"MinimumNArgs(1)", []string{"file"}, " <file> [more...]"},
+		{"MinimumNArgs(1)", []string{"src", "file"}, " <src> [file...]"},
+		{"ExactArgs(0)", nil, ""},
+		{"MaximumNArgs(0)", nil, ""},
+		{"RangeArgs(0, 1)", nil, " [arg1]"},
+		{"RangeArgs(2, 2)", nil, " <arg1> <arg2>"},
+	} {
+		if got := usageArgs(tc.args, tc.names); got != tc.want {
+			t.Errorf("usageArgs(%q, %q) = %q, want %q", tc.args, tc.names, got, tc.want)
+		}
+	}
+
+	group := CommandData{Name: "keys", Args: "ExactArgs(1)", ArgNames: []string{"key"}, PureGroup: true}
+	if got := commandUse(group); got != "keys" {
+		t.Errorf("a pure group renders no arguments, got %q", got)
+	}
+}
+
+func TestArgsValidator_Slots(t *testing.T) {
+	t.Parallel()
+
+	for args, want := range map[string]struct {
+		fixed int
+		tail  bool
+	}{
+		"NoArgs":          {0, false},
+		"ArbitraryArgs":   {0, true},
+		"OnlyValidArgs":   {0, false},
+		"ExactArgs(2)":    {2, false},
+		"MinimumNArgs(2)": {2, true},
+		"MaximumNArgs(2)": {2, false},
+		"RangeArgs(1, 3)": {3, false},
+	} {
+		v, ok := ParseArgsValidator(args)
+		if !ok {
+			t.Fatalf("%s should parse", args)
+		}
+
+		if fixed, tail := v.Slots(); fixed != want.fixed || tail != want.tail {
+			t.Errorf("%s: Slots() = %d, %t, want %d, %t", args, fixed, tail, want.fixed, want.tail)
+		}
 	}
 }

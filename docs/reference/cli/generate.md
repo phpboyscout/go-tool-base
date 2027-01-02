@@ -245,6 +245,8 @@ Generate a new command or subcommand (optionally AI-converted from a script).
 | `--short, -s` / `--long, -l` | — | Short / long help text. |
 | `--parent` | `root` | Parent command to nest under; use `parent/child` for deep nesting. |
 | `--args` | — | Positional-arg validator: `NoArgs`, `ArbitraryArgs`, `OnlyValidArgs`, `ExactArgs(n)`, `MinimumNArgs(n)`, `MaximumNArgs(n)` or `RangeArgs(min, max)`. |
+| `--arg-name` | — | Name for a positional argument in the usage line (repeatable, in order). Replaces the recorded names. See [Name the arguments](../../how-to/framework-cli/generate-commands.md#name-the-arguments). |
+| `--clear-arg-names` | `false` | Drop the recorded argument names. Mutually exclusive with `--arg-name`. |
 | `--alias, -a` | — | Command alias(es) (repeatable). |
 | `--flag, -f` | — | Flag spec(s) to add (repeatable): `name:type:description:persistent:shorthand:required:default:defaultIsCode`. |
 | `--assets` | `false` | Include assets-directory support. |

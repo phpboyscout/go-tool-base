@@ -21,6 +21,7 @@ type CommandContext struct {
 	// Routing / feature options
 	Aliases              []string
 	Args                 string
+	ArgNames             []string
 	WithAssets           bool
 	WithInitializer      bool
 	WithConfigValidation bool
@@ -61,6 +62,7 @@ func buildCommandContext(cfg *Config, cmd ManifestCommand, parentPath []string) 
 		Long:                 string(cmd.LongDescription),
 		Aliases:              cmd.Aliases,
 		Args:                 cmd.Args,
+		ArgNames:             cmd.ArgNames,
 		WithAssets:           cmd.WithAssets,
 		WithInitializer:      cmd.WithInitializer,
 		WithConfigValidation: cmd.WithConfigValidation,
@@ -98,6 +100,7 @@ func (c CommandContext) ToConfig() *Config {
 		Long:                 c.Long,
 		Aliases:              c.Aliases,
 		Args:                 c.Args,
+		ArgNames:             c.ArgNames,
 		WithAssets:           c.WithAssets,
 		WithInitializer:      c.WithInitializer,
 		WithConfigValidation: c.WithConfigValidation,

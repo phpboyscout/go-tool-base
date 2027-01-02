@@ -207,6 +207,10 @@ func (g *Generator) checkSettings(flags []CommandFlag) error {
 		return err
 	}
 
+	if err := ValidateArgNames(g.config.ArgNames, g.config.Args); err != nil {
+		return errors.WithHint(err, "Name fewer arguments with --arg-name, change --args, or drop the recorded names with --clear-arg-names.")
+	}
+
 	return g.checkFlagsHook(flags)
 }
 
@@ -319,6 +323,7 @@ func (g *Generator) prepareGenerationData(flags []CommandFlag) templates.Command
 		Long:                     g.config.Long,
 		Aliases:                  g.config.Aliases,
 		Args:                     g.config.Args,
+		ArgNames:                 g.config.ArgNames,
 		Hidden:                   g.config.Hidden,
 		Package:                  commandPackageName(g.config.Name),
 		WithAssets:               g.config.WithAssets,

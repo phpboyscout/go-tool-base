@@ -59,3 +59,29 @@ func ParseArgsValidator(args string) (ArgsValidator, bool) {
 
 	return v, true
 }
+
+// Slots returns how many numbered positional arguments the validator has room
+// for, and whether any number may follow them. A validator about values rather
+// than count has neither.
+func (v ArgsValidator) Slots() (fixed int, tail bool) {
+	switch v.Name {
+	case argsArbitrary:
+		return 0, true
+	case argsExact, argsMaximum:
+		return v.Counts[0], false
+	case argsMinimum:
+		return v.Counts[0], true
+	case argsRange:
+		return v.Counts[1], false
+	default:
+		return 0, false
+	}
+}
+
+func (v ArgsValidator) required() int {
+	if v.Name == argsMaximum || len(v.Counts) == 0 {
+		return 0
+	}
+
+	return v.Counts[0]
+}

@@ -191,6 +191,11 @@ func (c *Config) keepRecorded(cmd *ManifestCommand) {
 	}
 
 	c.Args = cmp.Or(c.Args, cmd.Args)
+
+	if len(c.ArgNames) == 0 && !c.ClearArgNames {
+		c.ArgNames = cmd.ArgNames
+	}
+
 	c.MCPEnabled = cmp.Or(c.MCPEnabled, cmd.MCPEnabled)
 
 	// generate command has no flag for hiding a command.

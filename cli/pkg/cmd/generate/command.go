@@ -36,6 +36,8 @@ type CommandOptions struct {
 	WithAssets           bool
 	Parent               string
 	Args                 string
+	ArgNames             []string
+	ClearArgNames        bool
 	Flags                []string
 	AliasesInput         string // For form input
 	Aliases              []string
@@ -167,6 +169,8 @@ Examples:
 	cmd.Flags().BoolVar(&opts.WithAssets, "assets", false, "Include assets directory support")
 	cmd.Flags().StringVar(&opts.Parent, "parent", "root", "Parent command to nest under; use a slash path (parent/child) for deep nesting (default: root)")
 	cmd.Flags().StringVar(&opts.Args, "args", "", "Positional arguments (e.g. ExactArgs(1), ArbitraryArgs)")
+	cmd.Flags().StringArrayVar(&opts.ArgNames, "arg-name", nil, "Name a positional argument in the usage line; repeat it for each one, in order")
+	cmd.Flags().BoolVar(&opts.ClearArgNames, "clear-arg-names", false, "Drop the command's recorded argument names")
 	cmd.Flags().StringArrayVarP(&opts.Aliases, "alias", "a", []string{}, "Aliases for the command")
 	cmd.Flags().StringArrayVarP(&opts.Flags, "flag", "f", []string{}, "Flags definition (name:type:description:persistent:shorthand:required:default:defaultIsCode)")
 	cmd.Flags().StringVar(&opts.ScriptPath, "script", "", "Path to a script to convert to Go (bash/python/js)")
@@ -183,6 +187,7 @@ Examples:
 	cmd.Flags().BoolVar(&mcpEnabledFlag, "mcp-enabled", false, "Put this command on the MCP tool surface, so AI assistants can run it. Commands are off it by default, and stay runnable on the CLI either way")
 
 	cmd.MarkFlagsMutuallyExclusive("prompt", "script")
+	cmd.MarkFlagsMutuallyExclusive("arg-name", "clear-arg-names")
 
 	cmd.AddCommand(NewCmdProtect(p, shared))
 	cmd.AddCommand(NewCmdUnprotect(p, shared))
@@ -712,6 +717,8 @@ func (o *CommandOptions) Run(ctx context.Context, p *props.Props) error {
 		WithAssets:           o.WithAssets,
 		Parent:               o.Parent,
 		Args:                 o.Args,
+		ArgNames:             o.ArgNames,
+		ClearArgNames:        o.ClearArgNames,
 		DryRun:               o.shared.dryRun(),
 		Flags:                o.Flags,
 		ScriptPath:           o.ScriptPath,

@@ -196,6 +196,8 @@ Step 5 places each page according to the project's `docs_layout` (a manifest-onl
 
 **`generate command`** calls `performGeneration` once (for the single target command) then `postGenerate`.
 
+A command's argument names (`--arg-name`, recorded as `arg_names`) are checked against its validator after the flags and the manifest are merged, before any file is written. So a re-run that shrinks `--args` below the recorded names is refused, and `--clear-arg-names` drops them. `regenerate project` and `generate add-flag` make the same check on the recorded names.
+
 **`regenerate project`** calls `regenerateCommandRecursive` which calls `performGeneration` then `postGenerate` for every command in the manifest tree, depth-first.
 
 **`regenerate manifest`** does **not** call `performGeneration` or `postGenerate`. It only scans source files and writes `manifest.yaml`.

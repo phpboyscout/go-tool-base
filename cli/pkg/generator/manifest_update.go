@@ -19,6 +19,7 @@ type ManifestCommandUpdate struct {
 	LongDescription      string
 	Aliases              []string
 	Args                 string
+	ArgNames             []string
 	Hashes               map[string]string
 	Flags                []ManifestFlag
 	WithAssets           bool
@@ -66,6 +67,7 @@ func (g *Generator) updateManifest(parsedFlags []templates.CommandFlag, hashes m
 		LongDescription:      g.config.Long,
 		Aliases:              g.config.Aliases,
 		Args:                 g.config.Args,
+		ArgNames:             g.config.ArgNames,
 		Hashes:               hashes,
 		WithAssets:           g.config.WithAssets,
 		WithInitializer:      g.config.WithInitializer,
@@ -100,6 +102,7 @@ func (g *Generator) updateRootCommand(m *Manifest, mFlags []ManifestFlag, hashes
 			m.Commands[i].LongDescription = MultilineString(g.config.Long)
 			m.Commands[i].Aliases = g.config.Aliases
 			m.Commands[i].Args = g.config.Args
+			m.Commands[i].ArgNames = g.config.ArgNames
 			m.Commands[i].Hashes = hashes
 			m.Commands[i].WithAssets = g.config.WithAssets
 
@@ -133,6 +136,7 @@ func (g *Generator) updateRootCommand(m *Manifest, mFlags []ManifestFlag, hashes
 			LongDescription:      MultilineString(g.config.Long),
 			Aliases:              g.config.Aliases,
 			Args:                 g.config.Args,
+			ArgNames:             g.config.ArgNames,
 			Hidden:               g.config.Hidden,
 			Flags:                mFlags,
 			Hashes:               hashes,
@@ -185,6 +189,7 @@ func updateExistingCommand(cmd *ManifestCommand, u ManifestCommandUpdate) {
 	cmd.LongDescription = MultilineString(u.LongDescription)
 	cmd.Aliases = u.Aliases
 	cmd.Args = u.Args
+	cmd.ArgNames = u.ArgNames
 	cmd.Hashes = u.Hashes
 	cmd.WithAssets = u.WithAssets
 	cmd.WithInitializer = u.WithInitializer
@@ -212,6 +217,7 @@ func createNewManifestCommand(u ManifestCommandUpdate) ManifestCommand {
 		LongDescription:      MultilineString(u.LongDescription),
 		Aliases:              u.Aliases,
 		Args:                 u.Args,
+		ArgNames:             u.ArgNames,
 		Hashes:               u.Hashes,
 		WithAssets:           u.WithAssets,
 		WithInitializer:      u.WithInitializer,

@@ -202,6 +202,10 @@ func (o *AddFlagOptions) Run(ctx context.Context, p *props.Props) error {
 		return err
 	}
 
+	if err := generator.ValidateArgNames(cmd.ArgNames, cmd.Args); err != nil {
+		return err
+	}
+
 	o.updateCommandFlag(cmd)
 
 	write := func() error {
