@@ -12,3 +12,22 @@
 # redirect rule, so the page had to be deleted for these to take effect.
 /how-to/sign-releases/ https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/ 301
 /how-to/sign-releases/index.html https://sigillum.phpboyscout.uk/how-to/sign-a-release-artefact/ 301
+
+# Specs moved to the project wiki (2026-08).
+/development/specs/2026-02-18-cockroachdb-errors-migration/ https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0001-cockroachdb-errors-migration 301
+/development/specs/2026-03-21-props-interface-narrowing/ https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0014-props-interface-narrowing 301
+/development/specs/2026-03-24-code-quality-hardening/ https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0023-code-quality-hardening 301
+/development/specs/2026-03-25-vcs-repo-thread-safety/ https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0035-vcs-repo-thread-safety 301
+/development/specs/2026-06-10-signing-generator-feature/ https://gitlab.com/phpboyscout/go-tool-base/-/wikis/specs/0071-signing-generator-feature 301
+
+# Pages that moved when the docs were reorganised into how-to, reference and explanation.
+/cli/add-flag/ /how-to/framework-cli/add-flags/ 301
+/components/commands/update/ /reference/cli/update/ 301
+/components/credentials/ /explanation/components/credentials/ 301
+/concepts/architecture/ /explanation/concepts/architecture/ 301
+/concepts/assets/ /explanation/components/assets/ 301
+/migration/v0.4-to-v0.5/ /reference/migration/v0.4-to-v0.5/ 301
+/migration/v1.12-credential-storage/ /reference/migration/v1.12-credential-storage/ 301
+
+# The chat client moved to its own module, which this page links to.
+/explanation/components/chat/best-practices/ /explanation/components/chat/ 301
