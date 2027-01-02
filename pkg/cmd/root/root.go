@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 
@@ -2005,26 +2004,8 @@ func buildTelemetryCollector(ctx context.Context, props *p.Props) *telemetry.Col
 
 	dataDir := setup.TelemetryDir(props.FS, props.Tool)
 
-	view := props.Config.View()
-	cfg := telemetry.Config{
-		Enabled:   view.GetBool(setup.ConfigKeyTelemetryEnabled),
-		LocalOnly: view.GetBool(setup.ConfigKeyTelemetryLocalOnly),
-	}
-
-	// Env var override (non-interactive bypass — tool-name-agnostic)
-	if val, ok := props.LookupByNameEnv(setup.EnvTelemetryEnabled, setup.ConfigKeyTelemetryEnabled); ok {
-		cfg.Enabled, _ = strconv.ParseBool(val)
-	}
-
-	// Tool author has force-enabled telemetry — always on, cannot be overridden
-	// by config or environment variable. Applied last to ensure it takes precedence.
-	if props.Tool.Telemetry.ForceEnabled {
-		cfg.Enabled = true
-	}
-
-	if val, ok := props.LookupByNameEnv(setup.EnvTelemetryLocal, setup.ConfigKeyTelemetryLocalOnly); ok {
-		cfg.LocalOnly, _ = strconv.ParseBool(val)
-	}
+	state := setup.ResolveTelemetry(props)
+	cfg := telemetry.Config{Enabled: state.Enabled, LocalOnly: state.LocalOnly}
 
 	if !cfg.Enabled {
 		return telemetry.NewCollector(telemetry.Config{}, telemetry.NewNoopBackend(),

@@ -50,6 +50,14 @@ Feature: CLI Telemetry Command
     Then the exit code is 0
     And stdout contains "Manage opt-in pseudonymous usage analytics"
 
+  Scenario: Status names the variable that makes telemetry local-only
+    When I run gtb with "telemetry enable"
+    And I set environment variable "TELEMETRY_LOCAL" to "true"
+    And I run gtb with "telemetry status"
+    Then the exit code is 0
+    And stdout contains "Telemetry: enabled (local-only)"
+    And stdout contains "Local-only turned on by: TELEMETRY_LOCAL"
+
   Scenario: Status is available as JSON
     When I run gtb with "telemetry status --output json"
     Then the exit code is 0

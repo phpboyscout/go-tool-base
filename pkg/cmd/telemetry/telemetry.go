@@ -103,14 +103,17 @@ func newStatusCmd(p *props.Props) *cobra.Command {
 		Long: `Show whether telemetry is enabled, the hashed machine ID, and the active
 backend.
 
-Use this to confirm your opt-in state and whether collection is local-only.`,
+Use this to confirm your opt-in state and whether collection is local-only. If
+an environment variable or the tool's author decided either one, it says so.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg := p.Config.View()
+			state := setup.ResolveTelemetry(p)
 			status := statusView{
-				Enabled:   cfg.GetBool(setup.ConfigKeyTelemetryEnabled),
-				LocalOnly: cfg.GetBool(setup.ConfigKeyTelemetryLocalOnly),
-				MachineID: telemetry.HashedMachineID(),
-				Backend:   p.Collector.BackendInfo(),
+				Enabled:     state.Enabled,
+				EnabledBy:   state.EnabledBy,
+				LocalOnly:   state.LocalOnly,
+				LocalOnlyBy: state.LocalOnlyBy,
+				MachineID:   telemetry.HashedMachineID(),
+				Backend:     p.Collector.BackendInfo(),
 			}
 
 			format, _ := cmd.Flags().GetString("output")
@@ -127,10 +130,12 @@ Use this to confirm your opt-in state and whether collection is local-only.`,
 
 // statusView is the `telemetry status` payload for structured output.
 type statusView struct {
-	Enabled   bool   `json:"enabled"`
-	LocalOnly bool   `json:"local_only"`
-	MachineID string `json:"machine_id"`
-	Backend   string `json:"backend"`
+	Enabled     bool   `json:"enabled"`
+	EnabledBy   string `json:"enabled_by,omitempty"`
+	LocalOnly   bool   `json:"local_only"`
+	LocalOnlyBy string `json:"local_only_by,omitempty"`
+	MachineID   string `json:"machine_id"`
+	Backend     string `json:"backend"`
 }
 
 func (s statusView) writeText(w io.Writer) {
@@ -143,8 +148,24 @@ func (s statusView) writeText(w io.Writer) {
 		_, _ = fmt.Fprintln(w, "Telemetry: enabled")
 	}
 
+	if s.EnabledBy != "" {
+		_, _ = fmt.Fprintln(w, "Turned "+onOff(s.Enabled)+" by: "+s.EnabledBy)
+	}
+
+	if s.Enabled && s.LocalOnlyBy != "" {
+		_, _ = fmt.Fprintln(w, "Local-only turned "+onOff(s.LocalOnly)+" by: "+s.LocalOnlyBy)
+	}
+
 	_, _ = fmt.Fprintln(w, "Machine ID: "+s.MachineID)
 	_, _ = fmt.Fprintln(w, "Backend: "+s.Backend)
+}
+
+func onOff(on bool) string {
+	if on {
+		return "on"
+	}
+
+	return "off"
 }
 
 func newResetCmd(p *props.Props) *cobra.Command {
