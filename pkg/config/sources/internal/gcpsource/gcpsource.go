@@ -5,13 +5,8 @@
 package gcpsource
 
 import (
-	"context"
-
-	"google.golang.org/api/option"
-
 	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
-	"gitlab.com/phpboyscout/go/gcpclient"
 )
 
 // ErrNoProject is a GCP slot with no project. Application Default
@@ -28,22 +23,6 @@ const (
 	ScopeStorage = "https://www.googleapis.com/auth/devstorage.read_write"
 )
 
-// ClientOptions resolves the client options for a slot, for the service the
-// scope names. An endpoint, for an emulator or a regional service, is
-// applied over them.
-func ClientOptions(ctx context.Context, settings config.Reader, scope string) ([]option.ClientOption, error) {
-	opts, err := gcpclient.Ambient(gcpclient.WithScopes(scope)).GCPClientOptions(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if endpoint := settings.GetString("endpoint"); endpoint != "" {
-		opts = append(opts, option.WithEndpoint(endpoint))
-	}
-
-	return opts, nil
-}
-
 // Project reads a slot's project, which every GCP kind but gcp-gcs needs.
 func Project(settings config.Reader) (string, error) {
 	project := settings.GetString("project")
@@ -53,7 +32,3 @@ func Project(settings config.Reader) (string, error) {
 
 	return project, nil
 }
-
-// ChainName names where the slot's GCP credential comes from, for
-// doctor (spec 0204 D10).
-const ChainName = "Application Default Credentials"
