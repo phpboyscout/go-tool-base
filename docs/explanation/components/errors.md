@@ -387,6 +387,9 @@ Shared by the `gcp-gcs`, `gcp-parameter` and `gcp-secret` kinds.
 | Error | Message | Typical Handling |
 |-------|---------|-----------------|
 | `ErrNoProject` | gcp config source has no project | Set `project`. Application Default Credentials name a principal, not the project to read, and guessing one could read another project's data. |
+| `ErrEndpointCredential` | endpoint is not an https address under googleapis.com, so the source needs endpoint_credential: "none" for an emulator, or "google" for a private host name that leads to Google | Set `endpoint_credential` beside `endpoint`. |
+| `ErrEndpointCredentialUnknown` | endpoint_credential must be "none" or "google" | Correct the value. |
+| `ErrEndpointUnencrypted` | endpoint_credential "google" needs an endpoint without http:// | Use an `https://` address, or `none` for an emulator. |
 
 ### `pkg/config/sources/internal/sourceauth`
 

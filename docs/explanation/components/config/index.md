@@ -388,9 +388,9 @@ The kinds the framework ships, each a link package under
 | `azure-blob` | one config file held as a blob, in the format its name says | `service_url`, `container`, `blob`, `tenant_id` |
 | `azure-keyvault` | one Key Vault secret whose value is a document, or every secret in the vault | `vault_url`, `name`, `name_prefix`, `value_format` (default `json` for one secret), `poll_interval`, `tenant_id` |
 | `azure-appconfig` | the settings under a key prefix in an App Configuration store | `endpoint`, `prefix`, `label`, `sentinel_key`, `value_format`, `tenant_id` |
-| `gcp-gcs` | one config file held as a Cloud Storage object, in the format its name says | `bucket`, `object`, `endpoint` |
-| `gcp-secret` | one Secret Manager secret whose payload is a document, or a project's secrets | `project`, `location`, `secret`, `name_prefix`, `version`, `value_format` (default `json` for one secret), `poll_interval`, `endpoint` |
-| `gcp-parameter` | one Parameter Manager parameter whose payload is a document, or every parameter under an ID prefix | `project`, `location` (default `global`), `parameter` or `prefix`, `value_format` (default `yaml` for one parameter), `poll_interval`, `endpoint` |
+| `gcp-gcs` | one config file held as a Cloud Storage object, in the format its name says | `bucket`, `object`, `endpoint`, `endpoint_credential` |
+| `gcp-secret` | one Secret Manager secret whose payload is a document, or a project's secrets | `project`, `location`, `secret`, `name_prefix`, `version`, `value_format` (default `json` for one secret), `poll_interval`, `endpoint`, `endpoint_credential` |
+| `gcp-parameter` | one Parameter Manager parameter whose payload is a document, or every parameter under an ID prefix | `project`, `location` (default `global`), `parameter` or `prefix`, `value_format` (default `yaml` for one parameter), `poll_interval`, `endpoint`, `endpoint_credential` |
 
 The AWS kinds share `region`, `profile` and `endpoint` (for LocalStack or
 MinIO), applied over awsclient's ambient chain: SSO, shared profiles, instance
@@ -402,6 +402,19 @@ with an optional `tenant_id`. The GCP kinds take theirs from gcpclient's
 Application Default Credentials (the metadata server, workload identity,
 `GOOGLE_APPLICATION_CREDENTIALS`, gcloud's login); a project is always named,
 because the credential says who you are, not whose data to read.
+
+A GCP kind's `endpoint` changes the address it reads from. With an `https` address or a bare
+host name under `googleapis.com`, nothing else is needed. With any other, say in
+`endpoint_credential` which credential to use:
+
+| `endpoint_credential` | Use it for |
+|---|---|
+| `none` | An emulator. No credential is looked up or sent. |
+| `google` | A private host name that leads to Google. The Application Default Credentials are used, and an `http://` address is refused. |
+
+Without it, the source is refused: a required source stops the tool, and an optional one is
+left out with a warning. An `http://` address is an unencrypted connection, so it works only
+with `none`, for all three kinds.
 
 Vault and Consul start from their providers' own conventions: vaultclient's
 ambient chain (`VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_NAMESPACE`) and Consul's

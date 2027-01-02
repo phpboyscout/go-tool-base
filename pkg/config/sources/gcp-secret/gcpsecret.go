@@ -36,7 +36,7 @@ func init() {
 
 func factoryWith(open opener) setup.SourceFactory {
 	return func(ctx context.Context, settings config.Reader, b setup.ConfigBootstrap) (config.Backend, error) {
-		setup.ReportSourceCredential(b, gcpsource.ChainName)
+		setup.ReportSourceCredential(b, gcpsource.CredentialOrigin(settings))
 
 		if _, err := gcpsource.Project(settings); err != nil {
 			return nil, err
@@ -115,7 +115,7 @@ func options(settings config.Reader) ([]configgcpsecret.Option, error) {
 }
 
 func openSecrets(ctx context.Context, settings config.Reader) (configgcpsecret.API, io.Closer, error) {
-	clientOpts, err := gcpsource.ClientOptions(ctx, settings, gcpsource.ScopeCloudPlatform)
+	clientOpts, err := gcpsource.GRPCClientOptions(ctx, settings, gcpsource.ScopeCloudPlatform)
 	if err != nil {
 		return nil, nil, err
 	}
