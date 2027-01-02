@@ -1975,16 +1975,7 @@ func promptTelemetryConsent(ctx context.Context, props *p.Props) {
 		return
 	}
 
-	// Persist the choice so we don't prompt again. Apply writes only this key
-	// and creates a missing file; the default config dir may not exist yet
-	// (tools without InitCmd), so ensure it first.
-	if _, err := setup.EnsureDefaultConfigDir(props.FS, props.Tool); err != nil {
-		props.Logger.Debug("failed to create config directory", "error", err)
-
-		return
-	}
-
-	if _, err := props.Config.Apply(ctx, config.Set(setup.ConfigKeyTelemetryEnabled, optIn)); err != nil {
+	if _, err := setuptelemetry.SaveChoice(ctx, props, optIn); err != nil {
 		props.Logger.Debug("failed to persist telemetry consent", "error", err)
 	}
 }

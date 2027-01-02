@@ -42,7 +42,7 @@ If no requestor is configured, the event-based requestor is used as the universa
 
 When the user runs `telemetry disable`:
 
-1. Config is updated to `telemetry.enabled: false`
+1. The user's own config is updated to `telemetry.enabled: false`, and so is a trusted project file that turns telemetry on
 2. All buffered events are **immediately dropped**
 3. All spill files are **deleted**
 4. The `OnFinalize` flush re-checks the enabled state and no-ops

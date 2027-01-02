@@ -40,7 +40,7 @@ requires explicit user consent. It is never active by default.
 ### `telemetry enable`
 
 Opts the user into anonymous usage telemetry. Writes `telemetry.enabled: true` to the
-config file and persists it to disk.
+user's own config file, never to a project file.
 
 If no config file exists (e.g. tools that disable `InitCmd`), the default config directory
 (`~/.toolname/`, or `~/.config/toolname/` for a tool that [keeps it under XDG](../../how-to/configure-the-config-stack.md#put-the-tools-directory-under-xdg_config_home)) and config file are created automatically.
@@ -51,9 +51,16 @@ Telemetry enabled. Thank you for helping improve mytool!
 No personally identifiable information is collected.
 ```
 
+If a trusted project file turns telemetry off, it still does. The command says so and
+names the file:
+
+```text
+Your choice is saved, but telemetry is still off here: /work/repo/.mytool.yaml turns it off, and this command never changes a project file.
+```
+
 ### `telemetry disable`
 
-Opts the user out of telemetry. Writes `telemetry.enabled: false` to the config file,
+Opts the user out of telemetry. Writes `telemetry.enabled: false` to the user's own config file,
 then **immediately drops** all buffered events and deletes any spill files. No pending
 data is sent after the user withdraws consent.
 
@@ -62,6 +69,19 @@ $ mytool telemetry disable
 Telemetry disabled.
 All pending events have been discarded.
 ```
+
+If a project file you have trusted turns telemetry on, the command turns it off there too.
+Changing that file ends its trust, and the command says so:
+
+```text
+Telemetry disabled.
+/work/repo/.mytool.yaml turned telemetry on too, so it is now off there as well.
+That file has changed, so it is no longer trusted and its security-sensitive keys are ignored. To trust it again, run "mytool config trust".
+```
+
+If something else still turns telemetry on, such as `TELEMETRY_ENABLED=true` or a remote
+config source, the command names it instead of saying that telemetry is disabled.
+`telemetry reset` turns telemetry off in the same way.
 
 ### `telemetry status`
 
@@ -109,7 +129,8 @@ and disables telemetry. This is the user's path to exercising their right to era
 ```bash
 $ mytool telemetry reset
 Deletion request sent for machine ID: 4a3f8c1d9e2b6f70
-Local telemetry data cleared. Telemetry disabled.
+Local telemetry data cleared.
+Telemetry disabled.
 ```
 
 The deletion request is sent via the tool author's configured `DeletionRequestor`. If none

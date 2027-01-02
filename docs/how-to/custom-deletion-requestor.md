@@ -254,7 +254,8 @@ When the user runs `telemetry reset`:
 ```bash
 $ mytool telemetry reset
 Deletion request sent for machine ID: 4a3f8c1d9e2b6f70
-Local telemetry data cleared. Telemetry disabled.
+Local telemetry data cleared.
+Telemetry disabled.
 ```
 
 ---

@@ -14,13 +14,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"gitlab.com/phpboyscout/go/config"
-	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/output"
 
 	"gitlab.com/phpboyscout/go-tool-base/pkg/logger"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
+	setuptelemetry "gitlab.com/phpboyscout/go-tool-base/pkg/setup/telemetry"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/telemetry"
 )
 
@@ -59,7 +58,8 @@ func newEnableCmd(p *props.Props) *cobra.Command {
 		Long: `Opt in to pseudonymous usage telemetry for this tool.
 
 No personally identifiable information is collected. The setting is written to
-your config file and takes effect immediately.`,
+your own config file and takes effect immediately. A project file is never
+changed, so one that turns telemetry off still does.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return setTelemetryEnabled(cmd.Context(), p, true, cmd.OutOrStdout())
 		},
@@ -71,6 +71,9 @@ func newDisableCmd(p *props.Props) *cobra.Command {
 		Use:   "disable",
 		Short: "Disable usage telemetry",
 		Long: `Opt out of usage telemetry for this tool.
+
+The setting is written to your own config file. If a project file you trust
+turns telemetry on, it is turned off there too, which ends that file's trust.
 
 Any buffered or spilled events are discarded immediately. Tools whose authors
 enforce telemetry by organisation policy cannot be disabled here.`,
@@ -210,11 +213,9 @@ func newResetCmd(p *props.Props) *cobra.Command {
 			if p.Tool.Telemetry.ForceEnabled {
 				_, _ = fmt.Fprintln(out, "Local telemetry data cleared. Telemetry remains enabled per organisation policy.")
 			} else {
-				if err := setTelemetryEnabled(cmd.Context(), p, false, out); err != nil {
-					return err
-				}
+				_, _ = fmt.Fprintln(out, "Local telemetry data cleared.")
 
-				_, _ = fmt.Fprintln(out, "Local telemetry data cleared. Telemetry disabled.")
+				return setTelemetryEnabled(cmd.Context(), p, false, out)
 			}
 
 			return nil
@@ -222,31 +223,57 @@ func newResetCmd(p *props.Props) *cobra.Command {
 	}
 }
 
-// setTelemetryEnabled persists the telemetry.enabled choice through the
-// store: Apply edits the target document in place, writing only this key, and
-// a missing file is a legitimate target it creates. This replaces a
-// fresh-viper workaround (ensureConfigFile) that existed solely to avoid
-// dumping embedded defaults into the user's file — a problem the store's
-// provenance-routed writes do not have (migration spec D9).
+// setTelemetryEnabled saves the choice and says what it did.
 func setTelemetryEnabled(ctx context.Context, p *props.Props, enabled bool, out io.Writer) error {
-	// The default config dir may not exist yet (tools without InitCmd);
-	// create it lazily so the write's target directory is present.
-	if _, err := setup.EnsureDefaultConfigDir(p.FS, p.Tool); err != nil {
+	saved, err := setuptelemetry.SaveChoice(ctx, p, enabled)
+	if err != nil {
 		return err
 	}
 
-	if _, err := p.Config.Apply(ctx, config.Set(setup.ConfigKeyTelemetryEnabled, enabled)); err != nil {
-		return errors.Wrap(err, "failed to persist telemetry setting")
-	}
-
-	if enabled {
+	switch {
+	case saved.OverriddenBy != "" && enabled:
+		_, _ = fmt.Fprintf(out, "Your choice is saved, but telemetry is still off here: %s turns it off%s.\n",
+			saved.OverriddenBy, projectFileNote(p, saved.OverriddenBy))
+	case saved.OverriddenBy != "":
+		_, _ = fmt.Fprintf(out, "Your choice is saved, but telemetry is still on here: %s turns it on.\n", saved.OverriddenBy)
+	case enabled:
 		_, _ = fmt.Fprintln(out, "Telemetry enabled. Thank you for helping improve "+p.Tool.Name+"!")
 		_, _ = fmt.Fprintln(out, "No personally identifiable information is collected.")
-	} else {
+	default:
 		_, _ = fmt.Fprintln(out, "Telemetry disabled.")
 	}
 
+	reportProjectFile(out, p, saved)
+
 	return nil
+}
+
+func projectFileNote(p *props.Props, source string) string {
+	if !setup.IsProjectConfigName(source, p.Tool.Name) {
+		return ""
+	}
+
+	return ", and this command never changes a project file"
+}
+
+func reportProjectFile(out io.Writer, p *props.Props, saved setuptelemetry.SavedChoice) {
+	if saved.ProjectFile == "" {
+		return
+	}
+
+	_, _ = fmt.Fprintf(out, "%s turned telemetry on too, so it is now off there as well.\n", saved.ProjectFile)
+
+	if !saved.TrustWithdrawn {
+		return
+	}
+
+	_, _ = fmt.Fprint(out, "That file has changed, so it is no longer trusted and its security-sensitive keys are ignored.")
+
+	if p.GetFeatures().Enabled(props.ConfigCmd) {
+		_, _ = fmt.Fprintf(out, " To trust it again, run \"%s config trust\".", p.Tool.Name)
+	}
+
+	_, _ = fmt.Fprintln(out)
 }
 
 // buildDeletionRequestor constructs the appropriate DeletionRequestor.

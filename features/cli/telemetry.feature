@@ -66,3 +66,47 @@ Feature: CLI Telemetry Command
     And the JSON field "command" equals "telemetry status"
     And the JSON field "data.machine_id" is not empty
     And the JSON field "data.backend" is not empty
+
+  Scenario: Turning telemetry off holds beside a trusted project file that turns it on
+    Given a project-local config file with:
+      """
+      telemetry:
+        enabled: true
+      """
+    When I run gtb in the project directory with "telemetry enable"
+    And I run gtb in the project directory with "config trust"
+    And I run gtb in the project directory with "telemetry disable"
+    Then the exit code is 0
+    And stdout contains "Telemetry disabled"
+    And stdout contains "off there as well"
+    And stdout contains "no longer trusted"
+    And stdout contains "gtb config trust"
+    And the file ".gtb.yaml" in the project directory contains "enabled: false"
+    When I run gtb in the project directory with "telemetry status"
+    Then stdout contains "Telemetry: disabled"
+
+  Scenario: Turning telemetry on never changes a project file that keeps it off
+    Given a project-local config file with:
+      """
+      telemetry:
+        enabled: false
+      """
+    When I run gtb in the project directory with "config trust"
+    And I run gtb in the project directory with "telemetry enable"
+    Then the exit code is 0
+    And stdout contains "telemetry is still off here"
+    And stdout contains "never changes a project file"
+    And stdout does not contain "Telemetry enabled."
+    And the file ".gtb.yaml" in the project directory contains "enabled: false"
+
+  Scenario: Turning telemetry off leaves a trusted project file that doesn't set it trusted
+    Given a project-local config file with:
+      """
+      log:
+        level: debug
+      """
+    When I run gtb in the project directory with "config trust"
+    And I run gtb in the project directory with "telemetry disable"
+    Then the exit code is 0
+    And stdout contains "Telemetry disabled"
+    And stdout does not contain "no longer trusted"

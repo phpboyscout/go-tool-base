@@ -58,6 +58,8 @@ carries JSON-RPC frames). A skipped prompt **persists nothing**: absence of
 consent is not refusal, so `telemetry.enabled` stays unset and the opt-in
 reappears on the next interactive run.
 
+The answer is saved to the user's own config file, never to a project file.
+
 ### Tools Without Init
 
 For tools that disable `InitCmd` (like the GTB binary itself), the `telemetry enable` command auto-creates the config file in the default config directory (`~/.toolname/config.yaml`) if one doesn't exist.
