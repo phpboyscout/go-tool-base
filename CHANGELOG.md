@@ -1,5 +1,33 @@
 # Changelog
 
+## [v0.59.3](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.3)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.59.2...v0.59.3)
+
+### Notes
+
+- `config trust` no longer warns about the file it is about to trust, and the SSH wizard, the overwrite prompt and `gtb enable plugins` describe the problem correctly.
+
+- `changelog generate` exits 1 when it can't read the git history or write the file. A pipeline that runs it, or `go generate ./...`, on a shallow clone now fails: fetch the full history with `GIT_DEPTH: "0"` or `fetch-depth: 0`.
+
+- The --dry-run of generate command and regenerate project now lists every file the run would create, change or delete, including the parent command, the manifest and the docs pages. generate docs --dry-run lists them too.
+
+- A generated project's scripts are its only executable files. A file from your own template source is executable when its first line starts with #!.
+
+### Bug Fixes
+
+- **docs**: say why a search pattern was refused ([44b7d1d](https://gitlab.com/phpboyscout/go-tool-base/-/commit/44b7d1d4aae2af5cf1d67227f434f69ccef742c3))
+- **setup**: replace the project trust store in one step ([7c068b9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/7c068b998f8a98a85bc82f07a269acd45cebb6d8))
+- say what is true in four messages ([e590ee5](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e590ee58df307f6e3459c595d7af6e77593ed510))
+- **changelog**: fail when the changelog can't be generated ([27b8915](https://gitlab.com/phpboyscout/go-tool-base/-/commit/27b89151b6ee09259217aaf599ffbee3641a79f8))
+- **config**: say when a command withdraws a project file's trust ([8d3ce9a](https://gitlab.com/phpboyscout/go-tool-base/-/commit/8d3ce9a1be302f0cdec1a239cff521abd40fd0ae))
+- **telemetry**: say when a refused batch is only kept in memory ([d8a5e88](https://gitlab.com/phpboyscout/go-tool-base/-/commit/d8a5e88b856fd4d8087ae5026885ddb2234c8395))
+- **update**: count installations, not paths to one ([67191eb](https://gitlab.com/phpboyscout/go-tool-base/-/commit/67191eb2bbc4aca79e3eb7faae1e8bc4b001d51e))
+- **generator**: name every file generate command --dry-run would change ([3106942](https://gitlab.com/phpboyscout/go-tool-base/-/commit/31069422ba802fc7344693a2259c67f104bf0442))
+- **generator**: only make a generated project's scripts executable ([edc5ffe](https://gitlab.com/phpboyscout/go-tool-base/-/commit/edc5ffe26a75daae450040ecee4c6a6a5b9332ec))
+- **generator**: don't take a function's argument for a command's name ([350a05e](https://gitlab.com/phpboyscout/go-tool-base/-/commit/350a05e4d28cd247b15efe4e78e76c3186084b96))
+- **generator**: keep help text regenerate manifest can't read ([47818b9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/47818b95ce6987326e2080deb2772405aafb24e0))
+
 ## [v0.59.2](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.2)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.59.1...v0.59.2)
