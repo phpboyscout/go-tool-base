@@ -8,6 +8,8 @@ import (
 	"path"
 	"strings"
 
+	"gitlab.com/phpboyscout/go/errors"
+
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
@@ -19,34 +21,72 @@ var pluginFS embed.FS
 
 // PluginKeys are the tool's plugin keys, the *.asc files in plugins/. Add one
 // with gtb enable plugins --public-key.
+// It returns nil if one can't be read, and the tool then refuses to start: code
+// that isn't the tool itself checks props.StartRefusal afterwards.
 func PluginKeys() [][]byte {
-	files, _ := fs.Glob(pluginFS, "plugins/*.asc")
+	return pluginsOrRefuse(pluginKeysIn(pluginFS))
+}
+
+func pluginKeysIn(fsys fs.FS) ([][]byte, error) {
+	files, err := pluginKeyFiles(fsys, "plugins")
+	if err != nil {
+		return nil, err
+	}
+
 	out := make([][]byte, 0, len(files))
 
 	for _, f := range files {
-		out = append(out, readPluginFile(f))
+		key, err := fs.ReadFile(fsys, f)
+		if err != nil {
+			return nil, errors.Wrap(err, "trustkeys: reading a plugin key")
+		}
+
+		out = append(out, key)
 	}
 
-	return out
+	return out, nil
 }
 
 // PluginPartners are the partners whose plugins also run: each
 // plugins/partners/<name>.asc, with the plugin key's endorsement of it beside
 // it as <name>.asc.endorsement. Add one with gtb enable plugins --partner.
+// Like PluginKeys, it returns nil if a file can't be read.
 func PluginPartners() []props.PluginPartner {
-	files, _ := fs.Glob(pluginFS, "plugins/partners/*.asc")
+	return pluginsOrRefuse(pluginPartnersIn(pluginFS))
+}
+
+func pluginPartnersIn(fsys fs.FS) ([]props.PluginPartner, error) {
+	files, err := pluginKeyFiles(fsys, "plugins/partners")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
 	out := make([]props.PluginPartner, 0, len(files))
 
 	for _, f := range files {
-		endorsement, _ := pluginFS.ReadFile(f + ".endorsement")
+		key, err := fs.ReadFile(fsys, f)
+		if err != nil {
+			return nil, errors.Wrap(err, "trustkeys: reading a partner's key")
+		}
+
+		// A partner without one is refused as not endorsed.
+		endorsement, err := optionalFile(fsys, f+".endorsement")
+		if err != nil {
+			return nil, err
+		}
+
 		out = append(out, props.PluginPartner{
 			Name:        strings.TrimSuffix(path.Base(f), ".asc"),
-			Key:         readPluginFile(f),
+			Key:         key,
 			Endorsement: endorsement,
 		})
 	}
 
-	return out
+	return out, nil
 }
 
 // revocationFS embeds the plugin revocation authority, the list it signed, the
@@ -59,41 +99,75 @@ var revocationFS embed.FS
 // plugin revocation lists, empty when there is none. Set it with gtb enable
 // plugins --revocation-authority.
 func PluginRevocationAuthority() string {
-	b, _ := revocationFS.ReadFile("plugin-revocation/authority.pub")
-
-	return string(b)
+	return string(pluginsOrRefuse(besideRevocationList(revocationFS, "plugin-revocation/authority.pub")))
 }
 
 // PluginRevocationList is the plugin revocation list the tool was built with,
 // nil when there is none. Set it with gtb enable plugins --revocation-list.
 func PluginRevocationList() []byte {
-	b, _ := revocationFS.ReadFile("plugin-revocation/revocations.json")
-
-	return b
+	return pluginsOrRefuse(optionalFile(revocationFS, "plugin-revocation/revocations.json"))
 }
 
 // PluginRevocationListSignature is the revocation authority's signature over
 // PluginRevocationList.
 func PluginRevocationListSignature() []byte {
-	b, _ := revocationFS.ReadFile("plugin-revocation/revocations.json.minisig")
-
-	return b
+	return pluginsOrRefuse(besideRevocationList(revocationFS, "plugin-revocation/revocations.json.minisig"))
 }
 
 // PluginRevocationListURL is where the keys site publishes the current list,
 // empty when the tool names none. Set it with gtb enable plugins
 // --revocation-url, and remove it by deleting plugin-revocation/url.
 func PluginRevocationListURL() string {
-	b, _ := revocationFS.ReadFile("plugin-revocation/url")
-
-	return strings.TrimSpace(string(b))
+	return strings.TrimSpace(string(pluginsOrRefuse(optionalFile(revocationFS, "plugin-revocation/url"))))
 }
 
-func readPluginFile(name string) []byte {
-	b, err := pluginFS.ReadFile(name)
+// pluginsOrRefuse records a read error, so the tool refuses to start instead of
+// running as if it had no keys, or no list of revoked plugins.
+func pluginsOrRefuse[T any](v []T, err error) []T {
 	if err != nil {
-		panic("trustkeys: reading " + name + ": " + err.Error())
+		props.RefuseStart(err)
+
+		return nil
 	}
 
-	return b
+	return v
+}
+
+func pluginKeyFiles(fsys fs.FS, dir string) ([]string, error) {
+	entries, err := fs.ReadDir(fsys, dir)
+	if err != nil {
+		return nil, errors.Wrapf(err, "trustkeys: listing the keys in %s", dir)
+	}
+
+	var files []string
+
+	for _, e := range entries {
+		if !e.IsDir() && path.Ext(e.Name()) == ".asc" {
+			files = append(files, path.Join(dir, e.Name()))
+		}
+	}
+
+	return files, nil
+}
+
+func optionalFile(fsys fs.FS, name string) ([]byte, error) {
+	b, err := fs.ReadFile(fsys, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	return b, errors.Wrapf(err, "trustkeys: reading %s", name)
+}
+
+// besideRevocationList reads a file the revocation list can't be checked
+// without, so it is optional only while there is no list.
+func besideRevocationList(fsys fs.FS, name string) ([]byte, error) {
+	b, err := fs.ReadFile(fsys, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		if list, listErr := optionalFile(fsys, "plugin-revocation/revocations.json"); list == nil {
+			return nil, listErr
+		}
+	}
+
+	return b, errors.Wrapf(err, "trustkeys: the plugin revocation list needs %s", name)
 }

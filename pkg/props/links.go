@@ -20,11 +20,11 @@ const (
 // DeclareLinks declares one link-kind feature per name under prefix on the
 // default registry. A generated cmd/<name>/chat.go or forge.go calls it from
 // init beside the blank imports it records, so the declaration and the link
-// are the same file. It panics on a duplicate, as any init-time declaration
-// does.
+// are the same file. Each refused name, such as a duplicate, is recorded with
+// [RefuseStart], and the names after it are still declared.
 func DeclareLinks(prefix string, names ...string) {
-	if err := DeclareLinksOn(features.Default(), prefix, names...); err != nil {
-		panic(err)
+	for _, name := range names {
+		RefuseStart(DeclareLinksOn(features.Default(), prefix, name))
 	}
 }
 

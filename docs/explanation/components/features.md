@@ -40,6 +40,28 @@ are gone with them (D1). A test that needs a feature, an initialiser or a
 middleware of its own builds `NewRegistry()` and never writes to the default
 (D5); `internal/repopolicy` enforces that.
 
+### Mistakes in start-up code
+
+Code that runs from `init` has no caller to return an error to. So
+`props.RegisterFeature`, `props.DeclareLinks` and `setup.OverrideConfigSource`
+record a refusal on the registry with `props.RefuseStart`, and carry on. The
+key functions in a project's `internal/trustkeys` do the same when an embedded
+file can't be read. The tool then refuses to start:
+
+- `props.New` returns one error that names every mistake. gtb and generated
+  projects print it and exit with code 2.
+- A tool that builds its `Props` by hand gets a root command that returns the
+  same error whatever it is asked, `--help` and completion included.
+- `root.Execute` looks once more, for a mistake recorded after the root was
+  built.
+
+One recorded later than that isn't reported. `props.StartRefusal` returns the
+recorded mistakes to code that asks, and the `On` form of each function returns
+the error and records nothing.
+
+Cobra and pflag still panic on some mistakes of their own, such as one command
+given the same flag twice.
+
 ## Descriptors, kinds and order
 
 A `Descriptor` is an interface (`FeatureID`, `FeatureKind`, `DefaultOn`,

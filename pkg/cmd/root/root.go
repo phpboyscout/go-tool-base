@@ -1212,6 +1212,14 @@ func NewCmdRootWithOptions(props *p.Props, opts ...RootOption) *setup.Command {
 		props.FS = afero.NewOsFs()
 	}
 
+	// A tool that skipped props.New is refused here, before anything reads the
+	// registry.
+	if err := startRefusal(o.registry); err != nil {
+		props.ApplyDefaults()
+
+		return refusedRoot(props, err)
+	}
+
 	// Resolve the feature set for a literal Props (props.New has already done
 	// it for one built the blessed way), from the registry and resolver the
 	// options name, then fill the optional invariants: Collector

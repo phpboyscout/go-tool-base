@@ -520,17 +520,30 @@ var bundles embed.FS
 // bundleFor returns the named forge's bundle re-rooted so that its
 // assets/config.yaml sits at the path the framework looks for.
 //
-// The sub-FS cannot fail for a name that has a directory under bundles/, and
-// every caller is a compile-time constant paired with a checked-in directory —
-// so a failure here is a build-time mistake, not a runtime condition, and the
-// registration guard test asserts every forge resolves.
-func bundleFor(name string) fs.FS {
-	sub, err := fs.Sub(bundles, "bundles/"+name)
-	if err != nil {
-		panic("forge: missing embedded config bundle for " + name + ": " + err.Error())
+// The Stat is what finds a missing bundle: fs.Sub fails only on an invalid path.
+func bundleFor(name string) (fs.FS, error) {
+	dir := "bundles/" + name
+
+	if _, err := fs.Stat(bundles, dir); err != nil {
+		return nil, errors.Wrapf(err, "forge: the embedded config bundle for %s", name)
 	}
 
-	return sub
+	sub, err := fs.Sub(bundles, dir)
+
+	return sub, errors.Wrapf(err, "forge: the embedded config bundle for %s", name)
+}
+
+// registerBundle records a missing bundle with [props.RefuseStart] instead of
+// registering it.
+func registerBundle(feature props.FeatureID, name string) {
+	bundle, err := bundleFor(name)
+	if err != nil {
+		props.RefuseStart(err)
+
+		return
+	}
+
+	setup.RegisterAssets(feature, name, bundle)
 }
 
 func init() {
@@ -550,7 +563,7 @@ func init() {
 // it carries a flag of its own (--skip-login) whose name and shorthand are
 // established CLI surface, and spec 0185 D7 holds its behaviour fixed.
 func registerSingleTokenForge(profile Profile, flagName, flagUsage string) {
-	setup.RegisterAssets(profile.Feature, profile.ConfigPrefix, bundleFor(profile.ConfigPrefix))
+	registerBundle(profile.Feature, profile.ConfigPrefix)
 	registerCredentialCheck(profile)
 	setup.Register(profile.Feature,
 		[]setup.InitialiserProvider{
@@ -585,7 +598,7 @@ func registerSingleTokenForge(profile Profile, flagName, flagUsage string) {
 // the --skip-login flag, and its embedded asset bundle. --skip-key is the init
 // command's own flag.
 func registerGitHub() {
-	setup.RegisterAssets(gitHubProfile.Feature, "github", bundleFor("github"))
+	registerBundle(gitHubProfile.Feature, "github")
 	registerCredentialCheck(gitHubProfile)
 	setup.Register(gitHubProfile.Feature,
 		[]setup.InitialiserProvider{
@@ -614,7 +627,7 @@ func registerGitHub() {
 // registerBitbucket wires the Bitbucket initialiser, its `init bitbucket`
 // subcommand, and the --skip-bitbucket flag.
 func registerBitbucket() {
-	setup.RegisterAssets(bitbucketProfile.Feature, "bitbucket", bundleFor("bitbucket"))
+	registerBundle(bitbucketProfile.Feature, "bitbucket")
 	// Bitbucket does not route through registerCredentialCheck (its dual shape
 	// has no single-token resolution check), so it declares its credentials
 	// here; otherwise its username and app password would be the one pair no

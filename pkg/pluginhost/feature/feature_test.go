@@ -158,20 +158,17 @@ func TestRevocationAccessorsReadTheFilesGtbWrites(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
-// readFileArg is the literal path fn passes to ReadFile.
+// readFileArg is the literal path fn hands its reader.
 func readFileArg(fn *ast.FuncDecl) string {
 	var arg string
 
 	ast.Inspect(fn, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) != 1 {
+		if !ok || len(call.Args) != 2 {
 			return true
 		}
 
-		sel, isSel := call.Fun.(*ast.SelectorExpr)
-		lit, isLit := call.Args[0].(*ast.BasicLit)
-
-		if isSel && isLit && sel.Sel.Name == "ReadFile" {
+		if lit, isLit := call.Args[1].(*ast.BasicLit); isLit {
 			arg, _ = strconv.Unquote(lit.Value)
 		}
 

@@ -25,7 +25,8 @@ func TestNoSealsAndNoRegistryResets(t *testing.T) {
 	// into every other test's enumeration, and a middleware contributed there
 	// runs in every root built afterwards (a data race on whatever the test
 	// closure writes); RegisterFeature at init is the production path and
-	// stays out of test files.
+	// stays out of test files. A *_childproc_test.go runs in a process of its
+	// own, where nothing else can see it.
 	defaultWrite := regexp.MustCompile(`features\.Default\(\)\.(Declare|Contribute)\(|\bRegisterFeature\(|\bRegister(Global)?Middleware\(`)
 	comment := regexp.MustCompile(`^\s*//`)
 
@@ -39,7 +40,7 @@ func TestNoSealsAndNoRegistryResets(t *testing.T) {
 		src, err := os.ReadFile(filepath.Join(root, f))
 		require.NoError(t, err)
 
-		isTest := strings.HasSuffix(f, "_test.go")
+		isTest := strings.HasSuffix(f, "_test.go") && !strings.HasSuffix(f, "_childproc_test.go")
 
 		for i, line := range strings.Split(string(src), "\n") {
 			if comment.MatchString(line) {

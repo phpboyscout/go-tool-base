@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,9 +23,12 @@ func TestSkeletonTrustKeys_RotationAuthorityKeysAsBuilt(t *testing.T) {
 		t.Skipf("`go` not on PATH: %v", err)
 	}
 
+	repo, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
+	require.NoError(t, err)
+
 	dir := t.TempDir()
 	files := map[string]string{
-		"go.mod":                 "module example.org/trustkeys\n\ngo 1.26\n",
+		"go.mod":                 "module example.org/trustkeys\n\ngo " + goVersion(t, repo) + "\n\nrequire gitlab.com/phpboyscout/go-tool-base v0.0.0\n\nreplace gitlab.com/phpboyscout/go-tool-base => " + repo + "\n",
 		"trustkeys.go":           renderGoFile(t, SkeletonTrustKeys(true)),
 		"keys/.gitkeep":          "",
 		"authority/.gitkeep":     "",
@@ -60,4 +64,21 @@ func TestRotationAuthorityKeys(t *testing.T) {
 
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
+}
+
+func goVersion(t *testing.T, repo string) string {
+	t.Helper()
+
+	mod, err := os.ReadFile(filepath.Join(repo, "go.mod"))
+	require.NoError(t, err)
+
+	for _, line := range strings.Split(string(mod), "\n") {
+		if v, ok := strings.CutPrefix(line, "go "); ok {
+			return v
+		}
+	}
+
+	require.Fail(t, "no go directive")
+
+	return ""
 }

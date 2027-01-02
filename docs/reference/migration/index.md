@@ -32,6 +32,7 @@ and [`.gtb/ignore`](v0.x-generator-follows-gtb-ignore.md), and a GitHub one need
 
 | Release | Guide |
 |---|---|
+| v0.61.0 | [A mistake in start-up code is an error, not a panic](v0.x-startup-mistakes-are-errors.md) |
 | v0.60.0 | [An Azure source's own address needs `endpoint_credential`](v0.x-azure-endpoint-credential.md) |
 | v0.60.0 | [A GCP source's own `endpoint` needs `endpoint_credential`](v0.x-gcp-endpoint-credential.md) |
 | v0.60.0 | [Each watcher of the config backend has its own channel](v0.x-config-backend-watch-closes.md) |

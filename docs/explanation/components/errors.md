@@ -55,15 +55,17 @@ an invalid spec is a defect in the description package.
 
 ## `pkg/props`
 
-Raised by the feature registry while a tool's feature set is being assembled at
-`init()` time. Every one is a programming error in the tool or a plugin it
-imports, not a runtime condition, they surface as a panic through
-`RegisterFeature` rather than something a command can recover from.
+The feature registry raises these while the tool's packages declare their
+features from `init()`. Each is a mistake in the tool, or in a package it
+imports. `RegisterFeature` and `DeclareLinks` record it, and the tool then
+refuses to start with `ErrStartRefused`. `RegisterFeatureOn` and
+`DeclareLinksOn` return it instead.
 
 | Error | Message | Typical Handling |
 |-------|---------|-----------------|
-| `ErrInvalidDescriptor` | props: feature descriptor is incomplete | A `FeatureDescriptor` is missing one of `ID`, `ConstName`, `ConstPackage` or `Kind`. All four are required: the generator needs the constant's name *and* its package to emit a qualified reference. Fix the descriptor at its registration site. |
-| `ErrDuplicateFeature` | props: feature is already registered | Two registrations claim the same feature ID. Usually two plugins colliding on a name; rename one, since the ID is the key everything else keys off. |
+| `ErrStartRefused` | this tool was built with a mistake in its start-up code | The error names every mistake, and `errors.Is` finds each one. Fix them in the tool and rebuild it. Code that runs from `init()` records its own with `props.RefuseStart`. |
+| `ErrInvalidDescriptor` | features: descriptor is incomplete | A `FeatureDescriptor` is missing one of `ID`, `ConstName`, `ConstPackage` or `Kind`. All four are required: the generator needs the constant's name *and* its package to emit a qualified reference. Fix the descriptor at its registration site. |
+| `ErrDuplicateFeature` | features: feature is already declared | Two registrations claim the same feature ID. Usually two plugins colliding on a name; rename one, since the ID is the key everything else keys off. |
 | `ErrPluginDefaultOn` | props: only builtin features may be default-enabled | A non-builtin feature declared `Default: true`. Adding a blank import must change what is *available*, never what is *on*: otherwise an import list becomes a behavioural file and a downstream that omits a provider cannot reason about what its remaining imports switched on. Ship the feature default-off and let the tool enable it. |
 | `ErrOptInNotLink` | props: only link features may be opt-in | A non-link feature declared `OptIn: true`. A built-in the generator treated as off would still resolve on at run time, so the generated root and the binary would disagree about a manifest that says nothing. |
 

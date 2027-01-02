@@ -45,7 +45,8 @@ func Catalogue() []props.FeatureDescriptor {
 // CatalogueOf is the catalogue of e plus every description, by feature ID. A
 // description's descriptor wins where e holds the same ID; the link package
 // registers that same value, so they agree. Declaring both into a fresh
-// registry keeps the order the registry gives.
+// registry keeps the order the registry gives. A refused entry is left out and
+// recorded with [props.RefuseStart].
 func CatalogueOf(e props.Enumerator, descriptions []scaffold.Feature) []props.FeatureDescriptor {
 	described := make(map[props.FeatureID]bool, len(descriptions))
 	fresh := features.NewRegistry()
@@ -53,12 +54,12 @@ func CatalogueOf(e props.Enumerator, descriptions []scaffold.Feature) []props.Fe
 	for _, f := range descriptions {
 		d := f.Descriptor()
 		described[d.ID] = true
-		features.MustDeclare(fresh, d)
+		props.RefuseStart(fresh.Declare(d))
 	}
 
 	for _, d := range props.DescriptorsIn(e) {
 		if !described[d.ID] {
-			features.MustDeclare(fresh, d)
+			props.RefuseStart(fresh.Declare(d))
 		}
 	}
 
