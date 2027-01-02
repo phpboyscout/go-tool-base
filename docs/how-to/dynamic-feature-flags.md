@@ -91,6 +91,23 @@ An absent key is "no override" (`disabled`, your manifest applies); a
 non-boolean value is `flags.ErrNotABool` and a fallback. For many tools this
 is all the dynamic flag they need.
 
+To act on a change rather than wait for the next request, watch the backend:
+
+```go
+if changes := backend.Watch(ctx); changes != nil {
+    go func() {
+        for range changes {
+            refresh() // whatever your service does when a flag may have moved
+        }
+    }()
+}
+```
+
+Each call to `Watch` gets its own channel, and the loop ends by itself when `ctx`
+ends or the controller stops the backend. The nil check is for a backend that
+doesn't push. [Reacting to changes](https://features.go.phpboyscout.uk/how-to/dynamic-flags/#react-to-changes)
+has the rest, including what to check in a `select`.
+
 ## 4. Where a vendor plugs in
 
 No vendor SDK is in `go-tool-base`. A backend is a module of its own that

@@ -30,8 +30,8 @@ require (
 	gitlab.com/phpboyscout/go/config v0.24.0
 	gitlab.com/phpboyscout/go/controls v0.9.3
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
-	gitlab.com/phpboyscout/go/errors v0.4.1
-	gitlab.com/phpboyscout/go/features v0.1.2
+	gitlab.com/phpboyscout/go/errors v0.4.2
+	gitlab.com/phpboyscout/go/features v0.2.1
 	gitlab.com/phpboyscout/go/forge v0.41.0
 	gitlab.com/phpboyscout/go/forge-bitbucket v0.20.7
 	gitlab.com/phpboyscout/go/forge-gitea v0.34.0
