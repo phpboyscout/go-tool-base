@@ -1,7 +1,6 @@
 package templates
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -18,98 +17,75 @@ func commandUse(data CommandData) string {
 		return data.Name
 	}
 
-	return data.Name + usageArgs(data.Args)
+	return data.Name + usageArgs(data.Args, data.ArgNames)
 }
 
 // usageArgs renders the positional arguments a command accepts, derived from the
 // cobra validator it was generated with.
 //
-// `Args: cobra.ExactArgs(1)` made cobra ENFORCE an argument, while Use said only
-// the command's name — so `--help` printed "[flags]" and never mentioned the
-// argument at all (issue #25). A user found out by being rejected, and the same
-// omission reached --help-derived documentation and the MCP tool surface.
-//
-// The names are generic because the validator is all there is to go on: it says
-// how MANY arguments a command takes, never what they mean. That still answers
-// the question the usage line was failing to answer — whether an argument is
-// needed, how many, and which are optional — and it applies to every command
-// already generated, with nothing for anyone to declare. Meaningful names would
-// need a new input to carry them.
-//
-// Convention is the one a reader already knows from man pages: <required> and
-// [optional].
-func usageArgs(args string) string {
+// The validator says how many arguments a command takes, never what they mean,
+// so a slot is a generic placeholder unless the command's arg_names label it
+// (spec 0229). <required> and [optional] follow the man page convention.
+func usageArgs(args string, names []string) string {
+	words := UsageWords(args, names)
+	if len(words) == 0 {
+		return ""
+	}
+
+	return " " + strings.Join(words, " ")
+}
+
+// UsageWords returns the usage line's word for each slot of a validator,
+// labelled from the first by names.
+func UsageWords(args string, names []string) []string {
 	v, ok := ParseArgsValidator(args)
 	if !ok {
-		return ""
+		return nil
 	}
 
-	switch v.Name {
-	case argsArbitrary:
-		return " [args...]"
+	fixed, tail := v.Slots()
+	words := make([]string, 0, fixed+1)
 
-	case argsExact:
-		return " " + placeholders("<arg", ">", v.Counts[0])
-
-	case argsMinimum:
-		if v.Counts[0] == 0 {
-			return " [args...]"
+	for i := range fixed {
+		label := v.placeholder(i)
+		if i < len(names) {
+			label = names[i]
 		}
 
-		return " " + placeholders("<arg", ">", v.Counts[0]) + " [more...]"
-
-	case argsMaximum:
-		return " " + placeholders("[arg", "]", v.Counts[0])
-
-	case argsRange:
-		return rangeUsage(v.Counts[0], v.Counts[1])
-
-	default:
-		// OnlyValidArgs is about which values are allowed, not how many, and a
-		// guessed count would state something untrue.
-		return ""
-	}
-}
-
-// placeholders renders n slots, numbering them only when there is more than one —
-// a single "<arg>" reads better than "<arg1>".
-func placeholders(open, close string, n int) string {
-	if n == 1 {
-		return open + close
-	}
-
-	parts := make([]string, 0, n)
-	for i := 1; i <= n; i++ {
-		parts = append(parts, open+strconv.Itoa(i)+close)
-	}
-
-	return strings.Join(parts, " ")
-}
-
-// rangeUsage renders RangeArgs(min, max): the first min are required, the rest
-// optional.
-func rangeUsage(minArgs, maxArgs int) string {
-	var b strings.Builder
-
-	for i := 1; i <= maxArgs; i++ {
-		if i <= minArgs {
-			b.WriteString(" " + placeholderAt("<arg", ">", i, minArgs))
-
-			continue
+		if i < v.required() {
+			words = append(words, "<"+label+">")
+		} else {
+			words = append(words, "["+label+"]")
 		}
-
-		fmt.Fprintf(&b, " [arg%d]", i)
 	}
 
-	return b.String()
+	if !tail {
+		return words
+	}
+
+	label := "more"
+	if fixed == 0 {
+		label = "args"
+	}
+
+	if len(names) > fixed {
+		label = names[fixed]
+	}
+
+	return append(words, "["+label+"...]")
 }
 
-// placeholderAt numbers a required slot only when more than one is required, so
-// RangeArgs(1, 3) reads "<arg> [arg2] [arg3]" rather than "<arg1> …".
-func placeholderAt(open, close string, i, total int) string {
-	if total == 1 {
-		return open + close
+// placeholder is the generic word for slot i, numbered unless it is the only
+// one of its kind.
+func (v ArgsValidator) placeholder(i int) string {
+	alone := v.Counts[0] == 1
+	if v.Name == argsRange {
+		alone = alone && i == 0
 	}
 
-	return open + strconv.Itoa(i) + close
+	if alone {
+		return "arg"
+	}
+
+	return "arg" + strconv.Itoa(i+1)
 }

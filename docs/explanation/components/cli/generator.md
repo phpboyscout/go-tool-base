@@ -329,6 +329,21 @@ commands:
 
 The generator ensures that filesystem changes (creating a folder) are always reflected in the manifest, and vice-versa (removing from manifest removes the folder).
 
+**Argument names.** A command's `arg_names` label the slots its `args` validator gives it, from the first. They are rendered into the command's `Use` line:
+
+| `args` | No names | With `arg_names` |
+|---|---|---|
+| `ExactArgs(1)` | `<arg>` | `[key]` in the list gives `<key>` |
+| `ExactArgs(2)` | `<arg1> <arg2>` | `[src]` gives `<src> <arg2>` |
+| `MaximumNArgs(1)` | `[arg]` | `[key]` gives `[key]` |
+| `RangeArgs(1, 3)` | `<arg> [arg2] [arg3]` | `[src, dst]` gives `<src> [dst] [arg3]` |
+| `ArbitraryArgs` | `[args...]` | `[file]` gives `[file...]` |
+| `MinimumNArgs(1)` | `<arg> [more...]` | `[src, file]` gives `<src> [file...]` |
+
+`NoArgs` and `OnlyValidArgs` take no names. A group with no run logic of its own shows no arguments, and keeps its recorded names for when it gains some.
+
+`regenerate manifest` reads the names back from the `Use` line, but only from a line gtb could have written for that validator. From anything else (a hand-written usage, or the bare command name) it keeps the names the manifest already had, and never guesses.
+
 Manifest mutations use the `ManifestCommandUpdate` struct (`manifest_update.go`) rather than positional parameters, making call sites self-documenting:
 
 

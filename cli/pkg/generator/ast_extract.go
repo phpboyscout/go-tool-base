@@ -293,6 +293,8 @@ func cobraCommandComposite(expr dst.Expr) *dst.CompositeLit {
 // applyCobraLiteralFields reads each Key: value field of a cobra.Command
 // literal into the manifest command (Use, Short, Long, Aliases, …).
 func (g *Generator) applyCobraLiteralFields(composite *dst.CompositeLit, constructor string, cmd *ManifestCommand, texts map[string]string) {
+	var use string
+
 	for _, elt := range composite.Elts {
 		kve, ok := elt.(*dst.KeyValueExpr)
 		if !ok {
@@ -309,8 +311,14 @@ func (g *Generator) applyCobraLiteralFields(composite *dst.CompositeLit, constru
 			cmd.unreadHelp = append(cmd.unreadHelp, key.Name)
 		}
 
+		if key.Name == "Use" {
+			use = val
+		}
+
 		g.processCobraKey(key.Name, val, kve.Value, constructor, cmd)
 	}
+
+	cmd.ArgNames, cmd.argNamesRead = readArgNames(use, cmd.Args)
 }
 
 func (g *Generator) processCobraKey(keyName, val string, valueExpr dst.Expr, constructor string, cmd *ManifestCommand) {

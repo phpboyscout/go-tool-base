@@ -185,7 +185,8 @@ type commandEntry struct {
 //   - hidden, which the template writes into cmd.go but the extractor never
 //     reads back;
 //   - protected, which is manifest-only and reaches no generated file at all;
-//   - help text set to something the scan can't read, such as a function call.
+//   - help text set to something the scan can't read, such as a function call;
+//   - argument names, where the usage line isn't one gtb would render.
 //
 // Assigning the scan result wholesale discarded every one of them. On keryx
 // that was all 67 command hashes in a single run, leaving nothing tracked and
@@ -215,6 +216,7 @@ func (g *Generator) mergeScannedCommands(existing, scanned []ManifestCommand) []
 		cmd.Hidden = old.Hidden
 		cmd.Protected = old.Protected
 		g.keepUnreadHelp(old, &cmd)
+		g.keepUnreadArgNames(old, &cmd)
 		cmd.Commands = g.mergeScannedCommands(old.Commands, cmd.Commands)
 
 		merged = append(merged, cmd)
