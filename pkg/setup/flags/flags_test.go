@@ -116,3 +116,22 @@ func TestRegisterBackend_RidesTheController(t *testing.T) {
 	ctrl.Stop()
 	require.Eventually(t, func() bool { return ctrl.IsStopped() && rec.closed.Load() }, 5*time.Second, 10*time.Millisecond, "Close rode the controller's stop")
 }
+
+// A store can't drop an observer, so a service that restarts must not leave
+// another one behind each time.
+func TestConfigBackend_ARestartAddsNoObserver(t *testing.T) {
+	t.Parallel()
+
+	store, err := config.NewStore(t.Context(), config.WithFiles(configafero.Wrap(afero.NewMemMapFs()), "/cfg/config.yaml"))
+	require.NoError(t, err)
+
+	b := flags.NewConfigBackend(store)
+	before := len(store.Observers())
+
+	for range 3 {
+		require.NoError(t, b.Init(t.Context()))
+		require.NoError(t, b.Close())
+	}
+
+	assert.Len(t, store.Observers(), before+1)
+}

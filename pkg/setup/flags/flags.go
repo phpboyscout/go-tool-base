@@ -59,8 +59,9 @@ func (b *ConfigBackend) Resolve(_ context.Context, id features.ID, fallback bool
 	return features.Decision{Enabled: on, Reason: features.ReasonDefault}, nil
 }
 
-// Init subscribes to the store's reloads. The store is loaded before it is
-// handed to anything, so the backend is ready at once.
+// Init subscribes to the store's reloads and sends every watcher a first
+// notice. After Close it lets Watch open channels again. The store is loaded
+// before it is handed to anything, so the backend is ready at once.
 func (b *ConfigBackend) Init(context.Context) error {
 	b.watchers.Reopen()
 

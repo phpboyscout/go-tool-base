@@ -165,3 +165,12 @@ func TestCredentialOrigin(t *testing.T) {
 	assert.Equal(t, "none (endpoint_credential)",
 		gcpsource.CredentialOrigin(settings(t, "endpoint: localhost:1\nendpoint_credential: none\n")))
 }
+
+// gRPC has schemes of its own, which its client reads itself.
+func TestGRPCClientOptions_LeavesAnotherSchemeAsItIs(t *testing.T) {
+	const endpoint = "dns:///emulator.internal:8085"
+
+	opts, err := gcpsource.GRPCClientOptions(t.Context(), settings(t, "endpoint: "+endpoint+"\nendpoint_credential: none\n"), "https://example.test/scope")
+	require.NoError(t, err)
+	assert.Equal(t, []option.ClientOption{option.WithoutAuthentication(), option.WithEndpoint(endpoint)}, opts)
+}
