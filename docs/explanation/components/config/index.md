@@ -385,9 +385,9 @@ The kinds the framework ships, each a link package under
 | `aws-s3` | one config file held as an S3 object, in the format its key names | `bucket`, `key`, `key_prefix`, `path_style`, `region`, `profile`, `endpoint` |
 | `aws-ssm` | every Systems Manager parameter under a path prefix | `prefix`, `value_format`, `poll_interval`, `region`, `profile`, `endpoint` |
 | `aws-secrets` | one Secrets Manager secret whose value is a document, or every secret under a prefix | `name` or `prefix`, `value_format` (default `json` for one secret), `version_stage`, `poll_interval`, `region`, `profile`, `endpoint` |
-| `azure-blob` | one config file held as a blob, in the format its name says | `service_url`, `container`, `blob`, `tenant_id` |
+| `azure-blob` | one config file held as a blob, in the format its name says | `service_url`, `container`, `blob`, `tenant_id`, `endpoint_credential` |
 | `azure-keyvault` | one Key Vault secret whose value is a document, or every secret in the vault | `vault_url`, `name`, `name_prefix`, `value_format` (default `json` for one secret), `poll_interval`, `tenant_id` |
-| `azure-appconfig` | the settings under a key prefix in an App Configuration store | `endpoint`, `prefix`, `label`, `sentinel_key`, `value_format`, `tenant_id` |
+| `azure-appconfig` | the settings under a key prefix in an App Configuration store | `endpoint`, `prefix`, `label`, `sentinel_key`, `value_format`, `tenant_id`, `endpoint_credential` |
 | `gcp-gcs` | one config file held as a Cloud Storage object, in the format its name says | `bucket`, `object`, `endpoint`, `endpoint_credential` |
 | `gcp-secret` | one Secret Manager secret whose payload is a document, or a project's secrets | `project`, `location`, `secret`, `name_prefix`, `version`, `value_format` (default `json` for one secret), `poll_interval`, `endpoint`, `endpoint_credential` |
 | `gcp-parameter` | one Parameter Manager parameter whose payload is a document, or every parameter under an ID prefix | `project`, `location` (default `global`), `parameter` or `prefix`, `value_format` (default `yaml` for one parameter), `poll_interval`, `endpoint`, `endpoint_credential` |
@@ -415,6 +415,18 @@ host name under `googleapis.com`, nothing else is needed. With any other, say in
 Without it, the source is refused: a required source stops the tool, and an optional one is
 left out with a warning. An `http://` address is an unencrypted connection, so it works only
 with `none`, for all three kinds.
+
+The address of an `azure-blob` source (`service_url`) or an `azure-appconfig` source (`endpoint`) follows the
+same rule. With one of Azure's own `https` addresses nothing else is needed, in the public, US Government
+and China clouds. With any other, say in `endpoint_credential` whether to send the Azure login there:
+
+| `endpoint_credential` | Use it for |
+|---|---|
+| `none` | A server that needs no login. None is looked up or sent. |
+| `azure` | A private host name or custom domain that leads to Azure. The ambient chain is used, and an `http://` address is refused. |
+
+`azure-keyvault` has no such setting, because its client only asks for a login made out to the vault's own
+domain.
 
 Vault and Consul start from their providers' own conventions: vaultclient's
 ambient chain (`VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_NAMESPACE`) and Consul's

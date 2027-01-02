@@ -12,6 +12,8 @@ import (
 	"gitlab.com/phpboyscout/go/config"
 	"gitlab.com/phpboyscout/go/errors"
 	"gitlab.com/phpboyscout/go/gcpclient"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/config/sources/internal/sourceendpoint"
 )
 
 // The values of a slot's endpoint_credential setting.
@@ -20,11 +22,7 @@ const (
 	credentialGoogle = "google"
 )
 
-const (
-	schemeHTTP  = "http"
-	schemeHTTPS = "https"
-	googleHost  = "googleapis.com"
-)
+const googleHost = "googleapis.com"
 
 // The messages carry the remedy themselves: the root keeps a required
 // source's message and drops its hint.
@@ -89,9 +87,9 @@ func GRPCClientOptions(ctx context.Context, settings config.Reader, scope string
 	}
 
 	switch u.Scheme {
-	case schemeHTTP:
+	case sourceendpoint.SchemeHTTP:
 		opts = append(opts, option.WithGRPCDialOption(grpc.WithTransportCredentials(insecure.NewCredentials())))
-	case schemeHTTPS:
+	case sourceendpoint.SchemeHTTPS:
 	default:
 		return append(opts, option.WithEndpoint(endpoint)), nil
 	}
@@ -108,7 +106,7 @@ func credentialOptions(ctx context.Context, settings config.Reader, endpoint, sc
 		case credentialNone:
 			return []option.ClientOption{option.WithoutAuthentication()}, nil
 		case credentialGoogle:
-			if isPlainHTTP(endpoint) {
+			if sourceendpoint.IsPlainHTTP(endpoint) {
 				return nil, ErrEndpointUnencrypted
 			}
 		case "":
@@ -123,23 +121,12 @@ func credentialOptions(ctx context.Context, settings config.Reader, endpoint, sc
 	return gcpclient.Ambient(gcpclient.WithScopes(scope)).GCPClientOptions(ctx)
 }
 
-func isPlainHTTP(endpoint string) bool {
-	return strings.HasPrefix(strings.ToLower(endpoint), schemeHTTP+"://")
-}
-
 // isGoogles reports whether an endpoint is an https address, or a bare host,
-// at or under googleapis.com. Anything it cannot read is not.
+// at or under googleapis.com.
 func isGoogles(endpoint string) bool {
 	if !strings.Contains(endpoint, "://") {
-		endpoint = schemeHTTPS + "://" + endpoint
+		endpoint = sourceendpoint.SchemeHTTPS + "://" + endpoint
 	}
 
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != schemeHTTPS || u.User != nil {
-		return false
-	}
-
-	host := strings.ToLower(u.Hostname())
-
-	return host == googleHost || strings.HasSuffix(host, "."+googleHost)
+	return sourceendpoint.Under(endpoint, googleHost)
 }

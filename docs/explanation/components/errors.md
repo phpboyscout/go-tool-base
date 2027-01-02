@@ -382,6 +382,16 @@ root builds the store, so the fix is the slot's settings rather than code.
 |-------|---------|-----------------|
 | `ErrNoParameter` | gcp-parameter config source needs one of parameter or prefix | Set exactly one of `parameter` and `prefix`. |
 
+### `pkg/config/sources/internal/azuresource`
+
+Shared by the `azure-appconfig`, `azure-blob` and `azure-keyvault` kinds. The errors below come from the first two.
+
+| Error | Message | Typical Handling |
+|-------|---------|-----------------|
+| `ErrEndpointCredential` | the source's address is not one of Azure's own https addresses, so it needs endpoint_credential: "azure" to send it the Azure login, or "none" to send no login | Set `endpoint_credential` beside `endpoint` or `service_url`. |
+| `ErrEndpointCredentialUnknown` | endpoint_credential must be "azure" or "none" | Correct the value. |
+| `ErrEndpointUnencrypted` | endpoint_credential "azure" needs an address without http:// | Use an `https://` address, or `none` to send no login. |
+
 ### `pkg/config/sources/internal/gcpsource`
 
 Shared by the `gcp-gcs`, `gcp-parameter` and `gcp-secret` kinds.
