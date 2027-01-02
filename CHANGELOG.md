@@ -1,5 +1,80 @@
 # Changelog
 
+## [v0.60.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.60.0)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.59.3...v0.60.0)
+
+### Notes
+
+- An `azure-blob` config source whose `service_url` is not one of Azure's own
+  `https` addresses, or an `azure-appconfig` source whose `endpoint` is not,
+  needs the new `endpoint_credential` setting: `azure` to send the Azure login
+  there, `none` to send no login. `azure` is refused with an `http://` address.
+  A tool already using such an address stops after upgrading until you add it,
+  or, if the source is optional, starts without that source and warns.
+
+- **`Watch` on `flags.ConfigBackend` now gives each caller its own channel, and closes it** when its context ends or the backend closes. It also works before `Init`, and sends `Change{}` when `Init` succeeds.
+
+  **Check your `select` loops.** A loop that receives without checking `ok` now runs flat out once the backend closes. This one is safe:
+
+  ```go
+  for {
+  	select {
+  	case <-ctx.Done():
+  		return
+  	case _, ok := <-changes:
+  		if !ok {
+  			return
+  		}
+
+  		refresh()
+  	}
+  }
+  ```
+
+  A `for range` loop needs no change, unless it has to carry on after `Close` and another `Init`. For that, call `Watch` again once `Init` has been called. Before then, the channel you get is already closed.
+
+- A `TELEMETRY_LOCAL` value that isn't a boolean, such as `yes`, now keeps telemetry on your machine. It used to turn `telemetry.local_only` off, so events were sent. The tool also warns when such a value in `TELEMETRY_LOCAL` or `TELEMETRY_ENABLED` decides something.
+
+- Beside a project config file you had trusted, `telemetry disable` could say
+  "Telemetry disabled." while telemetry stayed on. It saved the choice to the
+  project file, which ended that file's trust, so the next run ignored it. The
+  first-run telemetry question lost its answer in the same way and was asked
+  again. The choice is now saved to your own config file. If you turned
+  telemetry off beside a trusted project file, run `telemetry disable` again to
+  make it stick.
+
+- A `gcp-gcs`, `gcp-secret` or `gcp-parameter` config source whose `endpoint` is
+  an emulator or a private host name needs the new `endpoint_credential` setting:
+  `none` for an emulator, `google` for a private host name that leads to Google.
+  `google` is refused with an `http://` address.
+  A tool already using such an endpoint stops after upgrading until you add it,
+  or, if the source is optional, starts without that source and warns.
+
+- `telemetry status` and `doctor` now report whether the tool really collects telemetry. They used to ignore TELEMETRY_ENABLED, TELEMETRY_LOCAL and an author who forces telemetry on, so they could say it was off while it was on. `telemetry status` also names what overrode your config.
+
+- Agents can no longer set these built-in flags: update --force, --allow-version-mismatch and --from-file, config migrate-credentials --yes and --skip-verify, init --clean and --dir, man --dir, and docs serve --host. They still work at a terminal. An agent given config convert can still choose which file it reads and which new file it writes.
+
+- A tool can keep one flag of a command off MCP: call setup.WithholdFlagFromMCP(cmd, "force") after defining the flag.
+
+- A tool can keep a trusted project file trusted after its own write, with `setup.RenewProjectConfigTrust`.
+
+### Features
+
+- **config**: choose the login for an Azure source's own address ([e58dcfd](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e58dcfda6328dbd4968f03f367ab5ef42630a905))
+- **flags**: give each watcher of the config backend its own channel ([4915cee](https://gitlab.com/phpboyscout/go-tool-base/-/commit/4915cee90f0d34b48bfea5f1136f2878b3fc9133))
+- **generator**: name a generated command's positional arguments ([8a15cbe](https://gitlab.com/phpboyscout/go-tool-base/-/commit/8a15cbeb1fa840553062aabfb159283d5b5e4438))
+- **config**: choose the credential for a GCP source's own endpoint ([f1398e2](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f1398e24c732d7f9d7b002a0edeb84f3bc216035))
+- **mcp**: keep risky built-in flags away from agents ([a3b0aff](https://gitlab.com/phpboyscout/go-tool-base/-/commit/a3b0aff84661855fc8552f547acccd9c90dcaf40))
+- **mcp**: withhold one flag of a command from MCP ([39459dd](https://gitlab.com/phpboyscout/go-tool-base/-/commit/39459ddfe11cfbfbb088d42e7bf2c05ec714f888))
+- **setup**: let a tool keep a project file trusted after its own write ([843f7a6](https://gitlab.com/phpboyscout/go-tool-base/-/commit/843f7a609144e06b4374b015b01cb8e035e85dd7))
+
+### Bug Fixes
+
+- **telemetry**: keep events local when TELEMETRY_LOCAL isn't a boolean ([d934ee9](https://gitlab.com/phpboyscout/go-tool-base/-/commit/d934ee9407d163f97fe06ab89cb75c7ece3ad7ec))
+- **telemetry**: keep the telemetry choice a person makes ([e608dc7](https://gitlab.com/phpboyscout/go-tool-base/-/commit/e608dc7d82d0793401d84260cb2c26b2c9dc487f))
+- **telemetry**: report what the tool collects, not only what config says ([f084c43](https://gitlab.com/phpboyscout/go-tool-base/-/commit/f084c43ef23a1f9bd7598e6243f0f1c55f72aaaf))
+
 ## [v0.59.3](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.59.3)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.59.2...v0.59.3)
