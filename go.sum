@@ -736,10 +736,10 @@ gitlab.com/phpboyscout/go/credentials v0.4.2 h1:PfYBYFRuFiGnmR9/EoeR49dSI6Dk7O7U
 gitlab.com/phpboyscout/go/credentials v0.4.2/go.mod h1:rhRexao/q9K8G0nC6+HfUjYn7yviqnr0BzkGipLhSwY=
 gitlab.com/phpboyscout/go/errorhandling v0.5.3 h1:jfZGFY7awk0/6Co1jzwn36elWfZP0J4CukDo+35hZGg=
 gitlab.com/phpboyscout/go/errorhandling v0.5.3/go.mod h1:jawwAXb9makp6b3xbGshwWnASnlFSVSSrreoMzmDrE0=
-gitlab.com/phpboyscout/go/errors v0.4.1 h1:dIe0XMAkQlY1ICGhtbU+5ioJD5Wj5prkF+QP1nwuf0M=
-gitlab.com/phpboyscout/go/errors v0.4.1/go.mod h1:/8d5w6/fFkCJDVkxZTd8vmVuqzJTmMorsfBtRz1cz30=
-gitlab.com/phpboyscout/go/features v0.1.2 h1:3oQSKShZndRcB9SCMSyUvxH+l1cYEeM3WitcTgMM/fg=
-gitlab.com/phpboyscout/go/features v0.1.2/go.mod h1:cncjgwboXeYwu9Nn+Cf5OrdKZYXKfWUWJGo+0OkUpHE=
+gitlab.com/phpboyscout/go/errors v0.4.2 h1:HRJh28mZ45mKbSaJoQkaJ/tsJnVuiz/AVy+//5NQS9U=
+gitlab.com/phpboyscout/go/errors v0.4.2/go.mod h1:u4DbTrkt9pZmwWgTjpLIVEU9O5ylgtDnYIHvGTyhnDc=
+gitlab.com/phpboyscout/go/features v0.2.1 h1:orJ+ulC9GXvMhnBtO44e73HXk4GISsaaIkmCExQsmT0=
+gitlab.com/phpboyscout/go/features v0.2.1/go.mod h1:8murYzhBue80KoSfJu4lTrDLV+zYwUFrEEgsHJKk+Gw=
 gitlab.com/phpboyscout/go/forge v0.41.0 h1:bIN+Y9ixFQXOuL1cTmQ5cANgAKpBxpgE852ZbO2/Z+g=
 gitlab.com/phpboyscout/go/forge v0.41.0/go.mod h1:jZ5PLSNxQRoztqP7T//ZqenaUpPrNVsSI/TL8/Z6Cjg=
 gitlab.com/phpboyscout/go/gcpclient v0.1.11 h1:f2PNhY4FPvCfbhTJe6i9OXTYYBBmeChG+qFQwu2ScJA=

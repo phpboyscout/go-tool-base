@@ -30,10 +30,9 @@ func ConfigKey(id features.ID) string {
 // either way). A store reload is forwarded on Watch as "everything may have
 // changed", since the store does not say which keys moved.
 type ConfigBackend struct {
-	store *config.Store
-
-	mu      sync.Mutex
-	changes chan features.Change
+	store    *config.Store
+	watchers features.Watchers
+	observe  sync.Once
 }
 
 // NewConfigBackend builds a backend over store.
@@ -63,23 +62,18 @@ func (b *ConfigBackend) Resolve(_ context.Context, id features.ID, fallback bool
 // Init subscribes to the store's reloads. The store is loaded before it is
 // handed to anything, so the backend is ready at once.
 func (b *ConfigBackend) Init(context.Context) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	b.watchers.Reopen()
 
-	if b.changes != nil {
-		return nil
-	}
+	// A store can't drop an observer, so one stays for the backend's whole life.
+	b.observe.Do(func() {
+		b.store.AddObserverFunc(func(config.Observed) error {
+			b.watchers.Notify(features.Change{})
 
-	b.changes = make(chan features.Change, 1)
-	b.store.AddObserverFunc(func(config.Observed) error {
-		// One pending notice is enough: the next Evaluate reads the store.
-		select {
-		case b.changes <- features.Change{}:
-		default:
-		}
-
-		return nil
+			return nil
+		})
 	})
+
+	b.watchers.Notify(features.Change{})
 
 	return nil
 }
@@ -88,16 +82,19 @@ func (b *ConfigBackend) Init(context.Context) error {
 // is nothing to wait for. Init only wires the change notices.
 func (b *ConfigBackend) Ready() bool { return true }
 
-// Watch emits a Change on every successful reload of the store.
-func (b *ConfigBackend) Watch(context.Context) <-chan features.Change {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	return b.changes
+// Watch returns a channel for this caller alone, which hears every successful
+// reload of the store. It closes when ctx ends or the backend closes.
+func (b *ConfigBackend) Watch(ctx context.Context) <-chan features.Change {
+	return b.watchers.Watch(ctx)
 }
 
-// Close releases nothing: the store's lifecycle is the tool's.
-func (b *ConfigBackend) Close() error { return nil }
+// Close closes every Watch channel. The store stays open: its lifecycle is the
+// tool's.
+func (b *ConfigBackend) Close() error {
+	b.watchers.Close()
+
+	return nil
+}
 
 // RegisterBackend registers backend as a controls service named name, so its
 // Init runs on the controller's start and its Close on stop (spec 0199 D10):

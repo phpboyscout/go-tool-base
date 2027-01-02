@@ -61,8 +61,8 @@ require (
 	gitlab.com/phpboyscout/go/controls v0.9.3
 	gitlab.com/phpboyscout/go/credentials v0.4.2
 	gitlab.com/phpboyscout/go/errorhandling v0.5.3
-	gitlab.com/phpboyscout/go/errors v0.4.1
-	gitlab.com/phpboyscout/go/features v0.1.2
+	gitlab.com/phpboyscout/go/errors v0.4.2
+	gitlab.com/phpboyscout/go/features v0.2.1
 	gitlab.com/phpboyscout/go/forge v0.41.0
 	gitlab.com/phpboyscout/go/gcpclient v0.1.11
 	gitlab.com/phpboyscout/go/httpclient v0.2.11
