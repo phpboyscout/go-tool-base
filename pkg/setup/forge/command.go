@@ -47,6 +47,7 @@ for Git operations.`,
 	}
 
 	cmd.Flags().String("dir", setup.ConfigDir(p.Tool), "directory containing the config file")
+	setup.WithholdFlagFromMCP(cmd, "dir")
 
 	return cmd
 }
@@ -106,6 +107,7 @@ entered by hand.`
 	}
 
 	cmd.Flags().String("dir", setup.ConfigDir(p.Tool), "directory containing the config file")
+	setup.WithholdFlagFromMCP(cmd, "dir")
 
 	return cmd
 }
@@ -168,6 +170,7 @@ credentials just captured. Pass --skip-key to leave keys alone.`,
 	}
 
 	cmd.Flags().String("dir", setup.ConfigDir(p.Tool), "directory containing the config file")
+	setup.WithholdFlagFromMCP(cmd, "dir")
 
 	return cmd
 }

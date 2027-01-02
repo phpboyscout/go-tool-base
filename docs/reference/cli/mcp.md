@@ -209,6 +209,26 @@ A client doesn't see the flag, and a call that sends it is refused. On the comma
 This works in code only. The manifest has no list of flags, so for a built-in command you can withhold the whole command
 but not one flag.
 
+### Flags of the built-in commands that are never offered
+
+When you put one of these commands on MCP, a client gets it without the flags below. They show a secret, overwrite or
+delete without asking, or reach outside the tool's own files. They still work at a terminal.
+
+| Command | Flags withheld | Why |
+|---------|----------------|-----|
+| every command | `--unmask` | shows a stored credential in clear |
+| `update` | `--force` | reinstalls or rolls back without asking |
+| `update` | `--allow-version-mismatch` | installs a binary that isn't the version asked for |
+| `update` | `--from-file` | installs a local archive, whose signature can't be checked |
+| `config migrate-credentials` | `--yes`, `--skip-verify` | remove a stored credential from the config with nobody to confirm it. `--dry-run` is offered |
+| `init` | `--clean` | replaces the config with the defaults |
+| `init` and every command beneath it | `--dir` | writes a config file in any folder |
+| `man` | `--dir` | writes files in any folder. Without it, the page is returned |
+| `docs serve` | `--host` | can open the docs to the network |
+
+`config convert` keeps `--from` and `--to`, because it can't run without them. An agent that has the command can turn any
+file in a config format the tool links into a new one in any folder. It never replaces a file.
+
 ### Exposure is build-time only
 
 There is no configuration key or flag that changes the MCP surface at runtime.

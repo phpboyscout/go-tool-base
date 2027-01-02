@@ -52,6 +52,7 @@ func newCmdInitConfigSource(props *p.Props, slot p.ConfigSource) *cobra.Command 
 	}
 
 	cmd.Flags().String("dir", setup.ConfigDir(props.Tool), "directory containing the config file")
+	setup.WithholdFlagFromMCP(cmd, "dir")
 
 	return cmd
 }

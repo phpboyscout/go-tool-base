@@ -143,6 +143,10 @@ A release whose binary is not the version asked for is refused.
 	updateCmd.Flags().Lookup("pin").NoOptDefVal = runningRelease
 	updateCmd.Flags().Bool("allow-version-mismatch", false, "install a release whose binary is not the version asked for")
 	updateCmd.Flags().Bool("unpin", false, "clear the pin so updates resume")
+	setup.WithholdFlagFromMCP(updateCmd, "force")
+	setup.WithholdFlagFromMCP(updateCmd, "allow-version-mismatch")
+	setup.WithholdFlagFromMCP(updateCmd, "from-file")
+
 	updateCmd.MarkFlagsMutuallyExclusive("from-file", "version", "rollback", "pin", "unpin")
 	updateCmd.MarkFlagsMutuallyExclusive("from-file", "allow-version-mismatch")
 

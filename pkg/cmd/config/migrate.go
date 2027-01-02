@@ -930,6 +930,10 @@ Re-running the command is safe: credentials that already have a target configura
 	cmd.Flags().BoolVar(&skipVerifyFlag, "skip-verify", false, "In env-var mode, do not wait for the user to export the variable before rewriting config (implied by --yes)")
 	cmd.Flags().StringVar(&keychainSvcFlag, "keychain-service", "", "Override the keychain service name (default: tool name). Only affects --target=keychain.")
 
+	// Either one clears a stored credential with nobody asked.
+	setup.WithholdFlagFromMCP(cmd, "yes")
+	setup.WithholdFlagFromMCP(cmd, "skip-verify")
+
 	return cmd
 }
 

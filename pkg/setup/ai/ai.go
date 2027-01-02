@@ -649,6 +649,7 @@ mode is refused when running under CI.`,
 	}
 
 	cmd.Flags().String("dir", setup.ConfigDir(p.Tool), "directory containing the config file")
+	setup.WithholdFlagFromMCP(cmd, "dir")
 
 	return cmd
 }

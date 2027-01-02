@@ -46,5 +46,7 @@ to stdout so it can be previewed, e.g. "mytool man | man -l -".`,
 	cmd.Flags().StringVar(&dir, "dir", "",
 		"write the full man tree under <dir>/man1 instead of printing to stdout")
 
+	setup.WithholdFlagFromMCP(cmd, "dir")
+
 	return setup.Wrap(p.ManCmd, cmd)
 }

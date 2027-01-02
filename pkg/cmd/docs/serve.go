@@ -11,6 +11,7 @@ import (
 
 	docslib "gitlab.com/phpboyscout/go-tool-base/pkg/docs"
 	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
+	"gitlab.com/phpboyscout/go-tool-base/pkg/setup"
 )
 
 const (
@@ -61,6 +62,7 @@ static site.`,
 	cmd.Flags().StringVar(&host, "host", defaultHost,
 		"Interface to bind (use 0.0.0.0 to expose on all interfaces — trusted networks only)")
 	cmd.Flags().BoolVar(&open, "open", true, "Automatically open the browser")
+	setup.WithholdFlagFromMCP(cmd, "host")
 
 	return cmd
 }
