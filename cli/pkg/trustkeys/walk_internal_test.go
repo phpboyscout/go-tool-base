@@ -65,21 +65,6 @@ func TestKeysE_ReturnsEmbeddedKeys(t *testing.T) {
 	assert.NotEmpty(t, keys, "embedded keys/*.asc must be returned without error")
 }
 
-func TestMustKeysFromFS_PanicsOnReadError(t *testing.T) {
-	t.Parallel()
-
-	fsys := errReadFS{
-		FS:       fstest.MapFS{"authority/bad.asc": &fstest.MapFile{Data: []byte("KEY")}},
-		failPath: "authority/bad.asc",
-	}
-
-	// An unreadable trust anchor must stop the binary, never yield an
-	// empty set that would let verification fall open.
-	assert.PanicsWithValue(t,
-		"trustkeys: reading embedded authority: walking embedded trust-key directory: open authority/bad.asc: permission denied",
-		func() { mustKeysFromFS(fsys, "authority") })
-}
-
 func TestRotationKeysFromFS_KeepsEveryTopLevelKeyAsWritten(t *testing.T) {
 	t.Parallel()
 
@@ -108,4 +93,19 @@ func TestRotationKeysFromFS_PropagatesReadError(t *testing.T) {
 	_, err := rotationKeysFromFS(fsys)
 	require.ErrorIs(t, err, fs.ErrPermission)
 	assert.Contains(t, err.Error(), "reading embedded rotation authority key rotation/bad.pub")
+}
+
+func TestKeysFromFS_FindsAKeyInASubfolder(t *testing.T) {
+	t.Parallel()
+
+	keys, err := keysFromFS(fstest.MapFS{"keys/2026/a.asc": &fstest.MapFile{Data: []byte("A")}}, "keys")
+	require.NoError(t, err)
+	assert.Equal(t, [][]byte{[]byte("A")}, keys)
+}
+
+func TestRotationKeysFromFS_ReportsAFolderItCannotRead(t *testing.T) {
+	t.Parallel()
+
+	_, err := rotationKeysFromFS(errReadFS{FS: fstest.MapFS{"rotation/a.pub": &fstest.MapFile{}}, failPath: "rotation"})
+	require.ErrorIs(t, err, fs.ErrPermission)
 }

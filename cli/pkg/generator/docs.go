@@ -32,6 +32,8 @@ var ErrInvalidPackageName = errors.NewSentinel("gtb.generator.invalid_package_na
 // deterministic boilerplate rather than committing a frontmatter-less page.
 var ErrNoFrontmatter = errors.NewSentinel("gtb.generator.no_frontmatter", "AI documentation response contained no frontmatter")
 
+var goDocPackagePattern = regexp.MustCompile(`^[a-zA-Z0-9_\-./]+$`)
+
 var packageDocumentationSystemPrompt = `You are an expert technical writer and software engineer.
 Your goal is to generate understanding-oriented Markdown documentation for a Go package — explanation, NOT an auto-generated API dump.
 Audience: Software Engineers integrating with or maintaining this package.
@@ -1041,8 +1043,7 @@ func (g *Generator) handleGoDocTool(ctx context.Context, args json.RawMessage) (
 		output, err = g.runCommand(ctx, g.config.Path, "go", "doc", params.Package)
 	} else {
 		// Validate params.Package to prevent command injection
-		validPackage := regexp.MustCompile(`^[a-zA-Z0-9_\-./]+$`)
-		if !validPackage.MatchString(params.Package) {
+		if !goDocPackagePattern.MatchString(params.Package) {
 			return nil, errors.Wrap(ErrInvalidPackageName, params.Package)
 		}
 

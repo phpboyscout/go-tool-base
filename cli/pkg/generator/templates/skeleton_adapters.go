@@ -44,7 +44,11 @@ func SkeletonChatProviders(providers, modules []string, withDefaults bool) *jen.
 
 		body = append(body,
 			jen.List(jen.Id("sub"), jen.Id("err")).Op(":=").Qual("io/fs", "Sub").Call(jen.Id("chatDefaults"), jen.Lit("chat")),
-			jen.If(jen.Id("err").Op("!=").Nil()).Block(jen.Panic(jen.Id("err"))),
+			jen.If(jen.Id("err").Op("!=").Nil()).Block(
+				jen.Qual(props.PackagePath, "RefuseStart").Call(jen.Id("err")),
+				jen.Line(),
+				jen.Return(),
+			),
 			jen.Line(),
 			jen.Qual(gtbSetupPath, "RegisterAssets").Call(jen.Qual(props.PackagePath, "AiCmd"), jen.Lit("chat"), jen.Id("sub")),
 		)

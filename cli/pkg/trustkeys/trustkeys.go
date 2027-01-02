@@ -21,6 +21,8 @@ import (
 	"path"
 
 	"gitlab.com/phpboyscout/go/errors"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 // keyFS embeds the keys directory. `all:` is required so the directory
@@ -48,11 +50,12 @@ var rotationFS embed.FS
 //
 // A walk or read failure over the embedded filesystem is a build-time
 // corruption of the binary's trust anchors, not a recoverable runtime
-// condition — Keys panics rather than silently returning a partial or
-// empty trust set, which would let verification fall open. Use [KeysE]
-// to handle the error explicitly.
+// condition. Keys then returns nil and records the error with
+// [props.RefuseStart], so the tool never starts with a partial or empty trust
+// set. A caller that isn't the tool itself checks [props.StartRefusal]
+// afterwards, or uses [KeysE].
 func Keys() [][]byte {
-	return mustKeysFromFS(keyFS, "keys")
+	return orRefuse(keysFromFS(keyFS, "keys"))
 }
 
 // KeysE is the error-returning form of [Keys]. It propagates any error
@@ -64,20 +67,25 @@ func KeysE() ([][]byte, error) {
 }
 
 // AuthorityKeys returns the embedded rotation-authority public keys, for
-// props.Tool.Signing.AnchorOnlyKeys. Like Keys, it panics if the embedded
-// store cannot be read.
+// props.Tool.Signing.AnchorOnlyKeys. Like Keys, it returns nil and
+// refuses the start if the embedded store cannot be read.
 func AuthorityKeys() [][]byte {
-	return mustKeysFromFS(authorityFS, "authority")
+	return orRefuse(keysFromFS(authorityFS, "authority"))
 }
 
 // RotationAuthorityKeys returns the embedded minisign public keys (the
 // contents of rotation/*.pub) that may sign a key-rotation manifest, for
-// props.Tool.Signing.RotationAuthorityKeys. Like Keys, it panics if the
-// embedded store cannot be read.
+// props.Tool.Signing.RotationAuthorityKeys. Like Keys, it returns nil and
+// refuses the start if the embedded store cannot be read.
 func RotationAuthorityKeys() []string {
-	keys, err := rotationKeysFromFS(rotationFS)
+	return orRefuse(rotationKeysFromFS(rotationFS))
+}
+
+func orRefuse[T any](keys []T, err error) []T {
 	if err != nil {
-		panic("trustkeys: reading embedded rotation: " + err.Error())
+		props.RefuseStart(err)
+
+		return nil
 	}
 
 	return keys
@@ -88,7 +96,8 @@ func RotationAuthorityKeys() []string {
 // as written: a malformed one is the updater's to refuse, loudly, and
 // dropping it here would turn rotation off without a word.
 func rotationKeysFromFS(fsys fs.FS) ([]string, error) {
-	files, err := fs.Glob(fsys, "rotation/*.pub")
+	// Not fs.Glob, which hides a directory it cannot read.
+	files, err := fs.ReadDir(fsys, "rotation")
 	if err != nil {
 		return nil, errors.Wrap(err, "listing embedded rotation authority keys")
 	}
@@ -96,24 +105,21 @@ func rotationKeysFromFS(fsys fs.FS) ([]string, error) {
 	keys := make([]string, 0, len(files))
 
 	for _, f := range files {
-		b, err := fs.ReadFile(fsys, f)
+		if f.IsDir() || path.Ext(f.Name()) != ".pub" {
+			continue
+		}
+
+		name := path.Join("rotation", f.Name())
+
+		b, err := fs.ReadFile(fsys, name)
 		if err != nil {
-			return nil, errors.Wrapf(err, "reading embedded rotation authority key %s", f)
+			return nil, errors.Wrapf(err, "reading embedded rotation authority key %s", name)
 		}
 
 		keys = append(keys, string(b))
 	}
 
 	return keys, nil
-}
-
-func mustKeysFromFS(fsys fs.FS, root string) [][]byte {
-	keys, err := keysFromFS(fsys, root)
-	if err != nil {
-		panic("trustkeys: reading embedded " + root + ": " + err.Error())
-	}
-
-	return keys
 }
 
 // keysFromFS walks root in fsys, collecting every *.asc file's contents.

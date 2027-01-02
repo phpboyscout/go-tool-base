@@ -77,6 +77,11 @@ func New(tool Tool, log logger.Logger, fs afero.Fs, opts ...Option) (*Props, err
 		opt(p)
 	}
 
+	// First, so a refused descriptor isn't reported as an undeclared feature.
+	if err := startRefusalAcross(features.Default().Snapshot(), p.featureSnapshot); err != nil {
+		return nil, err
+	}
+
 	if err := p.resolveFeatures(); err != nil {
 		return nil, err
 	}

@@ -30,6 +30,8 @@ var (
 	ErrInvalidPackageName = errors.NewSentinel("gtb.agent.invalid_package_name", "invalid package name")
 )
 
+var goGetPackagePattern = regexp.MustCompile(`^[a-zA-Z0-9_./@][a-zA-Z0-9_\-./@]*$`)
+
 const maxSymlinkDepth = 255
 
 // outputHeadLines and outputTailLines cap the number of subprocess-output
@@ -585,8 +587,7 @@ func GoGetTool(afs afero.Fs, basePath string, allowed ModuleCheck) gochat.Tool {
 			// subprocess (e.g. "-modcacherw" or a future value-carrying
 			// flag), even though the character class would otherwise
 			// permit it.
-			validPackage := regexp.MustCompile(`^[a-zA-Z0-9_./@][a-zA-Z0-9_\-./@]*$`)
-			if !validPackage.MatchString(params.Package) {
+			if !goGetPackagePattern.MatchString(params.Package) {
 				return nil, errors.Wrap(ErrInvalidPackageName, params.Package)
 			}
 

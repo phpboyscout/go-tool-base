@@ -2,6 +2,8 @@ package templates
 
 import (
 	"github.com/dave/jennifer/jen"
+
+	"gitlab.com/phpboyscout/go-tool-base/pkg/props"
 )
 
 // SkeletonTrustKeys generates internal/trustkeys/trustkeys.go for
@@ -55,29 +57,46 @@ func SkeletonTrustKeys(rotation bool) *jen.File {
 
 	f.Comment("Keys returns every embedded ASCII-armored public key (the contents of")
 	f.Comment("internal/trustkeys/keys/*.asc). It returns nil when no key files are")
-	f.Comment("present, which leaves the embedded trust anchor unset.")
+	f.Comment("present, which leaves the embedded trust anchor unset. It also returns nil")
+	f.Comment("when one can't be read, and the tool then refuses to start: code that isn't")
+	f.Comment("the tool itself checks props.StartRefusal afterwards.")
 	f.Func().Id("Keys").Params().Index().Index().Byte().Block(
-		jen.Return(jen.Id("keysIn").Call(jen.Id("keyFS"), jen.Lit("keys"))),
+		jen.Return(jen.Id("orRefuse").Call(jen.Id("keysIn").Call(jen.Id("keyFS"), jen.Lit("keys")))),
 	)
 
 	f.Comment("AuthorityKeys returns the embedded rotation-authority public keys (the")
 	f.Comment("contents of internal/trustkeys/authority/*.asc), for")
 	f.Comment("props.Tool.Signing.AnchorOnlyKeys.")
 	f.Func().Id("AuthorityKeys").Params().Index().Index().Byte().Block(
-		jen.Return(jen.Id("keysIn").Call(jen.Id("authorityFS"), jen.Lit("authority"))),
+		jen.Return(jen.Id("orRefuse").Call(jen.Id("keysIn").Call(jen.Id("authorityFS"), jen.Lit("authority")))),
 	)
 
 	if rotation {
 		addRotationAuthorityKeys(f)
 	}
 
+	f.Comment("orRefuse records a read error, so the tool refuses to start instead of")
+	f.Comment("running as if it had no keys.")
+	f.Func().Id("orRefuse").Types(jen.Id("T").Any()).Params(
+		jen.Id("keys").Index().Id("T"),
+		jen.Err().Error(),
+	).Index().Id("T").Block(
+		jen.If(jen.Err().Op("!=").Nil()).Block(
+			jen.Qual(props.PackagePath, "RefuseStart").Call(jen.Err()),
+			jen.Line(),
+			jen.Return(jen.Nil()),
+		),
+		jen.Line(),
+		jen.Return(jen.Id("keys")),
+	)
+
 	f.Func().Id("keysIn").Params(
-		jen.Id("fsys").Qual("embed", "FS"),
+		jen.Id("fsys").Qual("io/fs", "FS"),
 		jen.Id("dir").String(),
-	).Index().Index().Byte().Block(
+	).Params(jen.Index().Index().Byte(), jen.Error()).Block(
 		jen.Var().Id("out").Index().Index().Byte(),
 		jen.Line(),
-		jen.Id("_").Op("=").Qual("io/fs", "WalkDir").Call(
+		jen.Err().Op(":=").Qual("io/fs", "WalkDir").Call(
 			jen.Id("fsys"),
 			jen.Id("dir"),
 			jen.Func().Params(
@@ -93,7 +112,7 @@ func SkeletonTrustKeys(rotation bool) *jen.File {
 					jen.Return(jen.Nil()),
 				),
 				jen.Line(),
-				jen.List(jen.Id("b"), jen.Id("readErr")).Op(":=").Id("fsys").Dot("ReadFile").Call(jen.Id("p")),
+				jen.List(jen.Id("b"), jen.Id("readErr")).Op(":=").Qual("io/fs", "ReadFile").Call(jen.Id("fsys"), jen.Id("p")),
 				jen.If(jen.Id("readErr").Op("!=").Nil()).Block(
 					jen.Return(jen.Id("readErr")),
 				),
@@ -104,7 +123,7 @@ func SkeletonTrustKeys(rotation bool) *jen.File {
 			),
 		),
 		jen.Line(),
-		jen.Return(jen.Id("out")),
+		jen.Return(jen.Id("out"), wrapKeyError(jen.Lit("trustkeys: reading the keys in %s"), jen.Id("dir"))),
 	)
 
 	return f
@@ -121,20 +140,37 @@ func addRotationAuthorityKeys(f *jen.File) {
 	f.Comment("a retired key moved into a subdirectory stops being trusted, and each key")
 	f.Comment("is passed on as written: the updater refuses a malformed one.")
 	f.Func().Id("RotationAuthorityKeys").Params().Index().String().Block(
-		jen.List(jen.Id("files"), jen.Id("_")).Op(":=").Qual("io/fs", "Glob").Call(jen.Id("rotationFS"), jen.Lit("rotation/*.pub")),
-		jen.Id("out").Op(":=").Make(jen.Index().String(), jen.Lit(0), jen.Len(jen.Id("files"))),
+		jen.Return(jen.Id("orRefuse").Call(jen.Id("rotationKeysIn").Call(jen.Id("rotationFS")))),
+	)
+
+	f.Func().Id("rotationKeysIn").Params(jen.Id("fsys").Qual("io/fs", "FS")).Params(jen.Index().String(), jen.Error()).Block(
+		jen.List(jen.Id("files"), jen.Err()).Op(":=").Qual("io/fs", "ReadDir").Call(jen.Id("fsys"), jen.Lit("rotation")),
+		jen.If(jen.Err().Op("!=").Nil()).Block(
+			jen.Return(jen.Nil(), wrapKeyError(jen.Lit("trustkeys: listing the keys in rotation"))),
+		),
+		jen.Line(),
+		jen.Var().Id("out").Index().String(),
 		jen.Line(),
 		jen.For(jen.List(jen.Id("_"), jen.Id("f")).Op(":=").Range().Id("files")).Block(
-			jen.List(jen.Id("b"), jen.Err()).Op(":=").Id("rotationFS").Dot("ReadFile").Call(jen.Id("f")),
+			jen.If(jen.Id("f").Dot("IsDir").Call().Op("||").Qual("path", "Ext").Call(jen.Id("f").Dot("Name").Call()).Op("!=").Lit(".pub")).Block(
+				jen.Continue(),
+			),
+			jen.Line(),
+			jen.List(jen.Id("b"), jen.Err()).Op(":=").Qual("io/fs", "ReadFile").Call(
+				jen.Id("fsys"), jen.Qual("path", "Join").Call(jen.Lit("rotation"), jen.Id("f").Dot("Name").Call())),
 			jen.If(jen.Err().Op("!=").Nil()).Block(
-				jen.Panic(jen.Lit("trustkeys: reading ").Op("+").Id("f").Op("+").Lit(": ").Op("+").Err().Dot("Error").Call()),
+				jen.Return(jen.Nil(), wrapKeyError(jen.Lit("trustkeys: reading the keys in rotation"))),
 			),
 			jen.Line(),
 			jen.Id("out").Op("=").Append(jen.Id("out"), jen.String().Call(jen.Id("b"))),
 		),
 		jen.Line(),
-		jen.Return(jen.Id("out")),
+		jen.Return(jen.Id("out"), jen.Nil()),
 	)
+}
+
+func wrapKeyError(message ...jen.Code) *jen.Statement {
+	return jen.Qual("gitlab.com/phpboyscout/go/errors", "Wrapf").Call(append([]jen.Code{jen.Err()}, message...)...)
 }
 
 // SkeletonTrustKeysTest generates internal/trustkeys/trustkeys_test.go: a key
@@ -152,6 +188,14 @@ func SkeletonTrustKeysTest() *jen.File {
 			jen.Id("t").Dot("Fatal").Call(jen.Qual("strings", "TrimSpace").Call(
 				jen.Err().Dot("Error").Call().Op("+").Lit("\n").Op("+").Qual("gitlab.com/phpboyscout/go/errors", "FlattenHints").Call(jen.Err()),
 			)),
+		),
+		jen.Line(),
+		jen.Comment("Keys that can't be read come back as none, and none has no duplicates."),
+		jen.If(
+			jen.Err().Op(":=").Qual(props.PackagePath, "StartRefusal").Call(),
+			jen.Err().Op("!=").Nil(),
+		).Block(
+			jen.Id("t").Dot("Fatal").Call(jen.Err()),
 		),
 	)
 

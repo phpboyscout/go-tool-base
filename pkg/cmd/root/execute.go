@@ -137,8 +137,14 @@ func execute(rootCmd *setup.Command, props *p.Props, opts executeOptions) {
 		opts.terminate = terminateBySignal
 	}
 
-	if err := refuseOldSigningDefaults(currentOldSigningDefaults()); err != nil {
-		code := props.ErrorHandler.Fatal(context.Background(), err)
+	// The root checked when it was built; this finds a mistake recorded since.
+	refusal := startRefusal(nil)
+	if refusal == nil {
+		refusal = refuseOldSigningDefaults(currentOldSigningDefaults())
+	}
+
+	if refusal != nil {
+		code := props.ErrorHandler.Fatal(context.Background(), refusal)
 
 		flush()
 		exit(code)

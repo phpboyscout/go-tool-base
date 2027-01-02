@@ -166,12 +166,14 @@ func ConfigSourceKindsIn(s features.Set) map[string]ConfigSourceKind {
 
 // OverrideConfigSource replaces the factory for one named slot (spec 0204
 // D19). Call it from hand-written code in the tool's main package; the
-// generator never writes one. It panics only on a registry the framework
-// itself corrupted, as feature registration at init does.
+// generator never writes one. A refusal is recorded with [props.RefuseStart],
+// and the tool then refuses to start.
 func OverrideConfigSource(name string, f SourceFactory) {
-	if err := OverrideConfigSourceOn(features.Default(), name, f); err != nil {
-		panic(err)
-	}
+	overrideOrRefuse(features.Default(), name, f)
+}
+
+func overrideOrRefuse(r features.Registry, name string, f SourceFactory) {
+	props.RefuseStartOn(r, OverrideConfigSourceOn(r, name, f))
 }
 
 // OverrideConfigSourceOn is OverrideConfigSource against a caller's registry.

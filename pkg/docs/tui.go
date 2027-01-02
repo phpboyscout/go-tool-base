@@ -882,6 +882,8 @@ func (m *Model) handleSelect() {
 	}
 }
 
+var frontmatterPattern = regexp.MustCompile(`(?s)^---\n(.*?)\n---\n`)
+
 func (m *Model) loadFile(path string) {
 	content, err := fs.ReadFile(m.fs, path)
 	if err != nil {
@@ -892,12 +894,11 @@ func (m *Model) loadFile(path string) {
 
 	// Strip frontmatter if present (robust regex)
 	textContent := string(content)
-	re := regexp.MustCompile(`(?s)^---\n(.*?)\n---\n`)
 
-	matches := re.FindStringSubmatch(textContent)
+	matches := frontmatterPattern.FindStringSubmatch(textContent)
 	if len(matches) > 1 {
 		m.frontmatter = strings.TrimSpace(matches[1])
-		textContent = re.ReplaceAllString(textContent, "")
+		textContent = frontmatterPattern.ReplaceAllString(textContent, "")
 	} else {
 		m.frontmatter = ""
 	}

@@ -131,15 +131,13 @@ var (
 // RegisterFeature declares a feature on the default registry. It is called
 // from the owning package's init, so a blank import is all a consumer needs.
 //
-// It panics on a bad registration rather than returning an error: this runs at
-// init, where there is no caller to handle a failure, and a silently dropped
-// feature would surface much later as a missing entry in a doctor report or a
-// scaffolded project.
-func RegisterFeature(d FeatureDescriptor) {
-	if err := registerFeature(features.Default(), d); err != nil {
-		panic(err)
-	}
-}
+// A refused registration is recorded with [RefuseStart], because init has no
+// caller to return an error to, and the tool then refuses to start.
+func RegisterFeature(d FeatureDescriptor) { RefuseStart(RegisterFeatureOn(features.Default(), d)) }
+
+// RegisterFeatureOn declares a feature on a caller's registry and returns the
+// refusal.
+func RegisterFeatureOn(r features.Registry, d FeatureDescriptor) error { return registerFeature(r, d) }
 
 // validateDescriptor applies GTB's rules beyond the core's: the generated-code
 // identifiers must be present, and only a built-in or a link may default on. It is pure
