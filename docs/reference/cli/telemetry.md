@@ -81,11 +81,25 @@ Possible states:
 | `Telemetry: enabled` | Telemetry active, events sent to remote backend |
 | `Telemetry: enabled (local-only)` | Events written to local file only |
 
+It reports what this run does, not only what your config says. When something else decided, a line names it:
+
+```bash
+$ TELEMETRY_ENABLED=true mytool telemetry status
+Telemetry: enabled
+Turned on by: TELEMETRY_ENABLED
+Machine ID: 4a3f8c1d9e2b6f70
+```
+
+`TELEMETRY_LOCAL` gets a line of its own (`Local-only turned on by: TELEMETRY_LOCAL`) while telemetry is enabled. A tool
+whose author forces telemetry on says `Turned on by: the tool's author`.
+
 With `--output json` the same state is returned in the standard envelope:
 
 ```json
 {"status":"success","command":"telemetry status","data":{"enabled":true,"local_only":false,"machine_id":"4a3f8c1d9e2b6f70","backend":"local (/home/you/.mytool/telemetry)"}}
 ```
+
+The JSON adds `enabled_by` and `local_only_by` when something other than config decided.
 
 ### `telemetry reset`
 
