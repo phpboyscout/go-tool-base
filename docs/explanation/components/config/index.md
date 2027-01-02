@@ -187,6 +187,28 @@ what is trusted and `config trust --forget` to revoke. Until a file is trusted i
 is also **read-only**: `config set` in an untrusted repository routes the write to
 your own config, not the repository file.
 
+**A tool can keep a file trusted after its own write** with `setup.RenewProjectConfigTrust`. It takes the file's
+absolute path and the SHA-256 of the content before and after the write, and returns whether trust was renewed:
+
+```go
+renewed, err := setup.RenewProjectConfigTrust(fs, tool, path, before, after)
+```
+
+- **It renews trust and never grants it.** The record moves to `after` only if `before` is the content trusted now. If
+  someone else's edit was already in the file, trust stays withdrawn.
+- **Hash the bytes, not the file.** `before` covers the bytes the new content was built from, and `after` the bytes
+  written. Reading the file again to hash it would trust an edit made in between. `Store.ApplyWithReport` in go/config
+  v0.25.0 and later reports both.
+- **Use it when the user chose the change,** such as pressing save or signing in, or when the tool updates its own
+  records, such as a refreshed token's expiry. Don't use it for a value that came from an agent or from the repository,
+  because renewing trust makes that value take effect.
+- **Warn about an error, and carry on.** Your write has already succeeded, so don't report the save as failed. The
+  error means the trust store couldn't be read or written, so the file is no longer trusted.
+- **Its limit:** the trust store has no lock. If another process runs `config trust --forget` at the same moment, the
+  renewal can write the forgotten record back.
+
+`config set` and `config unset` don't use it, so an edit made with either still withdraws trust.
+
 **A home directory inside a git checkout** is treated as repository content, as a
 CI job's home often is. Your own config file there (`~/.<tool>/config.<ext>`) goes
 through the same filter as an untrusted project file, with a WARN naming the keys,

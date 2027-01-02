@@ -267,6 +267,38 @@ func TrustProjectConfig(fs afero.Fs, tool props.Tool, path string) error {
 	return saveTrustStore(fs, tool, store)
 }
 
+// RenewProjectConfigTrust keeps a trusted project file trusted after the tool
+// has written to it. It records after only if before is the content trusted
+// now, and reports whether it did. before must be the hash of the bytes the
+// new content was built from, and after of the bytes written. Hashing either
+// from a second read would trust an edit made in between.
+func RenewProjectConfigTrust(fs afero.Fs, tool props.Tool, path string, before, after [sha256.Size]byte) (bool, error) {
+	// Resolving a relative path could renew a different file's record: a store
+	// on an in-memory filesystem reports relative paths (spec 0236 D1).
+	if !filepath.IsAbs(path) {
+		return false, nil
+	}
+
+	path = filepath.Clean(path)
+
+	store, err := loadTrustStore(fs, tool)
+	if err != nil {
+		return false, err
+	}
+
+	if trusted, ok := store.Trusted[path]; !ok || trusted != hex.EncodeToString(before[:]) {
+		return false, nil
+	}
+
+	store.Trusted[path] = hex.EncodeToString(after[:])
+
+	if err := saveTrustStore(fs, tool, store); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
 // UntrustProjectConfig removes any trust record for the file at path. It is a
 // no-op (nil error) when the path was not trusted.
 func UntrustProjectConfig(fs afero.Fs, tool props.Tool, path string) error {
