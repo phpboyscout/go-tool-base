@@ -1,5 +1,25 @@
 # Changelog
 
+## [v0.61.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.61.0)
+
+[Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.60.0...v0.61.0)
+
+### Notes
+
+- A mistake in a tool's start-up code, such as a feature declared twice or an
+  embedded key that can't be read, now stops it with one error that names every
+  mistake, in place of a Go stack trace. The exit code is still 2.
+  `Keys`, `AuthorityKeys`, `RotationAuthorityKeys`, `PluginKeys` and
+  `PluginPartners` return nil when a file can't be read, so code that calls them
+  outside the tool, such as a test, should check `props.StartRefusal()` after.
+  Once regenerated, a project that embeds a plugin revocation list without its
+  signature or its authority refuses to start. Before, it ignored the list.
+  Upgrade go-tool-base first, then run `gtb regenerate project`.
+
+### Features
+
+- **props**: refuse to start on a mistake in start-up code ([fc3cc29](https://gitlab.com/phpboyscout/go-tool-base/-/commit/fc3cc2981137cfaf67e51b13eebbbb78ba4b50fa))
+
 ## [v0.60.0](https://gitlab.com/phpboyscout/go-tool-base/-/releases/v0.60.0)
 
 [Compare to previous version](https://gitlab.com/phpboyscout/go-tool-base/-/compare/v0.59.3...v0.60.0)
